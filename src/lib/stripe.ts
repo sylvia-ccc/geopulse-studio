@@ -43,14 +43,14 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
     mode: "payment",
     name: "GeoPulse Publishing Credits — 300 Credits",
     description: "One-time top-up of 300 credits for official API syndication and managed distribution.",
-    defaultAmountUsdCents: 6900,
+    defaultAmountUsdCents: 7900,
   },
   credits_1000: {
     sku: "credits_1000",
     mode: "payment",
     name: "GeoPulse Publishing Credits — 1,000 Credits",
     description: "One-time top-up of 1,000 agency publishing credits for multi-client syndication.",
-    defaultAmountUsdCents: 19900,
+    defaultAmountUsdCents: 24900,
   },
 };
 

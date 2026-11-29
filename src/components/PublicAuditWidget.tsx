@@ -608,7 +608,7 @@ export function PublicAuditWidget({
             <span className="font-semibold">{copy.workspace}</span>
             <div className="flex flex-wrap items-center gap-2">
               <Link
-                href="/#pricing"
+                href={locale === "en" ? "/?lang=en#pricing" : "/#pricing"}
                 className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-bold text-white hover:bg-white/20"
               >
                 {locale === "en" ? "View Pro / Agency plans" : "查看 Pro / 机构方案"}

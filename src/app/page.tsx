@@ -31,11 +31,23 @@ export const metadata: Metadata = {
   },
 };
 
-export default function LandingPage() {
+export default async function LandingPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ lang?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const isEn = sp?.lang === "en";
   const published = listPublishedArticles().slice(0, 6);
   const siteConfig = getCommercialSiteSettings();
   const stripeAvail = getPublicStripeAvailability();
   const plans = Object.values(PLAN_QUOTAS);
+  const usdByTier: Record<string, number> = { free: 0, pro: 39, enterprise: 149 };
+  const enPlanLabel: Record<string, string> = {
+    free: "Free Starter",
+    pro: "Pro Workspace",
+    enterprise: "Agency White-Label",
+  };
 
   const softwareJsonLd = JSON.stringify({
     "@context": "https://schema.org",
@@ -89,12 +101,16 @@ export default function LandingPage() {
       {/* Top Commercial Announcement Bar */}
       {siteConfig.announcement && (
         <div className="bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200">
-          <span>{siteConfig.announcement}</span>
+          <span>
+            {isEn
+              ? "GeoPulse Studio v5.3: Free website crawler audit with tailored remediation snippets, audit history deltas, and Stripe billing."
+              : siteConfig.announcement}
+          </span>
           <Link
-            href="/audit"
+            href={isEn ? "/audit?lang=en" : "/audit"}
             className="ml-2 font-bold text-emerald-400 underline hover:text-emerald-300"
           >
-            免费体检 →
+            {isEn ? "Run free audit →" : "免费体检 →"}
           </Link>
         </div>
       )}
@@ -102,7 +118,7 @@ export default function LandingPage() {
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link href={isEn ? "/?lang=en" : "/"} className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
               <Sparkles className="h-5 w-5" />
             </div>
@@ -111,23 +127,23 @@ export default function LandingPage() {
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                GEO 5.0 Global
+                v5.3 · MIT
               </span>
             </div>
           </Link>
 
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
             <a href="#free-audit" className="hover:text-indigo-600">
-              免费 GEO 体检
+              {isEn ? "Free Audit" : "免费 GEO 体检"}
             </a>
             <a href="#weights" className="hover:text-indigo-600">
-              AI 权重矩阵
+              {isEn ? "Scoring Profiles" : "AI 权重矩阵"}
             </a>
             <a href="#pricing" className="hover:text-indigo-600">
-              商用定价
+              {isEn ? "Pricing" : "商用定价"}
             </a>
             <Link href="/hub" className="hover:text-indigo-600">
-              公开专栏
+              {isEn ? "Guides Hub" : "公开专栏"}
             </Link>
             <a
               href="https://github.com/sylvia-ccc/geopulse-studio"
@@ -140,18 +156,32 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+              <Link
+                href="/?lang=en"
+                className={`rounded-full px-2.5 py-0.5 transition ${isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+              >
+                EN
+              </Link>
+              <Link
+                href="/"
+                className={`rounded-full px-2.5 py-0.5 transition ${!isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+              >
+                中文
+              </Link>
+            </div>
             <Link
               href="/login"
-              className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:inline-block"
             >
-              登录 / 注册
+              {isEn ? "Sign in" : "登录 / 注册"}
             </Link>
             <Link
               href="/login"
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
             >
-              进入工作台
+              {isEn ? "Workspace" : "进入工作台"}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -164,50 +194,82 @@ export default function LandingPage() {
           <div className="mx-auto max-w-3xl text-center">
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 px-3.5 py-1.5 text-xs font-semibold text-indigo-700">
               <Bot className="h-3.5 w-3.5" />
-              开源 GEO 内容创作、发布与体检平台
+              {isEn
+                ? "Open-Source Technical GEO Audit, Editorial & Agency Reporting Workspace"
+                : "开源 GEO 内容创作、发布与体检平台"}
             </div>
             <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.15]">
-              输入品牌与产品，按
-              <span className="bg-gradient-to-r from-indigo-600 to-emerald-600 bg-clip-text text-transparent">
-                {" "}内容结构评分{" "}
-              </span>
-              创建并发布 GEO 文章
+              {isEn ? (
+                <>
+                  Audit crawler readiness, generate{" "}
+                  <span className="bg-gradient-to-r from-indigo-600 to-emerald-600 bg-clip-text text-transparent">
+                    tailored fixes
+                  </span>
+                  , and deliver agency reports
+                </>
+              ) : (
+                <>
+                  输入品牌与产品，按
+                  <span className="bg-gradient-to-r from-indigo-600 to-emerald-600 bg-clip-text text-transparent">
+                    {" "}内容结构评分{" "}
+                  </span>
+                  创建并发布 GEO 文章
+                </>
+              )}
             </h1>
             <p className="mt-5 text-lg leading-relaxed text-slate-600">
-              面向中小企业、独立开发者与代运营机构：覆盖{" "}
-              <strong className="font-semibold text-slate-800">
-                豆包/元宝、DeepSeek/Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews
-              </strong>
-              。支持 10 大模型一键接入、零 API Key 专家提示词包、实时 8 维评分修复、JSON-LD + `/llms.txt` 托管与多渠道分发。
+              {isEn ? (
+                <>
+                  Built for SEO/GEO agencies, B2B SaaS teams, and indie builders: inspect{" "}
+                  <strong className="font-semibold text-slate-800">
+                    robots.txt crawler policies, /llms.txt, initial HTML, and Schema.org JSON-LD
+                  </strong>
+                  , export tailored remediation playbooks, track before/after audit snapshots, and publish through configured official platform APIs.
+                </>
+              ) : (
+                <>
+                  面向中小企业、独立开发者与代运营机构：覆盖{" "}
+                  <strong className="font-semibold text-slate-800">
+                    豆包/元宝、DeepSeek/Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews
+                  </strong>
+                  。支持 10 大模型一键接入、零 API Key 专家提示词包、实时 8 维评分修复、JSON-LD + `/llms.txt` 托管与多渠道分发。
+                </>
+              )}
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
               <Link
-                href="/audit"
+                href={isEn ? "/audit?lang=en" : "/audit"}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-indigo-700"
               >
                 <Zap className="h-4 w-4" />
-                免费体验 GEO 诊断
+                {isEn ? "Run Free English Audit" : "免费体验 GEO 诊断"}
               </Link>
               <a
-                href="#free-audit"
+                href="#pricing"
                 className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
                 <Globe2 className="h-4 w-4" />
-                免登录体检官网 / 文案
+                {isEn ? "View USD Agency Plans" : "查看商用方案与体检"}
               </a>
             </div>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                官方 API 一键联发：DEV.to · Bluesky · GitHub Pages · Qiita · Telegraph · Ghost · WP
+                {isEn
+                  ? "Official API adapters: DEV.to · Bluesky · GitHub Pages · Qiita · Telegraph · Ghost · WordPress"
+                  : "官方 API 一键联发：DEV.to · Bluesky · GitHub Pages · Qiita · Telegraph · Ghost · WP"}
               </span>
               <span className="inline-flex items-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                10 大模型 BYOK 加密直连 + 零 API Key 专家提示词包
+                {isEn
+                  ? "Tailored Remediation Kit + before/after audit snapshots + white-label printable reports"
+                  : "10 大模型 BYOK 加密直连 + 零 API Key 专家提示词包"}
               </span>
               <span className="inline-flex items-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                MIT 开源可白标私有化 · 支持代运营机构定制与整站商业合作
+                {isEn
+                  ? "MIT open-source & self-hostable with Docker + SQLite"
+                  : "MIT 开源可白标私有化 · 支持代运营机构定制与整站商业合作"}
               </span>
             </div>
           </div>
@@ -247,7 +309,7 @@ export default function LandingPage() {
 
       {/* No-Login Interactive PLG Lead Magnet */}
       <section id="free-audit" className="mx-auto max-w-5xl px-6 py-14">
-        <PublicAuditWidget />
+        <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
       </section>
 
       {/* 5 AI Engines Weight Matrix */}
@@ -381,16 +443,21 @@ export default function LandingPage() {
             Transparent Commercial Pricing
           </p>
           <h2 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
-            清晰的商用订阅方案，支持自备 API Key 零加价
+            {isEn
+              ? "Simple workspace plans for builders and agencies — BYOK with zero AI markup"
+              : "清晰的商用订阅方案，支持自备 API Key 零加价"}
           </h2>
           <p className="mt-2 text-sm text-slate-600">
-            免费版即可长期使用；专业版与旗舰版支持购买激活码开通，也支持企业源码私有化部署
+            {isEn
+              ? "Start free, upgrade with Stripe USD checkout for hosted multi-client workspaces, or self-host the MIT repository."
+              : "免费版即可长期使用；专业版与旗舰版支持 Stripe 美元订阅或激活码开通，也支持企业源码私有化部署"}
           </p>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
           {plans.map((plan) => {
             const isPro = plan.tier === "pro";
+            const usdPrice = usdByTier[plan.tier] ?? 0;
             const checkoutUrl =
               plan.tier === "pro"
                 ? siteConfig.checkoutProUrl
@@ -408,42 +475,66 @@ export default function LandingPage() {
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <h3 className="text-base font-bold text-slate-900">{plan.label}</h3>
+                    <h3 className="text-base font-bold text-slate-900">
+                      {isEn ? enPlanLabel[plan.tier] || plan.label : plan.label}
+                    </h3>
                     {isPro && (
                       <span className="rounded-full bg-indigo-600 px-3 py-0.5 text-[11px] font-bold text-white">
-                        最受欢迎
+                        {isEn ? "Most Popular" : "最受欢迎"}
                       </span>
                     )}
                   </div>
-                  <div className="mt-4 flex items-baseline gap-2">
-                    <span className="text-4xl font-black text-slate-900">
-                      ¥{plan.priceMonthlyCny}
-                    </span>
-                    <span className="text-sm text-slate-500">/ 月</span>
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
-                      人民币（CNY）计价
-                    </span>
+                  <div className="mt-4 flex flex-wrap items-baseline gap-2">
+                    {isEn ? (
+                      <>
+                        <span className="text-4xl font-black text-slate-900">${usdPrice}</span>
+                        <span className="text-sm text-slate-500">/ month</span>
+                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
+                          USD · Stripe
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-4xl font-black text-slate-900">
+                          {usdPrice > 0 ? `$${usdPrice}` : "¥0"}
+                        </span>
+                        <span className="text-sm text-slate-500">/ 月</span>
+                        {usdPrice > 0 && (
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">
+                            USD（约 ¥{plan.priceMonthlyCny}）
+                          </span>
+                        )}
+                      </>
+                    )}
                   </div>
                   <ul className="mt-6 space-y-2.5 text-sm text-slate-600">
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                      最多 {plan.maxBrands} 个品牌实体档案
+                      {isEn ? `Up to ${plan.maxBrands} brand workspaces` : `最多 ${plan.maxBrands} 个品牌实体档案`}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                      每月 {plan.maxArticlesPerMonth} 篇 GEO 文章额度
+                      {isEn
+                        ? `${plan.maxArticlesPerMonth} GEO articles / month`
+                        : `每月 ${plan.maxArticlesPerMonth} 篇 GEO 文章额度`}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                      {plan.maxWebhooks} 个 Webhook / CMS 自动推送渠道
+                      {isEn
+                        ? `${plan.maxWebhooks} configured API / webhook publishing channels`
+                        : `${plan.maxWebhooks} 个 Webhook / CMS 自动推送渠道`}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                      10 大模型 BYOK 加密接入 + 无 Key 提示词包
+                      {isEn
+                        ? "Full Remediation Kit + audit history deltas + print/Markdown reports"
+                        : "完整定制修复代码包 + 历史复检对比 + Markdown/PDF 交付报告"}
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                      公开 SSR 专栏 + `/llms.txt` + 可打印白标报告
+                      {isEn
+                        ? "Public SSR hub + /llms.txt + white-label client reporting"
+                        : "公开 SSR 专栏 + `/llms.txt` + 可打印白标报告"}
                     </li>
                   </ul>
                 </div>
@@ -455,10 +546,15 @@ export default function LandingPage() {
                   ) ? (
                     <StripeCheckoutButton
                       sku={plan.tier === "enterprise" ? "enterprise_monthly" : "pro_monthly"}
+                      locale={isEn ? "en" : "zh"}
                       label={
-                        plan.tier === "enterprise"
-                          ? "Stripe 订阅旗舰版 →"
-                          : "Stripe 订阅专业版 →"
+                        isEn
+                          ? plan.tier === "enterprise"
+                            ? "Subscribe Agency ($149/mo) →"
+                            : "Subscribe Pro ($39/mo) →"
+                          : plan.tier === "enterprise"
+                            ? "Stripe 订阅旗舰版 ($149/月) →"
+                            : "Stripe 订阅专业版 ($39/月) →"
                       }
                       className={
                         isPro
@@ -477,7 +573,7 @@ export default function LandingPage() {
                           : "bg-slate-900 text-white hover:bg-slate-800"
                       }`}
                     >
-                      立即购买激活码 →
+                      {isEn ? "Continue to Checkout →" : "立即购买开通 →"}
                     </a>
                   ) : (
                     <Link
@@ -488,7 +584,13 @@ export default function LandingPage() {
                           : "bg-slate-900 text-white hover:bg-slate-800"
                       }`}
                     >
-                      {plan.tier === "free" ? "免费注册立即使用" : "登录兑换激活码 / 联系开通"}
+                      {isEn
+                        ? plan.tier === "free"
+                          ? "Start Free Account"
+                          : "Sign in to Upgrade or Request Pilot"
+                        : plan.tier === "free"
+                          ? "免费注册立即使用"
+                          : "登录兑换激活码 / 联系开通"}
                     </Link>
                   )}
                 </div>

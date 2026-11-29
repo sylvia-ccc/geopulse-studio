@@ -191,7 +191,7 @@ export default async function PublicGeoArticlePage(context: {
                     {isEnglish ? "Run Free Technical Audit →" : "免费运行官网技术体检 →"}
                   </Link>
                   <Link
-                    href="/#pricing"
+                    href={isEnglish ? "/?lang=en#pricing" : "/#pricing"}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
