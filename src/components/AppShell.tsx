@@ -171,6 +171,15 @@ export function AppShell() {
     void refreshAll();
   }, [refreshAll]);
 
+  useEffect(() => {
+    const billing = searchParams.get("billing");
+    if (billing === "success") {
+      notify("Stripe 支付已完成！系统在收到 Webhook 验签回执后会自动升级套餐或到账积分。");
+    } else if (billing === "cancelled") {
+      notify("已取消本次 Stripe 支付，你可以随时在设置或市场重新发起。", "error");
+    }
+  }, [searchParams, notify]);
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");

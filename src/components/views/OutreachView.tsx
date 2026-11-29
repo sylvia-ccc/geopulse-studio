@@ -30,6 +30,8 @@ interface SendAttempt {
   messageId: string;
   error: string;
   createdAt: string;
+  deliveryStatus?: string;
+  providerCheckedAt?: string | null;
 }
 
 const ATTEMPT_LABELS: Record<string, string> = {
@@ -40,6 +42,10 @@ const ATTEMPT_LABELS: Record<string, string> = {
 };
 
 interface DraftEdit {
+  email: string;
+  contactIntent: "agency_pilot" | "audit_followup";
+  sourceUrl: string;
+  sourceNote: string;
   subject: string;
   body: string;
   consentStatus: "unknown" | "opted_in";
@@ -47,20 +53,30 @@ interface DraftEdit {
 }
 
 const draftFor = (lead: OutreachLead): DraftEdit => ({
+  email: lead.email || "",
+  contactIntent: lead.contactIntent || "agency_pilot",
+  sourceUrl: lead.sourceUrl || "",
+  sourceNote: lead.sourceNote || "",
   subject: lead.emailSubject,
   body: lead.emailBody,
   consentStatus: lead.consentStatus || "unknown",
   consentEvidence: lead.consentEvidence || "",
 });
+const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+const contactLabel = (value: string) => value.trim() ? value : "待确认联系方式";
+const INTENT_LABELS = { agency_pilot: "机构试点研究", audit_followup: "体检结果跟进" };
+
 const sameDraft = (a: DraftEdit, b: DraftEdit) =>
+  a.email === b.email && a.contactIntent === b.contactIntent &&
+  a.sourceUrl === b.sourceUrl && a.sourceNote === b.sourceNote &&
   a.subject === b.subject && a.body === b.body &&
   a.consentStatus === b.consentStatus && a.consentEvidence === b.consentEvidence;
 const REVIEW_LABELS = ["已核对实际收件邮箱", "已核对主题与体检结论", "已阅读完整正文与链接", "已核实收件许可与证据"];
 
 const SEGMENT_LABELS: Record<OutreachSegment, string> = {
-  agency_white_label: "SEO/GEO 机构白标（高客单）",
+  agency_white_label: "SEO/GEO 机构白标（研究画像）",
   saas_growth: "出海 SaaS / 品牌增长",
-  strategic_acquirer: "腰部工具战略收购/授权方",
+  strategic_acquirer: "工具收购/授权合作（研究画像）",
 };
 
 const STATUS_BADGE: Record<OutreachLead["status"], { label: string; cls: string }> = {
@@ -94,6 +110,9 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
   const [contactName, setContactName] = useState("");
   const [email, setEmail] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [sourceNote, setSourceNote] = useState("");
+  const [contactIntent, setContactIntent] = useState<DraftEdit["contactIntent"]>("agency_pilot");
   const [segment, setSegment] = useState<OutreachSegment>("agency_white_label");
   const [bulkText, setBulkText] = useState("");
   const [adding, setAdding] = useState(false);
@@ -108,6 +127,13 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
   const [sendNotice, setSendNotice] = useState("");
   const [sendAttempts, setSendAttempts] = useState<SendAttempt[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [providerStatus, setProviderStatus] = useState<{
+    domainName: string;
+    domainStatus: string;
+    note: string;
+    records: Array<{ record: string; name: string; type: string; status: string }>;
+  } | null>(null);
+  const [providerBusy, setProviderBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -141,6 +167,36 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const handleCheckProvider = async (action?: "verify_domain" | "refresh_delivery") => {
+    if (!isAdmin) return;
+    setProviderBusy(true);
+    try {
+      const res = await fetch(
+        "/api/outreach/provider",
+        action
+          ? {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action }),
+            }
+          : { method: "GET", cache: "no-store" }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "核查失败");
+      if (data.status) setProviderStatus(data.status);
+      if (action === "refresh_delivery") {
+        onNotify(data.note || "已刷新投递状态");
+        await loadAll();
+      } else {
+        onNotify(data.status?.note || "已获取域名状态");
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "核查失败", "error");
+    } finally {
+      setProviderBusy(false);
+    }
+  };
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,10 +232,14 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
     e.preventDefault();
     setAdding(true);
     try {
+      if (addMode === "single") {
+        if (email.trim() && !isValidEmail(email)) throw new Error("请输入有效邮箱，或留空记录待确认联系方式");
+        if (!(companyName.trim() && websiteUrl.trim()) && !isValidEmail(email)) throw new Error("请提供公司名称与官网，或一个已核对的有效邮箱");
+      }
       const payload =
         addMode === "bulk"
-          ? { bulkText, segment }
-          : { companyName, contactName, email, websiteUrl, segment };
+          ? { bulkText, segment, sourceUrl, sourceNote, contactIntent }
+          : { companyName, contactName, email: email.trim(), websiteUrl, segment, sourceUrl, sourceNote, contactIntent };
       const res = await fetch("/api/outreach/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -191,12 +251,14 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
       setContactName("");
       setEmail("");
       setWebsiteUrl("");
+      setSourceUrl("");
+      setSourceNote("");
       setBulkText("");
       await loadAll();
       onNotify(
         addMode === "bulk"
-          ? `已成功批量导入 ${data.createdCount} 条意向线索`
-          : "意向线索已加入体检获客池"
+          ? `已成功批量导入 ${data.createdCount} 条研究记录`
+          : "研究记录已加入；联系方式与收件许可仍需核实"
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "添加失败", "error");
@@ -245,7 +307,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
       const res = await fetch("/api/outreach/leads", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: leadId, action: "update", emailSubject: edit.subject, emailBody: edit.body, consentStatus: edit.consentStatus, consentEvidence: edit.consentEvidence }),
+        body: JSON.stringify({ id: leadId, action: "update", email: edit.email.trim(), contactIntent: edit.contactIntent, sourceUrl: edit.sourceUrl, sourceNote: edit.sourceNote, emailSubject: edit.subject, emailBody: edit.body, consentStatus: edit.consentStatus, consentEvidence: edit.consentEvidence }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "保存失败");
@@ -260,13 +322,13 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
 
   const handleApprove = async (lead: OutreachLead) => {
     const edit = draftEdits[lead.id] || draftFor(lead);
-    if (!sameDraft(edit, draftFor(lead)) || !REVIEW_LABELS.every((_, i) => reviewChecks[lead.id]?.[i])) return;
+    if (!isValidEmail(edit.email) || edit.consentStatus !== "opted_in" || !edit.consentEvidence.trim() || !sameDraft(edit, draftFor(lead)) || !REVIEW_LABELS.every((_, i) => reviewChecks[lead.id]?.[i])) return;
     setBusyLeadId(lead.id);
     try {
       const res = await fetch("/api/outreach/leads", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: lead.id, action: "approve", expectedSnapshot: { email: lead.email, emailSubject: edit.subject, emailBody: edit.body, consentStatus: edit.consentStatus, consentEvidence: edit.consentEvidence } }),
+        body: JSON.stringify({ id: lead.id, action: "approve", expectedSnapshot: { email: edit.email, contactIntent: edit.contactIntent, sourceUrl: edit.sourceUrl, sourceNote: edit.sourceNote, emailSubject: edit.subject, emailBody: edit.body, consentStatus: edit.consentStatus, consentEvidence: edit.consentEvidence } }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "批准失败");
@@ -278,7 +340,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
   };
 
   const canSend = (lead: OutreachLead) => Boolean(
-    lead.approvedAt && lead.approvalHash && !lead.unsubscribed &&
+    isValidEmail(lead.email) && lead.approvedAt && lead.approvalHash && !lead.unsubscribed &&
     lead.consentStatus === "opted_in" && lead.consentEvidence?.trim() &&
     sameDraft(draftEdits[lead.id] || draftFor(lead), draftFor(lead))
   );
@@ -403,7 +465,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
             <Mail className="h-3.5 w-3.5" />
             Mode A · 逐封审核批准后发送
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold">AI 体检线索与官方 API 邮件触达</h1>
+          <h1 className="mt-2 text-2xl font-extrabold">机构研究记录与邮件审核工作台</h1>
           <p className="mt-1 text-xs leading-relaxed text-slate-300">
             选择目标线索 → 体检并生成草稿 → 保存收件许可证据 → 核对收件人、主题与全文 → 逐封批准 → 提交已批准版本。不会自动发送新稿或跟进稿。
           </p>
@@ -569,7 +631,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
         className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-900">导入意向客户 / 收购方线索</h2>
+          <h2 className="text-sm font-bold text-slate-900">添加机构研究记录 / 已许可联系人</h2>
           <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs font-bold">
             <button
               type="button"
@@ -605,7 +667,8 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
           {addMode === "single" ? (
             <>
               <input
-                required
+                required={!email.trim()}
+                aria-label="公司或机构名称"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 placeholder="公司 / 机构名（如 GrowthLab SEO）"
@@ -618,14 +681,16 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
                 className="rounded-xl border border-slate-300 px-3 py-2 text-xs md:col-span-2"
               />
               <input
-                required
                 type="email"
+                aria-label="已核对联系邮箱（可留空）"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="收件邮箱"
+                placeholder="联系邮箱（可留空，待核实）"
                 className="rounded-xl border border-slate-300 px-3 py-2 text-xs md:col-span-2"
               />
               <input
+                required={!isValidEmail(email)}
+                aria-label="机构官网"
                 value={websiteUrl}
                 onChange={(e) => setWebsiteUrl(e.target.value)}
                 placeholder="官网 URL（用于实时体检）"
@@ -638,12 +703,24 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
               required
               value={bulkText}
               onChange={(e) => setBulkText(e.target.value)}
-              placeholder={"每行一条，格式：公司名, 联系人, 邮箱, 官网URL\nAcme Agency, Alex, alex@acme.io, https://acme.io"}
+              placeholder={"每行一条：公司名, 联系人, 邮箱（可留空）, 官网URL\n示例机构, , , https://example.org"}
               className="rounded-xl border border-slate-300 p-3 font-mono text-xs md:col-span-8"
             />
           )}
         </div>
 
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="text-xs font-semibold text-slate-700">联系用途
+            <select value={contactIntent} onChange={(e) => setContactIntent(e.target.value as DraftEdit["contactIntent"])} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"><option value="agency_pilot">机构试点研究</option><option value="audit_followup">体检结果跟进</option></select>
+          </label>
+          <label className="text-xs font-semibold text-slate-700">公开来源链接（可选）
+            <input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" placeholder="https://…" />
+          </label>
+          <label className="text-xs font-semibold text-slate-700">来源与研究说明（可选）
+            <input value={sourceNote} onChange={(e) => setSourceNote(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" placeholder="记录事实与出处，不推定购买意向" />
+          </label>
+        </div>
+        <p className="text-xs text-slate-500">可先保存公司名称与官网，邮箱留空表示待确认联系方式。研究记录不代表买方或购买意向；不得猜测邮箱。公开联系方式和来源证据均不替代明确收件许可。</p>
         <div className="flex justify-end">
           <button
             type="submit"
@@ -665,17 +742,49 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
             <button type="button" disabled={!isAdmin || operationBusy || !selectedApproved.length || selectedLeads.length > 20 || selectedApproved.length !== selectedLeads.length} onClick={() => void handleSendEmail(selectedApproved)} className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">发送所选已批准版本（{selectedApproved.length}，最多 20 封）</button>
           </div>
         </div>
-        {!!selectedLeads.length && <ul className="space-y-1 text-xs text-slate-600">{selectedLeads.map((lead) => <li key={lead.id}><strong>{lead.email}</strong> · {draftEdits[lead.id]?.subject ?? lead.emailSubject ?? "未出稿"} · {canSend(lead) ? "已批准，可提交" : "不可发送：请保存并逐封审核批准"}</li>)}</ul>}
+        {!!selectedLeads.length && <ul className="space-y-1 text-xs text-slate-600">{selectedLeads.map((lead) => <li key={lead.id}><strong>{contactLabel(lead.email)}</strong> · {draftEdits[lead.id]?.subject ?? lead.emailSubject ?? "未出稿"} · {canSend(lead) ? "已批准，可提交" : "不可发送：请保存并逐封审核批准"}</li>)}</ul>}
         <p className="text-[11px] text-slate-500">链接请求可能来自安全扫描器或机器人，不证明真人点击。跟进操作只生成草稿。服务商接受请求不等于已送达或已阅读。</p>
         {sendNotice && <p role="status" className="rounded-xl bg-white p-3 text-xs text-slate-700">{sendNotice}</p>}
       </section>
 
       {isAdmin && <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-sm font-bold text-slate-900">最近 50 条发送请求记录</h2>
-        <p className="mt-1 text-xs text-slate-500">预留、结果未知及服务商已接受的请求均保守占用额度。结果未知时请核查服务商记录再处理。</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">最近 50 条发送请求记录与服务商状态</h2>
+            <p className="mt-1 text-xs text-slate-500">预留、结果未知及服务商已接受的请求均保守占用额度。可调用 Resend 官方 API 核查域名 DNS 与实际投递/退信状态（退信与投诉自动拦截）。</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={providerBusy} onClick={() => void handleCheckProvider()} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              检查域名状态
+            </button>
+            <button type="button" disabled={providerBusy} onClick={() => void handleCheckProvider("verify_domain")} className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">
+              触发域名校验
+            </button>
+            <button type="button" disabled={providerBusy} onClick={() => void handleCheckProvider("refresh_delivery")} className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
+              刷新投递状态
+            </button>
+          </div>
+        </div>
+        {providerStatus && (
+          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            <div className="font-semibold">
+              域名：{providerStatus.domainName || "未设置"} · 状态：<span className="font-mono">{providerStatus.domainStatus}</span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-600">{providerStatus.note}</p>
+            {providerStatus.records.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {providerStatus.records.map((rec, i) => (
+                  <span key={i} className="rounded bg-white px-2 py-0.5 font-mono text-[11px] text-slate-600 shadow-2xs">
+                    {rec.record || rec.type} ({rec.name}): {rec.status}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {!sendAttempts.length ? <p className="mt-3 text-xs text-slate-400">暂无发送请求记录。</p> : <div className="mt-3 max-h-96 overflow-auto"><table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-200 text-slate-500"><tr><th className="p-2">时间</th><th className="p-2">实际收件人</th><th className="p-2">服务商</th><th className="p-2">请求结果</th></tr></thead>
-          <tbody>{sendAttempts.map((attempt) => <tr key={attempt.id} className="border-b border-slate-100"><td className="p-2 whitespace-nowrap">{new Date(attempt.createdAt).toLocaleString("zh-CN")}</td><td className="p-2 font-mono">{attempt.recipient}</td><td className="p-2">{attempt.provider}</td><td className="p-2"><span className={attempt.status === "accepted" ? "text-emerald-700" : "text-amber-700"}>{ATTEMPT_LABELS[attempt.status] || attempt.status}</span>{attempt.error && <p className="mt-1 max-w-lg text-[11px] text-slate-500">{attempt.error}</p>}</td></tr>)}</tbody>
+          <thead className="border-b border-slate-200 text-slate-500"><tr><th className="p-2">时间</th><th className="p-2">实际收件人</th><th className="p-2">服务商</th><th className="p-2">请求结果</th><th className="p-2">服务商投递事件</th></tr></thead>
+          <tbody>{sendAttempts.map((attempt) => <tr key={attempt.id} className="border-b border-slate-100"><td className="p-2 whitespace-nowrap">{new Date(attempt.createdAt).toLocaleString("zh-CN")}</td><td className="p-2 font-mono">{attempt.recipient}</td><td className="p-2">{attempt.provider}</td><td className="p-2"><span className={attempt.status === "accepted" ? "text-emerald-700" : "text-amber-700"}>{ATTEMPT_LABELS[attempt.status] || attempt.status}</span>{attempt.error && <p className="mt-1 max-w-lg text-[11px] text-slate-500">{attempt.error}</p>}</td><td className="p-2 font-mono text-[11px] text-slate-600">{attempt.deliveryStatus || "unknown"}{attempt.providerCheckedAt ? ` · ${new Date(attempt.providerCheckedAt).toLocaleTimeString("zh-CN")}` : ""}</td></tr>)}</tbody>
         </table></div>}
       </section>}
 
@@ -683,7 +792,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
       <div className="space-y-3">
         {leads.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-400">
-            暂无线索。导入目标后可生成体检草稿；导入邮箱不代表已获收件许可。
+            暂无线索。添加公司与官网后即可研究和体检，邮箱可留空。研究记录与公开邮箱不代表购买意向或收件许可。
           </div>
         ) : (
           leads.map((lead) => {
@@ -710,7 +819,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
                         <span className="font-extrabold text-slate-900">{lead.companyName}</span>
                       </label>
                       {lead.contactName && <span className="text-slate-500">({lead.contactName})</span>}
-                      <span className="font-mono text-slate-500">{lead.email}</span>
+                      <span className="font-mono text-slate-500">{contactLabel(lead.email)}</span>
                       {lead.auditScore != null && (
                         <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-bold text-emerald-700">
                           AI 体检 {lead.auditScore}/100 ({lead.auditGrade})
@@ -721,7 +830,10 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
                       <span className="rounded bg-slate-100 px-1.5 py-0.5">
                         {SEGMENT_LABELS[lead.segment]}
                       </span>
-                      <span>来源：{lead.source === "inbound_audit" ? "用户主动提交体检" : "手动导入"}</span>
+                      <span>记录来源：{lead.source === "inbound_audit" ? "用户主动提交体检" : "手动研究记录"}</span>
+                      <span>用途：{INTENT_LABELS[lead.contactIntent || "agency_pilot"]}</span>
+                      {lead.sourceUrl && <a href={/^https?:\/\//i.test(lead.sourceUrl) ? lead.sourceUrl : undefined} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">来源证据</a>}
+                      {lead.sourceNote && <span>研究说明：{lead.sourceNote}</span>}
                       <span>规则优先级：{lead.priorityTier || "待评估"}</span>
                       <span>链接请求：{lead.clickCount || 0} 次（不证明真人点击）</span>
                       <span>跟进稿：{lead.followupCount || 0} 次</span>
@@ -746,7 +858,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
                       AI 体检并生成邮件
                     </button>
 
-                    {lead.emailBody && (
+                    {(
                       <>
                         <button
                           type="button"
@@ -761,10 +873,11 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
                           }}
                           className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
-                          {expanded ? "收起草稿" : "审核/编辑草稿"}
+                          {expanded ? "收起审核面板" : "联系方式 / 草稿审核"}
                         </button>
                         <button
                           type="button"
+                          disabled={!edit.body}
                           onClick={() => void handleCopyDraft(lead)}
                           className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                         >
@@ -818,7 +931,21 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
 
                 {expanded && (
                   <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
-                    <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">实际收件人：<strong>{lead.contactName || lead.companyName} &lt;{lead.email}&gt;</strong></p>
+                    <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">已保存收件人：<strong>{lead.contactName || lead.companyName} · {contactLabel(lead.email)}</strong>{!isValidEmail(lead.email) && <span className="ml-2 text-amber-700">待确认联系方式，批准与发送不可用</span>}</p>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <label className="block text-xs font-semibold text-slate-700">核实后的收件邮箱（可留空）
+                        <input type="email" disabled={busy} value={edit.email} onChange={(e) => updateDraft(lead, { email: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" placeholder="待确认联系方式；请勿猜测邮箱" />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-700">当前联系用途
+                        <select disabled={busy} value={edit.contactIntent} onChange={(e) => updateDraft(lead, { contactIntent: e.target.value as DraftEdit["contactIntent"] })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"><option value="agency_pilot">机构试点研究</option><option value="audit_followup">体检结果跟进</option></select>
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-700">来源证据链接
+                        <input type="url" disabled={busy} value={edit.sourceUrl} onChange={(e) => updateDraft(lead, { sourceUrl: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" placeholder="https://…" />
+                      </label>
+                      <label className="block text-xs font-semibold text-slate-700">来源与研究说明
+                        <textarea rows={2} disabled={busy} value={edit.sourceNote} onChange={(e) => updateDraft(lead, { sourceNote: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" placeholder="写明已查证事实与出处；不推定购买意向" />
+                      </label>
+                    </div>
                     <label className="block text-xs font-semibold text-slate-700">邮件主题
                       <input disabled={busy} value={edit.subject} onChange={(e) => updateDraft(lead, { subject: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold" />
                     </label>
@@ -850,7 +977,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
                       ))}</div>
                     </fieldset>
                     <div className="flex flex-wrap items-center justify-end gap-2">
-                      <button type="button" disabled={busy || dirty || !allReviewed || edit.consentStatus !== "opted_in" || !edit.consentEvidence.trim() || !edit.subject.trim() || !edit.body.trim() || lead.unsubscribed} onClick={() => void handleApprove(lead)} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">批准此收件人和当前草稿</button>
+                      <button type="button" disabled={busy || dirty || !isValidEmail(edit.email) || !allReviewed || edit.consentStatus !== "opted_in" || !edit.consentEvidence.trim() || !edit.subject.trim() || !edit.body.trim() || lead.unsubscribed} onClick={() => void handleApprove(lead)} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">批准此收件人和当前草稿</button>
                       <button type="button" disabled={!isAdmin || busy || !canSend(lead)} onClick={() => void handleSendEmail([lead])} className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">发送已批准版本</button>
                     </div>
                   </div>

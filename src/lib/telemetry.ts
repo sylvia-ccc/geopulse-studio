@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { z } from "zod";
-import type { TelemetrySummary } from "@/types/geo";
+import type { AcquisitionAttribution, TelemetrySummary } from "@/types/geo";
 import { getDb, newId } from "./db";
 import { getSessionSecret } from "./auth";
+import { EMPTY_ATTRIBUTION, hasAttribution, sanitizeAttribution } from "./attribution";
 
 // User agents are self-reported claims, never proof of operator identity or indexing.
 const AI_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
@@ -37,11 +38,19 @@ function cleanTelemetryPath(value: string): string {
   catch { return ""; }
 }
 
+const attributionSchema = z.object({
+  source: z.string().max(48).default(""),
+  medium: z.string().max(48).default(""),
+  campaign: z.string().max(48).default(""),
+  referrerHost: z.string().max(120).default(""),
+});
+
 const receiptSchema = z.object({
   websiteUrl: z.string().max(2048),
   auditScore: z.number().int().min(0).max(100),
   auditGrade: z.string().max(10),
   auditMissing: z.array(z.string().max(160)).max(6),
+  attribution: attributionSchema.optional(),
   expiresAt: z.number().int(),
 });
 export type AuditReceipt = Omit<z.infer<typeof receiptSchema>, "expiresAt">;
@@ -54,7 +63,13 @@ function receiptSignature(payload: string) {
   return crypto.createHmac("sha256", receiptSecret()).update(`public-audit:v1:${payload}`).digest("base64url");
 }
 export function signAuditReceipt(receipt: AuditReceipt): string {
-  const data = receiptSchema.parse({ ...receipt, expiresAt: Date.now() + 60 * 60_000 });
+  const sanitizedAttr = receipt.attribution ? sanitizeAttribution(receipt.attribution) : undefined;
+  const cleanAttr = hasAttribution(sanitizedAttr) ? sanitizedAttr : undefined;
+  const data = receiptSchema.parse({
+    ...receipt,
+    ...(cleanAttr ? { attribution: cleanAttr } : { attribution: undefined }),
+    expiresAt: Date.now() + 60 * 60_000,
+  });
   const payload = Buffer.from(JSON.stringify(data)).toString("base64url");
   return `${payload}.${receiptSignature(payload)}`;
 }
@@ -68,8 +83,9 @@ export function verifyAuditReceipt(token: string): AuditReceipt | null {
     if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) return null;
     const parsed = receiptSchema.safeParse(JSON.parse(Buffer.from(payload, "base64url").toString()));
     if (!parsed.success || parsed.data.expiresAt <= Date.now()) return null;
-    const { expiresAt: _expiresAt, ...receipt } = parsed.data;
-    return receipt;
+    const { expiresAt: _expiresAt, attribution, ...rest } = parsed.data;
+    const cleanAttr = attribution ? sanitizeAttribution(attribution) : undefined;
+    return hasAttribution(cleanAttr) ? { ...rest, attribution: cleanAttr } : rest;
   } catch { return null; }
 }
 
@@ -95,6 +111,7 @@ export function recordTelemetryEvent(params: {
   userAgent?: string;
   referer?: string;
   meta?: string;
+  attribution?: Partial<AcquisitionAttribution>;
 }) {
   if (shouldExcludeTelemetry(params.headers, params.userAgent)) return;
   try {
@@ -102,10 +119,14 @@ export function recordTelemetryEvent(params: {
     const userAgent = params.userAgent || params.headers?.get("user-agent") || "";
     const botName = detectAiBotFromUserAgent(userAgent);
     const finalType = botName && ["article_view", "llms_fetch"].includes(params.eventType) ? "ai_crawler_hit" : params.eventType;
+    const refererHeader = params.referer || params.headers?.get("referer") || "";
+    const attr = sanitizeAttribution(params.attribution, refererHeader);
     getDb()
       .prepare(
-        `INSERT INTO telemetry_events (id, event_type, path, bot_name, user_agent, referer, meta, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO telemetry_events (
+          id, event_type, path, bot_name, user_agent, referer, meta,
+          attribution_source, attribution_medium, attribution_campaign, referrer_host, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         newId("tel"),
@@ -115,6 +136,10 @@ export function recordTelemetryEvent(params: {
         userAgent.slice(0, 220),
         cleanTelemetryPath(params.referer || ""),
         (params.meta || "").slice(0, 240),
+        attr.source,
+        attr.medium,
+        attr.campaign,
+        attr.referrerHost,
         new Date().toISOString()
       );
   } catch {
@@ -171,6 +196,21 @@ export function getTelemetrySummary(days = 7): TelemetrySummary {
     )
     .all(since);
 
+  const sourceRows = db
+    .prepare(
+      `SELECT attribution_source, attribution_medium, attribution_campaign, referrer_host,
+         COUNT(*) AS events,
+         SUM(CASE WHEN event_type = 'public_audit' THEN 1 ELSE 0 END) AS audits,
+         SUM(CASE WHEN event_type = 'inbound_lead' THEN 1 ELSE 0 END) AS leads
+       FROM telemetry_events
+       WHERE created_at >= ? AND bot_name = ''
+         AND (attribution_source != '' OR attribution_medium != '' OR attribution_campaign != '' OR referrer_host != '')
+       GROUP BY attribution_source, attribution_medium, attribution_campaign, referrer_host
+       ORDER BY leads DESC, audits DESC, events DESC
+       LIMIT 12`
+    )
+    .all(since);
+
   const pathRows = db
     .prepare(
       `SELECT path, COUNT(*) AS cnt
@@ -204,6 +244,15 @@ export function getTelemetrySummary(days = 7): TelemetrySummary {
       botName: String(r.bot_name),
       count: Number(r.cnt || 0),
       lastSeen: String(r.last_seen || ""),
+    })),
+    sourceBreakdown: sourceRows.map((r) => ({
+      source: String(r.attribution_source || ""),
+      medium: String(r.attribution_medium || ""),
+      campaign: String(r.attribution_campaign || ""),
+      referrerHost: String(r.referrer_host || ""),
+      events: Number(r.events || 0),
+      audits: Number(r.audits || 0),
+      leads: Number(r.leads || 0),
     })),
     topPaths: pathRows.map((r) => ({
       path: String(r.path),

@@ -76,33 +76,17 @@ Failed topics are not retried automatically. Inspect their delivery orders and c
 
 The seed pack supplies research topics, not researched articles, competitive benchmarks, or promised outcomes. Review or remove previously queued promotional topics and previously published content separately during upgrades.
 
-## Payment webhooks
+## Payment webhooks & Stripe Checkout
 
-`POST /api/webhooks/payment` authenticates LemonSqueezy raw-body HMAC-SHA256 using `x-signature`, or a trusted generic bridge using `x-geopulse-webhook-secret`. Both use `PAYMENT_WEBHOOK_SECRET`; use TLS and keep the secret private.
+`POST /api/webhooks/payment` supports three isolated authentication paths (an invalid provider signature never falls back to another verifier):
 
-Native LemonSqueezy fulfillment accepts only live, paid, non-refunded `order_created` receipts with a stable order ID, positive total, and one item quantity. Configure `PAYMENT_LEMONSQUEEZY_VARIANT_SKUS` as a JSON object mapping your variant IDs to exact application SKUs, for example `{"123":"credits_100"}`. Product names and checkout metadata are never guessed into entitlements. Supported SKUs are `pro_monthly`, `enterprise_monthly`, `credits_100`, `credits_300`, and `credits_1000`.
+1. **Native Stripe (`stripe-signature`)**: verifies official Stripe `t=...,v1=...` timestamps (≤ 300 s tolerance) and HMAC-SHA256 signatures (including secret rotation) against `STRIPE_WEBHOOK_SECRET` (env or encrypted admin config). Fulfills settled `checkout.session.completed`, `checkout.session.async_payment_succeeded`, and recurring `invoice.paid` events using canonical monetary keys (`stripe_invoice_<id>` / `stripe_pi_<id>` / `stripe_cs_<id>`) so initial subscription checkouts and initial invoices never double-fulfill. Subscription renewals extend active `plan_expires_at` by 30 days. Requires explicit SKU mapping (`metadata.sku`, `STRIPE_PRICE_SKUS`, or `STRIPE_PAYMENT_LINK_SKUS`) and rejects test-mode webhooks unless `STRIPE_ALLOW_TEST_MODE=true`. Refund/dispute reversals remain operator-reconciled.
+2. **Native LemonSqueezy (`x-signature`)**: verifies raw-body HMAC-SHA256 against `PAYMENT_WEBHOOK_SECRET` and accepts only live, paid, non-refunded `order_created` receipts mapped via `PAYMENT_LEMONSQUEEZY_VARIANT_SKUS`. Overlapping subscription events are ignored.
+3. **Trusted Generic Bridge (`x-geopulse-webhook-secret`)**: verifies shared secret against `PAYMENT_WEBHOOK_SECRET` and requires an explicitly verified, live, paid, single-quantity normalized payload with a stable `paymentId` and canonical SKU (`pro_monthly`, `enterprise_monthly`, `credits_100`, `credits_300`, `credits_1000`).
 
-`subscription_created` and `subscription_payment_success` notifications are ignored so that overlapping notifications cannot fulfill the initial payment twice. **Native recurring renewal fulfillment is not implemented.** Use a trusted bridge for renewals and send each monetary receipt through exactly one integration path.
+`POST /api/billing/stripe/checkout` creates native Stripe Checkout Sessions when `STRIPE_SECRET_KEY` and explicit Price IDs are configured (binding `client_reference_id` and `customer_email` for logged-in users), or safely appends `prefilled_email` / `client_reference_id` to configured `buy.stripe.com` Payment Links.
 
-A generic bridge must independently verify the original provider's signature, settled payment, product, amount, and live mode before forwarding this normalized payload:
-
-```json
-{
-  "provider": "stripe",
-  "paymentId": "pi_stable_monetary_receipt",
-  "buyerEmail": "buyer@example.com",
-  "sku": "credits_100",
-  "status": "paid",
-  "testMode": false,
-  "refunded": false,
-  "amountTotal": 1000,
-  "quantity": 1
-}
-```
-
-`provider` is `stripe` or `generic`. `paymentId` identifies the actual payment, not a notification or changing event ID; repeated event notifications for that payment are no-ops. `amountTotal` is a positive integer in the provider's minor currency units. The bridge is responsible for checking it against the configured product price. Test purchases, unpaid/free/refunded receipts, unknown SKUs, unsupported quantities, and missing stable payment IDs are rejected.
-
-**Native Stripe `Stripe-Signature` timestamp/signature verification is not implemented.** A `provider: "stripe"` label does not authenticate a native Stripe webhook. The event receipt and fulfillment changes use one SQLite transaction; conflicting receipt data is rejected, and failed fulfillment rolls back the receipt and account changes. Refund/reversal fulfillment and native subscription lifecycle management are not implemented; reconcile these operationally.
+Within the payment fulfillment library, the receipt insert and credit/plan/code updates execute in one SQLite `SAVEPOINT` transaction. Replays of the same canonical receipt are no-ops, conflicting receipt data is rejected, and failed fulfillment rolls back cleanly.
 
 The optional growth research pack creates five private tutorial drafts with primary-reference links and editorial prompts. It neither publishes them nor overwrites historical published content; review existing content separately during upgrades.
 

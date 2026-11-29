@@ -1,5 +1,5 @@
 ---
-title: GeoPulse Studio 5.1
+title: GeoPulse Studio 5.2
 emoji: 🌐
 colorFrom: indigo
 colorTo: green
@@ -10,12 +10,12 @@ license: mit
 short_description: Website audits, editorial review, and API publishing
 ---
 
-# GeoPulse Studio 5.1
+# GeoPulse Studio 5.2
 
 A static introduction to the open-source GeoPulse Studio workspace. This Space serves the showcase page; the production application and its server features run at the links below.
 
-- [Open the application](https://geo.workagentpro.com)
-- [Run a website audit](https://geo.workagentpro.com/audit)
+- [Run a free English website audit](https://geo.workagentpro.com/audit?lang=en&utm_source=hf_space&utm_medium=referral&utm_campaign=showcase)
+- [Open the application](https://geo.workagentpro.com/?utm_source=hf_space&utm_medium=referral&utm_campaign=showcase)
 - [Read the source and setup instructions](https://github.com/sylvia-ccc/geopulse-studio)
 - [Explore published articles](https://geo.workagentpro.com/hub)
 
@@ -33,6 +33,6 @@ Crawler-access checks do not prove crawling, indexing, ranking, or AI citation. 
 
 ## 中文说明
 
-这是 GeoPulse Studio 5.1 的静态展示页。实际网站体检、内容编辑、后台和已配置的 API 分发功能请前往[正式应用](https://geo.workagentpro.com)。内容质量评分不代表真实收录、排名或 AI 引用，定时队列只承诺按配置尝试处理任务。邮件草稿需记录收件许可并逐封审核批准，由管理员提交发送；服务商接受不代表送达。
+这是 GeoPulse Studio 5.2 的静态展示页。实际网站体检、内容编辑、后台、原生 Stripe 收款配置和已配置的 API 分发功能请前往[正式应用](https://geo.workagentpro.com)。内容质量评分不代表真实收录、排名或 AI 引用，定时队列只承诺按配置尝试处理任务。邮件草稿需记录收件许可并逐封审核批准，由管理员提交发送；服务商接受不代表送达。
 
 MIT licensed. Source: [sylvia-ccc/geopulse-studio](https://github.com/sylvia-ccc/geopulse-studio).

@@ -88,6 +88,7 @@ describe("Payment ingress validation and canonical receipts", () => {
   it("rejects invalid signatures even when a fallback shared-secret header is present", async () => {
     const response = await route.POST(request(order(), { "x-signature": "invalid", "x-geopulse-webhook-secret": process.env.PAYMENT_WEBHOOK_SECRET! }));
     expect(response.status).toBe(401);
-    expect((await route.POST(request(bridge, { "Stripe-Signature": "t=123,v1=not-supported" }))).status).toBe(401);
+    // Unconfigured Stripe webhook secret refuses with 503 and never falls back to generic secret
+    expect((await route.POST(request(bridge, { "Stripe-Signature": "t=123,v1=not-supported", "x-geopulse-webhook-secret": process.env.PAYMENT_WEBHOOK_SECRET! }))).status).toBe(503);
   });
 });

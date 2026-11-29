@@ -25,6 +25,7 @@ import type {
   GeoArticle,
   PlatformAccount,
 } from "@/types/geo";
+import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 
 interface Props {
   brands: BrandProfile[];
@@ -70,9 +71,17 @@ export function MarketplaceView({
     proofMarkdown: string;
   } | null>(null);
   const [copiedProof, setCopiedProof] = useState(false);
+  const [stripeSkus, setStripeSkus] = useState<string[]>([]);
 
   const loadMarketplace = useCallback(async () => {
-    const res = await fetch("/api/marketplace");
+    const [res, stripeRes] = await Promise.all([
+      fetch("/api/marketplace"),
+      fetch("/api/billing/stripe/checkout").catch(() => null),
+    ]);
+    if (stripeRes?.ok) {
+      const sJson = await stripeRes.json();
+      setStripeSkus(sJson.stripe?.availableSkus || []);
+    }
     if (!res.ok) return;
     const data = await res.json();
     const fetchedAccounts: PlatformAccount[] = data.accounts || [];
@@ -238,7 +247,7 @@ export function MarketplaceView({
             全球官方 API 托管发布市场（Global GEO Auto-Distribution）
           </h1>
           <p className="mt-1 text-sm text-slate-300">
-            优先接入 DEV.to（欧美）、Qiita（日本）、GitHub Pages（DA 96）、Telegraph、Bluesky、Ghost 与 WordPress 等官方全自动 API：下单即秒发、自动写入 Canonical URL 与 JSON-LD；发布失败自动全额退还积分。
+            支持已配置的 DEV.to、Qiita、GitHub Pages、Telegraph、Bluesky、Ghost 与 WordPress 官方 API 分发；各渠道 Canonical 能力依平台接口为准，发布失败自动退还对应积分。
           </p>
         </div>
 
@@ -272,6 +281,30 @@ export function MarketplaceView({
               {redeeming ? "..." : "充值"}
             </button>
           </form>
+          {(stripeSkus.includes("credits_100") || stripeSkus.includes("credits_300")) && (
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {stripeSkus.includes("credits_100") && (
+                <div className="min-w-28 flex-1">
+                  <StripeCheckoutButton
+                    sku="credits_100"
+                    label="Stripe +100 积分"
+                    onError={(m) => onNotify(m, "error")}
+                    className="!py-1.5 !text-[11px] bg-indigo-500 text-white hover:bg-indigo-400"
+                  />
+                </div>
+              )}
+              {stripeSkus.includes("credits_300") && (
+                <div className="min-w-28 flex-1">
+                  <StripeCheckoutButton
+                    sku="credits_300"
+                    label="Stripe +300 积分"
+                    onError={(m) => onNotify(m, "error")}
+                    className="!py-1.5 !text-[11px] bg-amber-400 text-slate-950 hover:bg-amber-300"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

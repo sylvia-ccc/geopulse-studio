@@ -11,19 +11,35 @@ import {
   updateOutreachLead,
 } from "@/lib/outreach";
 
-const createLeadSchema = z.object({
-  companyName: z.string().min(1, "请填写公司或机构名称").max(120),
-  contactName: z.string().max(80).optional().default(""),
-  email: z.string().email("请输入合法的收件人邮箱"),
-  websiteUrl: z.string().max(260).optional().default(""),
-  segment: z
-    .enum(["agency_white_label", "saas_growth", "strategic_acquirer"])
-    .optional()
-    .default("agency_white_label"),
-});
+const optionalEmailSchema = z
+  .union([z.literal(""), z.string().trim().email("请输入合法的收件人邮箱")])
+  .optional()
+  .default("");
+
+const createLeadSchema = z
+  .object({
+    companyName: z.string().trim().max(120).optional().default(""),
+    contactName: z.string().trim().max(80).optional().default(""),
+    email: optionalEmailSchema,
+    websiteUrl: z.string().trim().max(260).optional().default(""),
+    sourceUrl: z.string().trim().max(300).optional().default(""),
+    sourceNote: z.string().trim().max(600).optional().default(""),
+    contactIntent: z.enum(["agency_pilot", "audit_followup"]).optional().default("agency_pilot"),
+    segment: z
+      .enum(["agency_white_label", "saas_growth", "strategic_acquirer"])
+      .optional()
+      .default("agency_white_label"),
+  })
+  .refine(
+    (data) => Boolean(data.email) || Boolean(data.companyName && data.websiteUrl),
+    { message: "请填写公司名称与官网，或提供一个已核对的有效邮箱" }
+  );
 
 const bulkSchema = z.object({
-  bulkText: z.string().min(5).max(20000),
+  bulkText: z.string().min(3).max(20000),
+  sourceUrl: z.string().trim().max(300).optional().default(""),
+  sourceNote: z.string().trim().max(600).optional().default(""),
+  contactIntent: z.enum(["agency_pilot", "audit_followup"]).optional().default("agency_pilot"),
   segment: z
     .enum(["agency_white_label", "saas_growth", "strategic_acquirer"])
     .optional()
@@ -41,7 +57,9 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorizedResponse();
 
   const body = await req.json().catch(() => null);
-  if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({error:"请求参数无效"},{status:400});
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "请求参数无效" }, { status: 400 });
+  }
 
   if (typeof body.bulkText === "string") {
     const parsed = bulkSchema.safeParse(body);
@@ -56,14 +74,26 @@ export async function POST(req: NextRequest) {
 
     const created = [];
     for (const line of lines) {
-      // Supported format: Company, ContactName, Email, WebsiteUrl (comma or tab separated)
+      // Supported format: Company, ContactName, Email (optional), WebsiteUrl
       const parts = line.split(/[,\t]/).map((p) => p.trim());
-      const emailPart = parts.find((p) => p.includes("@")) || "";
-      if (!emailPart || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailPart)) continue;
-      const urlPart = parts.find((p) => /^https?:\/\//i.test(p) || (p.includes(".") && !p.includes("@") && p !== parts[0])) || "";
-      const companyName = parts[0] && parts[0] !== emailPart ? parts[0] : emailPart.split("@")[1];
+      const rawEmail = parts.find((p) => p.includes("@")) || "";
+      const emailPart = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : "";
+      const urlPart =
+        parts.find(
+          (p) =>
+            /^https?:\/\//i.test(p) ||
+            (p.includes(".") && !p.includes("@") && p !== parts[0])
+        ) || "";
+      const companyName =
+        parts[0] && parts[0] !== emailPart && parts[0] !== urlPart
+          ? parts[0]
+          : emailPart
+            ? emailPart.split("@")[1]
+            : urlPart.replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
       const contactName =
         parts[1] && parts[1] !== emailPart && parts[1] !== urlPart ? parts[1] : "";
+
+      if (!emailPart && !(companyName && urlPart)) continue;
 
       created.push(
         createOutreachLead(user.id, {
@@ -72,13 +102,16 @@ export async function POST(req: NextRequest) {
           email: emailPart,
           websiteUrl: urlPart,
           segment: parsed.data.segment,
+          sourceUrl: parsed.data.sourceUrl,
+          sourceNote: parsed.data.sourceNote,
+          contactIntent: parsed.data.contactIntent,
         })
       );
     }
 
     if (created.length === 0) {
       return NextResponse.json(
-        { error: "未解析到有效邮箱，请按「公司名, 联系人, 邮箱, 官网URL」每行一条填写" },
+        { error: "未解析到有效记录，请按「公司名, 联系人, 邮箱(可留空), 官网URL」每行一条填写" },
         { status: 400 }
       );
     }
@@ -92,7 +125,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  const lead = createOutreachLead(user.id, parsed.data);
+  const companyName =
+    parsed.data.companyName || parsed.data.email.split("@")[1] || "Research Candidate";
+  const lead = createOutreachLead(user.id, { ...parsed.data, companyName });
   return NextResponse.json({ lead }, { status: 201 });
 }
 
@@ -101,32 +136,30 @@ export async function PATCH(req: NextRequest) {
   if (!user) return unauthorizedResponse();
 
   const rawBody = await req.json().catch(() => null);
-  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) return NextResponse.json({error:"请求参数无效"},{status:400});
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return NextResponse.json({ error: "请求参数无效" }, { status: 400 });
+  }
   const body = rawBody as {
     id?: string;
     ids?: string[];
     action?: "audit_and_draft" | "batch_audit" | "draft_followup" | "approve" | "update";
-    consentStatus?: "unknown" | "opted_in";
-    consentEvidence?: string;
     expectedSnapshot?: unknown;
-    companyName?: string;
-    contactName?: string;
-    websiteUrl?: string;
-    segment?: "agency_white_label" | "saas_growth" | "strategic_acquirer";
-    emailSubject?: string;
-    emailBody?: string;
-    status?: "new" | "audited" | "emailed" | "replied" | "converted" | "unsubscribed";
   };
 
   if (body.action === "batch_audit") {
     const parsedIds = z.array(z.string().min(1).max(100)).min(1).max(8).safeParse(body.ids);
-    if (!parsedIds.success) return NextResponse.json({error:"请选择1至8条线索进行体检"},{status:400});
+    if (!parsedIds.success) {
+      return NextResponse.json({ error: "请选择1至8条线索进行体检" }, { status: 400 });
+    }
     const baseUrl = getBaseUrl(req);
     const allLeads = listOutreachLeads(user.id);
-    const targetLeads = allLeads.filter(l => parsedIds.data.includes(l.id));
+    const targetLeads = allLeads.filter((l) => parsedIds.data.includes(l.id));
 
     if (targetLeads.length === 0) {
-      return NextResponse.json({ error: "没有需要体检的新线索（请确保填写了官网 URL）" }, { status: 400 });
+      return NextResponse.json(
+        { error: "没有需要体检的新线索（请确保填写了官网 URL）" },
+        { status: 400 }
+      );
     }
 
     let okCount = 0;
@@ -161,19 +194,55 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (body.action === "approve") {
-    const snapshot = z.object({email:z.string().email(), emailSubject:z.string().max(200), emailBody:z.string().max(20000), consentStatus:z.enum(["unknown","opted_in"]), consentEvidence:z.string().max(1000)}).safeParse(body.expectedSnapshot);
-    if (!snapshot.success) return NextResponse.json({error:"缺少已检查的草稿快照，请重新打开审核"},{status:400});
+    const snapshot = z
+      .object({
+        email: z.string().email(),
+        emailSubject: z.string().max(200),
+        emailBody: z.string().max(20000),
+        consentStatus: z.enum(["unknown", "opted_in"]),
+        consentEvidence: z.string().max(1000),
+        contactIntent: z.enum(["agency_pilot", "audit_followup"]).optional(),
+        sourceUrl: z.string().max(300).optional(),
+        sourceNote: z.string().max(600).optional(),
+      })
+      .safeParse(body.expectedSnapshot);
+    if (!snapshot.success) {
+      return NextResponse.json(
+        { error: "缺少已检查的草稿快照或有效收件邮箱，请重新打开审核" },
+        { status: 400 }
+      );
+    }
     const result = approveOutreachLead(body.id, user.id, snapshot.data);
-    return NextResponse.json(result, {status:result.ok ? 200 : 400});
+    return NextResponse.json(result, { status: result.ok ? 200 : 400 });
   }
-  const fields = z.object({
-    companyName:z.string().min(1).max(120).optional(), contactName:z.string().max(80).optional(),
-    websiteUrl:z.string().max(260).optional(), segment:z.enum(["agency_white_label","saas_growth","strategic_acquirer"]).optional(),
-    emailSubject:z.string().max(200).refine(v=>!/[\r\n]/.test(v)).optional(), emailBody:z.string().max(20000).optional(),
-    status:z.enum(["new","audited","emailed","replied","converted","unsubscribed"]).optional(),
-    consentStatus:z.enum(["unknown","opted_in"]).optional(), consentEvidence:z.string().max(1000).optional()
-  }).safeParse(body);
-  if (!fields.success) return NextResponse.json({error:"线索更新参数无效"},{status:400});
+
+  const fields = z
+    .object({
+      companyName: z.string().trim().min(1).max(120).optional(),
+      contactName: z.string().trim().max(80).optional(),
+      email: z.union([z.literal(""), z.string().trim().email("请输入合法的邮箱")]).optional(),
+      websiteUrl: z.string().trim().max(260).optional(),
+      sourceUrl: z.string().trim().max(300).optional(),
+      sourceNote: z.string().trim().max(600).optional(),
+      contactIntent: z.enum(["agency_pilot", "audit_followup"]).optional(),
+      segment: z.enum(["agency_white_label", "saas_growth", "strategic_acquirer"]).optional(),
+      emailSubject: z
+        .string()
+        .max(200)
+        .refine((v) => !/[\r\n]/.test(v))
+        .optional(),
+      emailBody: z.string().max(20000).optional(),
+      status: z.enum(["new", "audited", "emailed", "replied", "converted", "unsubscribed"]).optional(),
+      consentStatus: z.enum(["unknown", "opted_in"]).optional(),
+      consentEvidence: z.string().max(1000).optional(),
+    })
+    .safeParse(rawBody);
+  if (!fields.success) {
+    return NextResponse.json(
+      { error: fields.error.issues[0]?.message || "线索更新参数无效" },
+      { status: 400 }
+    );
+  }
   const updated = updateOutreachLead(body.id, user.id, fields.data);
   if (!updated) return NextResponse.json({ error: "线索不存在" }, { status: 404 });
   return NextResponse.json({ lead: updated });

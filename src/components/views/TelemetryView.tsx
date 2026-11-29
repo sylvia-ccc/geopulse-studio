@@ -61,6 +61,31 @@ export function TelemetryView() {
           <div><h3 className="mb-2 text-sm font-bold">UA 声称的爬虫</h3>{summary.botBreakdown.length ? <ul className="space-y-1 text-xs">{summary.botBreakdown.map((bot) => <li key={bot.botName} className="flex justify-between gap-3 rounded-lg bg-slate-50 p-2"><span>{bot.botName}</span><span>{bot.count} 次 · {new Date(bot.lastSeen).toLocaleString()}</span></li>)}</ul> : <p className="text-xs text-slate-500">暂无匹配的 User-Agent。</p>}</div>
           <div><h3 className="mb-2 text-sm font-bold">事件路径</h3>{summary.topPaths.length ? <ul className="space-y-1 text-xs">{summary.topPaths.map((item) => <li key={item.path} className="flex justify-between gap-3 rounded-lg bg-slate-50 p-2"><span className="break-all font-mono">{item.path}</span><span>{item.count}</span></li>)}</ul> : <p className="text-xs text-slate-500">暂无路径数据。</p>}</div>
         </div>
+        <div>
+          <h3 className="mb-1 text-sm font-bold">自报来源归因（UTM / Referrer Host）</h3>
+          <p className="mb-2 text-[11px] text-slate-500">仅统计未匹配已知爬虫 UA 的请求，来源参数为自报值且包含重复请求，不代表独立访客或最终转化归因证明。</p>
+          {summary.sourceBreakdown && summary.sourceBreakdown.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead><tr className="border-b border-slate-200 text-slate-500"><th className="p-2">Source / Medium</th><th className="p-2">Campaign</th><th className="p-2">Referrer Host</th><th className="p-2">事件</th><th className="p-2">体检</th><th className="p-2">联系请求</th></tr></thead>
+                <tbody>
+                  {summary.sourceBreakdown.map((row, idx) => (
+                    <tr key={idx} className="border-b border-slate-100">
+                      <td className="p-2 font-mono">{row.source || "—"} / {row.medium || "—"}</td>
+                      <td className="p-2 font-mono">{row.campaign || "—"}</td>
+                      <td className="p-2 font-mono">{row.referrerHost || "—"}</td>
+                      <td className="p-2 font-semibold">{row.events}</td>
+                      <td className="p-2 font-semibold">{row.audits}</td>
+                      <td className="p-2 font-semibold text-emerald-700">{row.leads}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">暂无带 UTM 或 Referrer Host 的来源记录。</p>
+          )}
+        </div>
         <div className="overflow-x-auto"><table className="w-full text-left text-xs"><caption className="mb-2 text-left text-sm font-bold">此时间范围最近 20 条事件</caption><thead><tr className="border-b border-slate-200 text-slate-500"><th className="p-2">时间</th><th className="p-2">事件</th><th className="p-2">路径</th><th className="p-2">UA 名称</th></tr></thead><tbody>{summary.recentEvents.map((event) => <tr key={event.id} className="border-b border-slate-100"><td className="whitespace-nowrap p-2">{new Date(event.createdAt).toLocaleString()}</td><td className="p-2">{eventLabels[event.eventType] || event.eventType}</td><td className="break-all p-2 font-mono">{event.path}</td><td className="p-2">{event.botName || "—"}</td></tr>)}</tbody></table></div>
       </>}
     </section>

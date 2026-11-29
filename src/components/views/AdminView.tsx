@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { TelemetryView } from "./TelemetryView";
+import { StripeAdminPanel } from "./StripeAdminPanel";
 import {
   Ban,
   Check,
@@ -1261,33 +1262,19 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
           </div>
 
           {/* Payment Webhook & White-Label Settings */}
+          <StripeAdminPanel onNotify={onNotify} onSaved={loadData} />
+
           {siteCfg && (
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
                 <h2 className="text-sm font-bold text-slate-900">
-                  💳 海外支付 Webhook 全自动发货（LemonSqueezy / Stripe）
+                  💳 兼容 LemonSqueezy 与通用支付桥接说明
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  在 LemonSqueezy 或 Stripe 配置下方 Webhook 地址与 `PAYMENT_WEBHOOK_SECRET`，客户付款 \$29 / \$39 / \$149 后自动升级套餐或充值积分（未注册邮箱自动生成激活码）。
+                  除上方原生 Stripe 收款外，同一 Webhook 端点也支持 LemonSqueezy (`x-signature` + `PAYMENT_LEMONSQUEEZY_VARIANT_SKUS`) 与通用受信任桥接 (`x-geopulse-webhook-secret`)。未知商品与测试订单默认拒绝发货。
                 </p>
-                <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-900 px-3.5 py-2.5 font-mono text-xs text-emerald-300">
-                  <span className="truncate flex-1">
-                    {typeof window !== "undefined" ? `${window.location.origin}/api/webhooks/payment` : "https://geo.workagentpro.com/api/webhooks/payment"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const u = `${window.location.origin}/api/webhooks/payment`;
-                      void navigator.clipboard.writeText(u);
-                      onNotify("已复制支付 Webhook 接收地址");
-                    }}
-                    className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/25"
-                  >
-                    复制
-                  </button>
-                </div>
-                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600">
-                  支持商品 SKU 关键字自动识别：含 `enterprise`/`agency` → 旗舰版（+300 积分）；含 `credit`/`100`/`300`/`1000` → 自动充值对应积分；其余 → Pro 月卡（+50 积分）。
+                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
+                  支持的规范 SKU：`pro_monthly`（+30 天 Pro 与 50 积分）、`enterprise_monthly`（+30 天旗舰版与 300 积分）、`credits_100`、`credits_300`、`credits_1000`。订阅续费会自动在当前有效到期日基础上顺延 30 天。
                 </div>
               </div>
 

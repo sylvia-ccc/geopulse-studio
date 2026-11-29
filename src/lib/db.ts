@@ -301,6 +301,12 @@ function openDatabase(): SqliteDatabase {
       PRIMARY KEY(user_id, template_key)
     );
 
+    CREATE TABLE IF NOT EXISTS email_suppressions (
+      email TEXT PRIMARY KEY,
+      reason TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS email_send_attempts (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -356,6 +362,16 @@ function openDatabase(): SqliteDatabase {
   ensureColumn("outreach_leads", "consent_evidence", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("outreach_leads", "approved_at", "TEXT");
   ensureColumn("outreach_leads", "approval_hash", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("outreach_leads", "source_url", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("outreach_leads", "source_note", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("outreach_leads", "contact_intent", "TEXT NOT NULL DEFAULT 'audit_followup'");
+  ensureColumn("outreach_leads", "attribution_json", "TEXT NOT NULL DEFAULT '{}'");
+  ensureColumn("email_send_attempts", "delivery_status", "TEXT NOT NULL DEFAULT 'unknown'");
+  ensureColumn("email_send_attempts", "provider_checked_at", "TEXT");
+  ensureColumn("telemetry_events", "attribution_source", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("telemetry_events", "attribution_medium", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("telemetry_events", "attribution_campaign", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("telemetry_events", "referrer_host", "TEXT NOT NULL DEFAULT ''");
   db.exec("CREATE INDEX IF NOT EXISTS telemetry_created ON telemetry_events(created_at); CREATE INDEX IF NOT EXISTS telemetry_type_created ON telemetry_events(event_type, created_at)");
 
   globalForDb.__geopulseDb = db;
@@ -1480,7 +1496,7 @@ const DEFAULT_SITE_SETTINGS: Omit<CommercialSiteSettings, "strictBilling"> = {
   hidePoweredBy: false,
   acquisitionNote: "开放 MIT 社区版自托管，同时支持白标代运营机构私有化定制与整站商业合作/收购洽谈。",
   announcement:
-    "GeoPulse Studio 5.0 Global 上线：新增白标机构免登录客户报告、GEO 自动增长飞轮、海外支付 Webhook 与 AI 体检精准邮件触达！",
+    "GeoPulse Studio 5.2：支持双语官网技术体检（EN/中文）、原生 Stripe Checkout 与防重放 Webhook 发货、白标客户报告及逐封审核邮件工作台。",
 };
 
 export function getCommercialSiteSettings(): CommercialSiteSettings {

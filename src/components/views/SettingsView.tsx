@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { CommercialSiteSettings, PlanQuota, PlanTier } from "@/types/geo";
 import { LLM_PROVIDER_PRESETS, type LlmProviderPreset } from "@/lib/geo/llm-presets";
+import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 
 interface SanitizedUser {
   id: string;
@@ -54,6 +55,16 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
   const [redeemCode, setRedeemCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<LlmProviderPreset | null>(null);
+  const [stripeSkus, setStripeSkus] = useState<string[]>([]);
+
+  useEffect(() => {
+    void fetch("/api/billing/stripe/checkout")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.stripe?.availableSkus) setStripeSkus(d.stripe.availableSkus);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const applyLlmPreset = (preset: LlmProviderPreset) => {
     setSelectedPreset(preset);
@@ -511,6 +522,24 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
                   </button>
                 ) : siteConfig?.strictBilling && user.role !== "admin" ? (
                   (() => {
+                    const targetSku =
+                      p.tier === "enterprise"
+                        ? "enterprise_monthly"
+                        : p.tier === "pro"
+                          ? "pro_monthly"
+                          : null;
+                    if (targetSku && stripeSkus.includes(targetSku)) {
+                      return (
+                        <div className="mt-5">
+                          <StripeCheckoutButton
+                            sku={targetSku}
+                            label={`Stripe 开通 ${p.tier.toUpperCase()} →`}
+                            onError={(m) => onNotify(m, "error")}
+                            className="!py-2 !text-xs bg-indigo-600 text-white hover:bg-indigo-700"
+                          />
+                        </div>
+                      );
+                    }
                     const url =
                       p.tier === "pro"
                         ? siteConfig.checkoutProUrl

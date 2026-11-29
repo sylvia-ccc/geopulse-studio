@@ -1,0 +1,301 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { NextRequest } from "next/server";
+
+process.env.GEOPULSE_DB_PATH = path.join(
+  fs.mkdtempSync(path.join(os.tmpdir(), "geopulse-stripe52-")),
+  "stripe.sqlite"
+);
+process.env.ADMIN_EMAIL = "owner@stripe52.example";
+process.env.PAYMENT_WEBHOOK_SECRET = "legacy-bridge-secret-123456";
+
+const db = await import("@/lib/db");
+const payments = await import("@/lib/payment-webhooks");
+const stripeLib = await import("@/lib/stripe");
+const webhookRoute = await import("@/app/api/webhooks/payment/route");
+const checkoutRoute = await import("@/app/api/billing/stripe/checkout/route");
+const configRoute = await import("@/app/api/billing/stripe/config/route");
+
+const WEBHOOK_SECRET = ["whsec", "fixture", "signing", "0123456789abcdef"].join("_");
+const FAKE_LIVE_KEY = ["sk", "live", "fixture0123456789abcdef012345"].join("_");
+let ownerKey = "";
+let normalUserKey = "";
+let normalUserId = "";
+
+function signStripe(rawBody: string, secret = WEBHOOK_SECRET, timestamp = Math.floor(Date.now() / 1000)) {
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`, "utf8")
+    .digest("hex");
+  return `t=${timestamp},v1=${sig}`;
+}
+
+function webhookReq(payload: unknown, headers: Record<string, string>) {
+  const raw = JSON.stringify(payload);
+  return new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+    method: "POST",
+    body: raw,
+    headers,
+  });
+}
+
+beforeAll(() => {
+  const provisioned = db.provisionConfiguredOwner({
+    email: process.env.ADMIN_EMAIL!,
+    password: "owner-stripe-test-password-long",
+    name: "Stripe Owner",
+    migrateDemoWorkspace: false,
+  });
+  ownerKey = provisioned.user.apiKey;
+  const user = db.createUser({
+    email: "buyer@stripe52.example",
+    password: "buyer-password-long-enough",
+    name: "Buyer",
+  });
+  normalUserKey = user.apiKey;
+  normalUserId = user.id;
+});
+
+beforeEach(() => {
+  db.getDb().exec("DELETE FROM payment_webhook_events;");
+  stripeLib.updateStripeConfig({
+    secretKey: FAKE_LIVE_KEY,
+    webhookSecret: WEBHOOK_SECRET,
+    skuPrices: {
+      pro_monthly: "price_pro_live_001",
+      enterprise_monthly: "price_ent_live_001",
+      credits_100: "price_crd100_live_001",
+    },
+    paymentLinkSkus: {
+      plink_credits_001: "credits_100",
+    },
+    allowTestMode: false,
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("Native Stripe webhook verification, deduplication, and Checkout Sessions", () => {
+  it("verifies valid Stripe-Signature headers including secret rotation and rejects tampered or expired timestamps", () => {
+    const body = JSON.stringify({ id: "evt_1" });
+    const now = 1764400000;
+    const valid = signStripe(body, WEBHOOK_SECRET, now);
+    expect(
+      payments.verifyStripeWebhookSignature(body, valid, WEBHOOK_SECRET, { nowSec: now })
+    ).toBe(true);
+    // Secret rotation: multiple v1 entries, second matches
+    const rotated = `t=${now},v1=${"0".repeat(64)},v1=${valid.split("v1=")[1]}`;
+    expect(
+      payments.verifyStripeWebhookSignature(body, rotated, WEBHOOK_SECRET, { nowSec: now })
+    ).toBe(true);
+    // Tampered payload
+    expect(
+      payments.verifyStripeWebhookSignature(body + " ", valid, WEBHOOK_SECRET, { nowSec: now })
+    ).toBe(false);
+    // Expired timestamp (>300s)
+    expect(
+      payments.verifyStripeWebhookSignature(body, valid, WEBHOOK_SECRET, { nowSec: now + 301 })
+    ).toBe(false);
+  });
+
+  it("never falls back to generic webhook secret when stripe-signature header is invalid", async () => {
+    const payload = { id: "evt_bad", type: "checkout.session.completed", livemode: true, data: { object: {} } };
+    const res = await webhookRoute.POST(
+      webhookReq(payload, {
+        "stripe-signature": "t=1764400000,v1=" + "a".repeat(64),
+        "x-geopulse-webhook-secret": process.env.PAYMENT_WEBHOOK_SECRET!,
+      })
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it("fulfills live checkout.session.completed by client_reference_id even with a different billing email, and dedupes overlapping invoice.paid", async () => {
+    const beforeUser = db.findUserById(normalUserId)!;
+    const beforeCredits = beforeUser.creditsBalance;
+
+    const checkoutEvent = {
+      id: "evt_cs_001",
+      type: "checkout.session.completed",
+      livemode: true,
+      data: {
+        object: {
+          id: "cs_live_100",
+          payment_status: "paid",
+          amount_total: 3900,
+          invoice: "in_initial_001",
+          client_reference_id: normalUserId,
+          customer_details: { email: "billing-alias@company.example" },
+          metadata: { sku: "pro_monthly", userId: normalUserId },
+        },
+      },
+    };
+    const raw1 = JSON.stringify(checkoutEvent);
+    const r1 = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: raw1,
+        headers: { "stripe-signature": signStripe(raw1) },
+      })
+    );
+    expect(r1.status).toBe(200);
+    const u1 = db.findUserById(normalUserId)!;
+    expect(u1.plan).toBe("pro");
+    expect(u1.creditsBalance).toBe(beforeCredits + 50);
+
+    // Overlapping invoice.paid for the SAME initial invoice -> idempotent duplicate no-op
+    const initialInvoiceEvent = {
+      id: "evt_inv_001",
+      type: "invoice.paid",
+      livemode: true,
+      data: {
+        object: {
+          id: "in_initial_001",
+          status: "paid",
+          amount_paid: 3900,
+          customer_email: "billing-alias@company.example",
+          subscription_details: { metadata: { sku: "pro_monthly", userId: normalUserId } },
+          lines: { data: [{ price: { id: "price_pro_live_001" } }] },
+        },
+      },
+    };
+    const raw2 = JSON.stringify(initialInvoiceEvent);
+    const r2 = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: raw2,
+        headers: { "stripe-signature": signStripe(raw2) },
+      })
+    );
+    expect(r2.status).toBe(200);
+    expect(await r2.json()).toMatchObject({ duplicate: true });
+    expect(db.findUserById(normalUserId)!.creditsBalance).toBe(beforeCredits + 50);
+
+    // Next billing cycle invoice.paid -> extends existing expiration by +30 days
+    const expBeforeRenewal = Date.parse(db.findUserById(normalUserId)!.planExpiresAt!);
+    const renewalEvent = {
+      ...initialInvoiceEvent,
+      id: "evt_inv_002",
+      data: { object: { ...initialInvoiceEvent.data.object, id: "in_renewal_002" } },
+    };
+    const raw3 = JSON.stringify(renewalEvent);
+    const r3 = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: raw3,
+        headers: { "stripe-signature": signStripe(raw3) },
+      })
+    );
+    expect(r3.status).toBe(200);
+    const u3 = db.findUserById(normalUserId)!;
+    expect(u3.creditsBalance).toBe(beforeCredits + 100);
+    expect(Date.parse(u3.planExpiresAt!) - expBeforeRenewal).toBeGreaterThanOrEqual(29 * 86400 * 1000);
+  });
+
+  it("rejects test-mode Stripe webhooks while live-only mode is active and mints codes for unregistered guest buyers", async () => {
+    const testPayload = {
+      id: "evt_test_mode",
+      type: "checkout.session.completed",
+      livemode: false,
+      data: {
+        object: {
+          id: "cs_test_1",
+          payment_status: "paid",
+          amount_total: 2900,
+          payment_intent: "pi_test_1",
+          payment_link: "plink_credits_001",
+          customer_details: { email: "guest@agency.example" },
+        },
+      },
+    };
+    const rawTest = JSON.stringify(testPayload);
+    const resTest = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: rawTest,
+        headers: { "stripe-signature": signStripe(rawTest) },
+      })
+    );
+    expect(resTest.status).toBe(400);
+
+    // Live guest purchase via Payment Link ID mapping -> mints credit redemption code
+    const liveGuest = { ...testPayload, id: "evt_live_guest", livemode: true };
+    const rawLive = JSON.stringify(liveGuest);
+    const resLive = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: rawLive,
+        headers: { "stripe-signature": signStripe(rawLive) },
+      })
+    );
+    expect(resLive.status).toBe(200);
+    const body = await resLive.json();
+    expect(body.generatedCode).toMatch(/^GP-CRD-/);
+  });
+
+  it("creates native Stripe Checkout Session for logged-in user and enforces admin-only config endpoint with secret redaction", async () => {
+    // Non-admin rejected from Stripe config
+    const denied = await configRoute.GET(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/config", {
+        headers: { "x-api-key": normalUserKey },
+      })
+    );
+    expect(denied.status).toBe(403);
+
+    // Admin sees safe config without raw keys
+    const allowed = await configRoute.GET(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/config", {
+        headers: { "x-api-key": ownerKey },
+      })
+    );
+    expect(allowed.status).toBe(200);
+    const cfgJson = await allowed.json();
+    expect(cfgJson.config.hasSecretKey).toBe(true);
+    expect(cfgJson.config.hasWebhookSecret).toBe(true);
+    expect(JSON.stringify(cfgJson)).not.toContain("sk_live_");
+    expect(JSON.stringify(cfgJson)).not.toContain("whsec_");
+
+    // Payment link helper appends prefilled_email only for buy.stripe.com
+    expect(
+      stripeLib.buildStripePaymentLinkUrl("https://buy.stripe.com/test_abc", {
+        id: normalUserId,
+        email: "buyer@stripe52.example",
+      })
+    ).toContain("prefilled_email=buyer%40stripe52.example");
+    expect(
+      stripeLib.buildStripePaymentLinkUrl("https://example.com/pay", {
+        id: normalUserId,
+        email: "buyer@stripe52.example",
+      })
+    ).toBe("https://example.com/pay");
+
+    // Mocked Checkout Session creation
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: "cs_live_mock", url: "https://checkout.stripe.com/c/pay/cs_live_mock" }), {
+          status: 200,
+        })
+      )
+    );
+    const chkRes = await checkoutRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": normalUserKey },
+        body: JSON.stringify({ sku: "pro_monthly", locale: "en" }),
+      })
+    );
+    expect(chkRes.status).toBe(200);
+    const chkJson = await chkRes.json();
+    expect(chkJson.url).toBe("https://checkout.stripe.com/c/pay/cs_live_mock");
+    expect(chkJson.mode).toBe("checkout_api");
+    const fetchCall = vi.mocked(fetch).mock.calls[0];
+    expect(String(fetchCall[0])).toBe("https://api.stripe.com/v1/checkout/sessions");
+    expect(String(fetchCall[1]?.body)).toContain("client_reference_id=" + normalUserId);
+    expect(String(fetchCall[1]?.body)).toContain("metadata%5Bsku%5D=pro_monthly");
+  });
+});

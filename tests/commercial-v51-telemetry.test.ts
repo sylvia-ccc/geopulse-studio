@@ -96,24 +96,33 @@ describe("v5.1 telemetry and consent capture", () => {
     }));
     expect(response.status).toBe(200);
     expect(mocks.capture).toHaveBeenCalledWith({
-      ...receipt, email: "owner@example.com", consent: true,
-      consentEvidence: "public-audit-contact-v1", baseUrl: "https://geopulse.example",
+      ...receipt, email: "owner@example.com", companyName: undefined, contactIntent: "audit_followup",
+      attribution: undefined, consent: true,
+      consentEvidence: "public-audit-audit_followup-v2 (zh)", baseUrl: "https://geopulse.example",
       telemetryHeaders: expect.any(Headers),
     });
-    expect((await response.json()).message).toContain("不会自动发送邮件");
+    expect((await response.json()).message).toContain("没有自动发送邮件");
   });
 
   it("issues receipts for completed site and content audits and records both modes", async () => {
     db.getDb().exec("DELETE FROM telemetry_events");
     mocks.audit.mockResolvedValue({
       targetUrl: receipt.websiteUrl, origin: receipt.websiteUrl, overallScore: receipt.auditScore,
-      grade: receipt.auditGrade, ttfbMs: 100, checks: {}, botPermissions: [],
+      grade: receipt.auditGrade, ttfbMs: 100,
+      checks: {
+        hasLlmsTxt: false, hasJsonLd: true, isSsrRich: true, hasSitemapXml: true,
+        hasMetaDescription: true, hasCanonical: true, wordCount: 500,
+      },
+      botPermissions: [],
       recommendations: [{ severity: "warning", title: receipt.auditMissing[0], detail: "Add the file" }],
     });
     const { POST } = await import("@/app/api/public/audit/route");
     const site = await POST(post("/api/public/audit", { mode: "site", url: receipt.websiteUrl, lid: "lead1", lsig: "signed" }));
     expect(site.status).toBe(200);
-    expect(telemetry.verifyAuditReceipt((await site.json()).auditToken)).toEqual(receipt);
+    expect(telemetry.verifyAuditReceipt((await site.json()).auditToken)).toEqual({
+      ...receipt,
+      auditMissing: ["未检测到可用的 /llms.txt 索引"],
+    });
     expect(mocks.click).toHaveBeenCalledWith("lead1", "signed");
     const content = await POST(post("/api/public/audit", { mode: "content", content: "A descriptive product page with a clear answer about a useful accounting product." }));
     expect(content.status).toBe(200);
@@ -167,7 +176,10 @@ describe("v5.1 telemetry and consent capture", () => {
     const hub = await import("@/app/hub/page");
     const workspace = await import("@/app/app/page");
     expect(home.metadata.alternates?.canonical).toBe("/");
-    expect(audit.metadata.alternates?.canonical).toBe("/audit");
+    const auditDefault = await audit.generateMetadata({ searchParams: Promise.resolve({}) });
+    const auditEn = await audit.generateMetadata({ searchParams: Promise.resolve({ lang: "en" }) });
+    expect(auditDefault.alternates?.canonical).toBe("/audit");
+    expect(auditEn.alternates?.canonical).toBe("/audit?lang=en");
     expect(hub.metadata.alternates?.canonical).toBe("/hub");
     expect(workspace.metadata.robots).toMatchObject({ index: false, follow: false });
   });

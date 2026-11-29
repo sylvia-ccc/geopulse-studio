@@ -339,6 +339,13 @@ export interface GrowthTopic {
 
 export type OutreachSegment = "agency_white_label" | "saas_growth" | "strategic_acquirer";
 
+export interface AcquisitionAttribution {
+  source: string;
+  medium: string;
+  campaign: string;
+  referrerHost: string;
+}
+
 export interface OutreachLead {
   id: string;
   userId: string;
@@ -348,6 +355,11 @@ export interface OutreachLead {
   websiteUrl: string;
   segment: OutreachSegment;
   source: "manual" | "inbound_audit";
+  sourceUrl: string;
+  sourceNote: string;
+  contactIntent: "audit_followup" | "agency_pilot";
+  attribution: AcquisitionAttribution;
+  suppressionReason?: string;
   priorityTier: "A" | "B" | "C" | "";
   auditScore: number | null;
   auditGrade: string;
@@ -377,6 +389,7 @@ export interface TelemetrySummary {
   articleViews7d: number;
   reportViews7d: number;
   botBreakdown: Array<{ botName: string; count: number; lastSeen: string }>;
+  sourceBreakdown?: Array<AcquisitionAttribution & { events: number; audits: number; leads: number }>;
   topPaths: Array<{ path: string; count: number }>;
   recentEvents: Array<{
     id: string;

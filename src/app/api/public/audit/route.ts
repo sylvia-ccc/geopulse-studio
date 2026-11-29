@@ -5,21 +5,41 @@ import { runLiveSiteGeoAudit } from "@/lib/geo/site-auditor";
 import { auditGeoContent } from "@/lib/geo/scorer";
 import { blendEngineWeights } from "@/lib/geo/weights";
 import { parseExternalAiMarkdown } from "@/lib/geo/prompt-pack";
+import {
+  getAuditLocale,
+  localizeContentIssue,
+  localizeContentStrengths,
+  localizeSiteRecommendations,
+} from "@/lib/geo/audit-localization";
+import { sanitizeAttribution } from "@/lib/attribution";
 import { recordLeadAuditClick } from "@/lib/outreach";
 import { recordTelemetryEvent, signAuditReceipt, shouldExcludeTelemetry } from "@/lib/telemetry";
+
+const attributionInputSchema = z
+  .object({
+    source: z.string().max(80).optional(),
+    medium: z.string().max(80).optional(),
+    campaign: z.string().max(80).optional(),
+    referrerHost: z.string().max(160).optional(),
+  })
+  .optional();
 
 const publicAuditSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("site"),
     url: z.string().min(4, "请输入要体检的官网网址").max(260),
+    locale: z.enum(["en", "zh"]).optional(),
     lid: z.string().max(40).optional(),
     lsig: z.string().max(40).optional(),
+    attribution: attributionInputSchema,
   }),
   z.object({
     mode: z.literal("content"),
+    locale: z.enum(["en", "zh"]).optional(),
     brandName: z.string().max(80).optional().default(""),
     category: z.string().max(80).optional().default(""),
     content: z.string().min(20, "请粘贴至少 20 字的品牌文案或文章草稿").max(12000),
+    attribution: attributionInputSchema,
   }),
 ]);
 
@@ -43,6 +63,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const locale = getAuditLocale(parsed.data.locale);
+    const attribution = sanitizeAttribution(parsed.data.attribution, req.headers.get("referer"));
+
     if (parsed.data.mode === "site") {
       const raw = parsed.data.url.trim();
       const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -50,21 +73,25 @@ export async function POST(req: NextRequest) {
       if (parsed.data.lid && parsed.data.lsig && !shouldExcludeTelemetry(req.headers)) {
         recordLeadAuditClick(parsed.data.lid, parsed.data.lsig);
       }
+      const localizedRecs = localizeSiteRecommendations(full, locale);
       recordTelemetryEvent({
         headers: req.headers,
         eventType: "public_audit",
         path: "/audit",
         userAgent: req.headers.get("user-agent") || "",
         referer: req.headers.get("referer") || "",
-        meta: `site:${full.origin} (${full.overallScore}/100)`,
+        attribution,
+        meta: `site:${full.origin} (${full.overallScore}/100 · ${locale})`,
       });
       return NextResponse.json({
         mode: "site",
+        locale,
         auditToken: signAuditReceipt({
           websiteUrl: full.targetUrl,
           auditScore: full.overallScore,
           auditGrade: full.grade,
-          auditMissing: full.recommendations.slice(0, 6).map((r) => r.title.slice(0, 160)),
+          auditMissing: localizedRecs.slice(0, 6).map((r) => r.title.slice(0, 160)),
+          attribution,
         }),
         report: {
           targetUrl: full.targetUrl,
@@ -74,12 +101,13 @@ export async function POST(req: NextRequest) {
           ttfbMs: full.ttfbMs,
           checks: full.checks,
           botPermissions: full.botPermissions,
-          topRecommendations: full.recommendations.slice(0, 2).map((r) => ({
+          topRecommendations: localizedRecs.slice(0, 3).map((r) => ({
+            id: r.id,
             severity: r.severity,
             title: r.title,
             detail: r.detail,
           })),
-          totalRecommendations: full.recommendations.length,
+          totalRecommendations: localizedRecs.length,
         },
       });
     }
@@ -108,7 +136,7 @@ export async function POST(req: NextRequest) {
             competitors: [],
             websiteUrl: "",
             forbiddenWords: [],
-            regionFocus: "CN",
+            regionFocus: locale === "en" ? "Global" : "CN",
             createdAt: "",
             updatedAt: "",
           }
@@ -116,21 +144,27 @@ export async function POST(req: NextRequest) {
       weights,
     });
 
+    const localizedIssues = audit.issues.map((issue) => localizeContentIssue(issue, locale));
+    const localizedStrengths = localizeContentStrengths(audit, locale);
+
     recordTelemetryEvent({
       headers: req.headers,
       eventType: "public_audit",
       path: "/audit",
       userAgent: req.headers.get("user-agent") || "",
       referer: req.headers.get("referer") || "",
-      meta: `content (${audit.overallScore}/100)`,
+      attribution,
+      meta: `content (${audit.overallScore}/100 · ${locale})`,
     });
     return NextResponse.json({
       mode: "content",
+      locale,
       auditToken: signAuditReceipt({
         websiteUrl: "",
         auditScore: audit.overallScore,
         auditGrade: audit.grade,
-        auditMissing: audit.issues.slice(0, 6).map((r) => r.title.slice(0, 160)),
+        auditMissing: localizedIssues.slice(0, 6).map((r) => r.title.slice(0, 160)),
+        attribution,
       }),
       audit: {
         overallScore: audit.overallScore,
@@ -138,9 +172,9 @@ export async function POST(req: NextRequest) {
         engineScores: audit.engineScores,
         dimensionScores: audit.dimensionScores,
         metrics: audit.metrics,
-        topIssues: audit.issues.slice(0, 3),
-        totalIssues: audit.issues.length,
-        strengths: audit.strengths.slice(0, 3),
+        topIssues: localizedIssues.slice(0, 3),
+        totalIssues: localizedIssues.length,
+        strengths: localizedStrengths.slice(0, 3),
       },
     });
   } catch (err) {

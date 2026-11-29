@@ -17,6 +17,8 @@ import { AI_ENGINE_LIST, WEIGHT_DIMENSIONS } from "@/lib/geo/weights";
 import { getCommercialSiteSettings, listPublishedArticles } from "@/lib/db";
 import { PLAN_QUOTAS } from "@/lib/auth";
 import { PublicAuditWidget } from "@/components/PublicAuditWidget";
+import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
+import { getPublicStripeAvailability } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -32,6 +34,7 @@ export const metadata: Metadata = {
 export default function LandingPage() {
   const published = listPublishedArticles().slice(0, 6);
   const siteConfig = getCommercialSiteSettings();
+  const stripeAvail = getPublicStripeAvailability();
   const plans = Object.values(PLAN_QUOTAS);
 
   const softwareJsonLd = JSON.stringify({
@@ -446,7 +449,24 @@ export default function LandingPage() {
                 </div>
 
                 <div className="mt-7">
-                  {checkoutUrl ? (
+                  {plan.tier !== "free" &&
+                  stripeAvail.availableSkus.includes(
+                    plan.tier === "enterprise" ? "enterprise_monthly" : "pro_monthly"
+                  ) ? (
+                    <StripeCheckoutButton
+                      sku={plan.tier === "enterprise" ? "enterprise_monthly" : "pro_monthly"}
+                      label={
+                        plan.tier === "enterprise"
+                          ? "Stripe 订阅旗舰版 →"
+                          : "Stripe 订阅专业版 →"
+                      }
+                      className={
+                        isPro
+                          ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                          : "bg-slate-900 text-white hover:bg-slate-800"
+                      }
+                    />
+                  ) : checkoutUrl ? (
                     <a
                       href={checkoutUrl}
                       target="_blank"

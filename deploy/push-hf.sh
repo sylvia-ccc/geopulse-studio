@@ -68,7 +68,7 @@ try:
         folder_path=str(folder),
         path_in_repo="",
         allow_patterns=allowed,
-        commit_message="Publish GeoPulse Studio 5.1 static showcase",
+        commit_message="Publish GeoPulse Studio 5.2 static showcase",
     )
 except Exception as exc:
     # Validation messages help diagnose SDK/API changes. Never echo HTTP bodies,

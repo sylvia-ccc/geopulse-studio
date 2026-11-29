@@ -1,12 +1,19 @@
 import crypto from "crypto";
-import type { OutreachEmailConfig, OutreachLead, OutreachSegment } from "@/types/geo";
+import type {
+  AcquisitionAttribution,
+  OutreachEmailConfig,
+  OutreachLead,
+  OutreachSegment,
+} from "@/types/geo";
 import { decryptSecret, encryptSecret } from "./crypto-vault";
-import { findUserByEmail, getCommercialSiteSettings, getDb, newId } from "./db";
+import { findUserByEmail, findUserById, getCommercialSiteSettings, getDb, newId } from "./db";
 import { runLiveSiteGeoAudit } from "./geo/site-auditor";
 import { assertSafeExternalUrl } from "./ssrf";
 import { recordTelemetryEvent } from "./telemetry";
 import { getSessionSecret } from "./auth";
-import { findUserById } from "./db";
+import { EMPTY_ATTRIBUTION, sanitizeAttribution } from "./attribution";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getUnsubSecret(): string {
   return getSessionSecret();
@@ -99,7 +106,9 @@ function setSiteVal(key: string, value: string) {
 export function countOutreachSentToday(userId?: string): number {
   const dayStart = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
   const sql = "SELECT COUNT(*) AS cnt FROM email_send_attempts WHERE created_at >= ?";
-  const row = userId ? getDb().prepare(`${sql} AND user_id = ?`).get(dayStart, userId) : getDb().prepare(sql).get(dayStart);
+  const row = userId
+    ? getDb().prepare(`${sql} AND user_id = ?`).get(dayStart, userId)
+    : getDb().prepare(sql).get(dayStart);
   return Number(row?.cnt || 0);
 }
 
@@ -127,22 +136,23 @@ export function getOutreachEmailConfig(userId?: string): OutreachEmailConfig & {
 }
 
 export function sanitizeOutreachConfig(
-  cfg: OutreachEmailConfig & { apiKeySecret: string }
+  cfg: OutreachEmailConfig & { apiKeySecret?: string }
 ): OutreachEmailConfig {
-  const { apiKeySecret: _s, ...pub } = cfg;
-  void _s;
-  return pub;
+  const { apiKeySecret: _secret, ...safe } = cfg;
+  return safe;
 }
 
-export function updateOutreachEmailConfig(updates: {
-  provider?: "none" | "resend" | "brevo" | "webhook";
-  fromName?: string;
-  fromEmail?: string;
-  replyTo?: string;
-  webhookUrl?: string;
-  dailyLimit?: number;
-  apiKey?: string;
-}): OutreachEmailConfig {
+export function updateOutreachEmailConfig(
+  updates: Partial<{
+    provider: OutreachEmailConfig["provider"];
+    fromName: string;
+    fromEmail: string;
+    replyTo: string;
+    webhookUrl: string;
+    dailyLimit: number;
+    apiKey: string;
+  }>
+): OutreachEmailConfig {
   if (updates.provider !== undefined) setSiteVal("outreach_provider", updates.provider);
   if (updates.fromName !== undefined) setSiteVal("outreach_fromName", updates.fromName.trim());
   if (updates.fromEmail !== undefined) setSiteVal("outreach_fromEmail", updates.fromEmail.trim());
@@ -158,7 +168,49 @@ export function updateOutreachEmailConfig(updates: {
   return sanitizeOutreachConfig(getOutreachEmailConfig());
 }
 
-// ---------------- Leads CRUD & Unsubscribe Blacklist ----------------
+// ---------------- Leads CRUD & Unsubscribe / Suppression Blacklist ----------------
+
+export function getEmailSuppressionReason(email: string): string {
+  const clean = email.toLowerCase().trim();
+  if (!clean) return "";
+  const supRow = getDb()
+    .prepare("SELECT reason FROM email_suppressions WHERE LOWER(email) = ? LIMIT 1")
+    .get(clean);
+  if (supRow?.reason) return String(supRow.reason);
+  const globalOpt = getDb()
+    .prepare("SELECT value FROM site_settings WHERE key = ?")
+    .get(`unsub_blacklist:${clean}`);
+  if (globalOpt) return "unsubscribed";
+  const leadOpt = getDb()
+    .prepare("SELECT id FROM outreach_leads WHERE LOWER(email) = ? AND unsubscribed = 1 LIMIT 1")
+    .get(clean);
+  return leadOpt ? "unsubscribed" : "";
+}
+
+export function isEmailUnsubscribed(email: string): boolean {
+  return Boolean(getEmailSuppressionReason(email));
+}
+
+export function markEmailUnsubscribed(email: string, reason = "unsubscribed"): number {
+  const clean = email.toLowerCase().trim();
+  if (!clean) return 0;
+  const now = new Date().toISOString();
+  setSiteVal(`unsub_blacklist:${clean}`, now);
+  getDb()
+    .prepare(
+      `INSERT INTO email_suppressions (email, reason, created_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(email) DO UPDATE SET reason = excluded.reason, created_at = excluded.created_at`
+    )
+    .run(clean, reason.slice(0, 64), now);
+  const res = getDb()
+    .prepare(
+      `UPDATE outreach_leads SET unsubscribed = 1, status = 'unsubscribed', updated_at = ?
+       WHERE LOWER(email) = ?`
+    )
+    .run(now, clean);
+  return Number(res.changes || 0);
+}
 
 function mapLead(row: Record<string, unknown>): OutreachLead {
   let auditMissing: string[] = [];
@@ -167,15 +219,29 @@ function mapLead(row: Record<string, unknown>): OutreachLead {
   } catch {
     auditMissing = [];
   }
+  let attribution: AcquisitionAttribution = { ...EMPTY_ATTRIBUTION };
+  try {
+    attribution = sanitizeAttribution(JSON.parse(String(row.attribution_json || "{}")));
+  } catch {
+    attribution = { ...EMPTY_ATTRIBUTION };
+  }
+  const email = String(row.email || "");
+  const suppressionReason = email ? getEmailSuppressionReason(email) : "";
   return {
     id: String(row.id),
     userId: String(row.user_id),
     companyName: String(row.company_name),
     contactName: String(row.contact_name || ""),
-    email: String(row.email),
+    email,
     websiteUrl: String(row.website_url || ""),
     segment: String(row.segment || "agency_white_label") as OutreachSegment,
     source: String(row.source || "manual") === "inbound_audit" ? "inbound_audit" : "manual",
+    sourceUrl: String(row.source_url || ""),
+    sourceNote: String(row.source_note || ""),
+    contactIntent:
+      String(row.contact_intent || "") === "agency_pilot" ? "agency_pilot" : "audit_followup",
+    attribution,
+    suppressionReason: suppressionReason || undefined,
     priorityTier: (["A", "B", "C"].includes(String(row.priority_tier || ""))
       ? String(row.priority_tier)
       : "") as OutreachLead["priorityTier"],
@@ -193,35 +259,10 @@ function mapLead(row: Record<string, unknown>): OutreachLead {
     consentEvidence: String(row.consent_evidence || ""),
     approvedAt: row.approved_at ? String(row.approved_at) : null,
     approvalHash: String(row.approval_hash || ""),
-    unsubscribed: Boolean(row.unsubscribed),
+    unsubscribed: Boolean(row.unsubscribed) || Boolean(suppressionReason),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   };
-}
-
-export function isEmailUnsubscribed(email: string): boolean {
-  const clean = email.toLowerCase().trim();
-  const row = getDb()
-    .prepare("SELECT id FROM outreach_leads WHERE LOWER(email) = ? AND unsubscribed = 1 LIMIT 1")
-    .get(clean);
-  if (row) return true;
-  const globalOpt = getDb()
-    .prepare("SELECT value FROM site_settings WHERE key = ?")
-    .get(`unsub_blacklist:${clean}`);
-  return Boolean(globalOpt);
-}
-
-export function markEmailUnsubscribed(email: string): number {
-  const clean = email.toLowerCase().trim();
-  const now = new Date().toISOString();
-  setSiteVal(`unsub_blacklist:${clean}`, now);
-  const res = getDb()
-    .prepare(
-      `UPDATE outreach_leads SET unsubscribed = 1, status = 'unsubscribed', updated_at = ?
-       WHERE LOWER(email) = ?`
-    )
-    .run(now, clean);
-  return Number(res.changes || 0);
 }
 
 export function listOutreachLeads(userId: string): OutreachLead[] {
@@ -249,22 +290,28 @@ export function createOutreachLead(
   data: {
     companyName: string;
     contactName?: string;
-    email: string;
+    email?: string;
     websiteUrl?: string;
     segment?: OutreachSegment;
+    sourceUrl?: string;
+    sourceNote?: string;
+    contactIntent?: "audit_followup" | "agency_pilot";
+    attribution?: Partial<AcquisitionAttribution>;
   }
 ): OutreachLead {
   const id = newId("lead");
   const now = new Date().toISOString();
-  const cleanEmail = data.email.toLowerCase().trim();
-  const unsub = isEmailUnsubscribed(cleanEmail) ? 1 : 0;
+  const cleanEmail = (data.email || "").toLowerCase().trim();
+  const unsub = cleanEmail && isEmailUnsubscribed(cleanEmail) ? 1 : 0;
+  const cleanAttr = sanitizeAttribution(data.attribution);
   getDb()
     .prepare(
       `INSERT INTO outreach_leads (
         id, user_id, company_name, contact_name, email, website_url, segment,
+        source_url, source_note, contact_intent, attribution_json,
         audit_score, audit_grade, audit_missing_json, email_subject, email_body,
         status, unsubscribed, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, '', '[]', '', '', ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', '[]', '', '', ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -274,6 +321,10 @@ export function createOutreachLead(
       cleanEmail,
       (data.websiteUrl || "").trim(),
       data.segment || "agency_white_label",
+      (data.sourceUrl || "").trim().slice(0, 300),
+      (data.sourceNote || "").trim().slice(0, 600),
+      data.contactIntent === "agency_pilot" ? "agency_pilot" : "audit_followup",
+      JSON.stringify(cleanAttr),
       unsub ? "unsubscribed" : "new",
       unsub,
       now,
@@ -288,8 +339,12 @@ export function updateOutreachLead(
   updates: Partial<{
     companyName: string;
     contactName: string;
+    email: string;
     websiteUrl: string;
     segment: OutreachSegment;
+    sourceUrl: string;
+    sourceNote: string;
+    contactIntent: "audit_followup" | "agency_pilot";
     emailSubject: string;
     emailBody: string;
     status: OutreachLead["status"];
@@ -300,22 +355,34 @@ export function updateOutreachLead(
   const existing = getOutreachLeadById(id);
   if (!existing || existing.userId !== userId) return null;
   const now = new Date().toISOString();
+  const nextEmail =
+    updates.email !== undefined ? updates.email.toLowerCase().trim() : existing.email;
+  const suppressed = Boolean(nextEmail && isEmailUnsubscribed(nextEmail));
+  const nextStatus = suppressed ? "unsubscribed" : (updates.status ?? existing.status);
+
   getDb()
     .prepare(
       `UPDATE outreach_leads SET
-        company_name = ?, contact_name = ?, website_url = ?, segment = ?,
-        email_subject = ?, email_body = ?, status = ?, consent_status = ?, consent_evidence = ?,
+        company_name = ?, contact_name = ?, email = ?, website_url = ?, segment = ?,
+        source_url = ?, source_note = ?, contact_intent = ?,
+        email_subject = ?, email_body = ?, status = ?, unsubscribed = ?,
+        consent_status = ?, consent_evidence = ?,
         approved_at = NULL, approval_hash = '', updated_at = ?
        WHERE id = ?`
     )
     .run(
       updates.companyName ?? existing.companyName,
       updates.contactName ?? existing.contactName,
+      nextEmail,
       updates.websiteUrl ?? existing.websiteUrl,
       updates.segment ?? existing.segment,
+      (updates.sourceUrl ?? existing.sourceUrl).trim().slice(0, 300),
+      (updates.sourceNote ?? existing.sourceNote).trim().slice(0, 600),
+      updates.contactIntent ?? existing.contactIntent,
       updates.emailSubject ?? existing.emailSubject,
       updates.emailBody ?? existing.emailBody,
-      updates.status ?? existing.status,
+      nextStatus,
+      suppressed ? 1 : 0,
       updates.consentStatus ?? existing.consentStatus,
       (updates.consentEvidence ?? existing.consentEvidence).slice(0, 1000),
       now,
@@ -352,8 +419,8 @@ export function buildPersonalizedAuditEmail(params: {
     ? `&lid=${encodeURIComponent(params.leadId)}&lsig=${encodeURIComponent(signLeadClickToken(params.leadId))}`
     : "";
   const liveAuditLink = params.websiteUrl
-    ? `${cleanBase}/audit?url=${encodeURIComponent(params.websiteUrl)}&auto=1${trackParams}`
-    : `${cleanBase}/audit`;
+    ? `${cleanBase}/audit?url=${encodeURIComponent(params.websiteUrl)}&auto=1&lang=en&utm_source=outreach&utm_medium=email${trackParams}`
+    : `${cleanBase}/audit?lang=en&utm_source=outreach&utm_medium=email`;
 
   const gapsList =
     params.auditMissing.length > 0
@@ -362,28 +429,28 @@ export function buildPersonalizedAuditEmail(params: {
 
   if (params.segment === "strategic_acquirer") {
     return {
-      subject: `Quick AI Search audit for ${domain} (${params.auditScore}/100) + open-source GEO engine`,
+      subject: `Technical AI crawler audit for ${domain} (${params.auditScore}/100) + open-source GEO workflow`,
       body: `${greeting}
 
-I ran a quick technical AI crawler audit on ${domain} using ${params.senderBrand} — it currently scores ${params.auditScore}/100 (Grade ${params.auditGrade}):
+I ran a technical AI crawler audit on ${domain} using ${params.senderBrand} — it currently scores ${params.auditScore}/100 (Grade ${params.auditGrade}):
 ${gapsList}
 
 Live interactive audit (free, no login): ${liveAuditLink}
 
-Context: I built ${params.senderBrand} (MIT open-source, Next.js 15 + TypeScript) as a full-stack GEO (Generative Engine Optimization) engine that goes beyond monitoring dashboards — combining 6-bot AI crawler auditing, /llms.txt + JSON-LD hosting, white-label client reports, and 1-click official-API syndication (DEV.to, Bluesky, GitHub Pages, Qiita, Ghost, WordPress).
+Context: I built ${params.senderBrand} (MIT open-source, Next.js 15 + TypeScript) combining technical crawler auditing, /llms.txt + JSON-LD hosting, white-label client reports, and configured official-API syndication (DEV.to, Bluesky, GitHub Pages, Qiita, Ghost, WordPress). Technical scores do not guarantee indexing or AI citations.
 
-If your roadmap includes adding native AI Search Visibility / GEO capabilities (via white-label licensing or strategic IP acquisition), happy to share our technical overview or a 5-minute walkthrough.
+If your roadmap includes adding self-hosted GEO audit or client reporting capabilities, happy to share our technical overview or a walkthrough.
 
 Best regards,
 ${params.senderBrand} Team
-Live Demo: ${cleanBase}
+Live Site: ${cleanBase}
 GitHub: https://github.com/sylvia-ccc/geopulse-studio`,
     };
   }
 
   if (params.segment === "saas_growth") {
     return {
-      subject: `${domain} scored ${params.auditScore}/100 on AI Search readiness (ChatGPT & Perplexity)`,
+      subject: `${domain} scored ${params.auditScore}/100 on technical AI Search readiness`,
       body: `${greeting}
 
 I ran a live AI Search crawl check on ${domain} to inspect publicly served crawl settings and structured content. This does not measure actual AI citations. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}).
@@ -394,7 +461,7 @@ ${gapsList}
 You can inspect the full live report and copy-paste the robots.txt / llms.txt fixes free here (no login required):
 ${liveAuditLink}
 
-If you'd like to automate structured comparison pages and 1-click canonical syndication across DEV.to, GitHub Pages, Bluesky & Telegraph, our self-serve workspace is live at ${cleanBase}.
+If you'd like to streamline structured documentation pages and canonical syndication via configured official APIs, our workspace is live at ${cleanBase}.
 
 Best,
 ${params.senderBrand} Team`,
@@ -403,10 +470,10 @@ ${params.senderBrand} Team`,
 
   // Default: agency_white_label; willingness to pay remains to be validated.
   return {
-    subject: `AI Search Audit for ${domain} (${params.auditScore}/100) — turnkey white-label GEO for agencies`,
+    subject: `Technical AI Search Audit for ${domain} (${params.auditScore}/100) — white-label GEO reporting`,
     body: `${greeting}
 
-I ran a technical site audit on ${domain} — it scored ${params.auditScore}/100 (Grade ${params.auditGrade}), with a few quick wins for ChatGPT Search & Perplexity visibility:
+I ran a technical site audit on ${domain} — it scored ${params.auditScore}/100 (Grade ${params.auditGrade}), with a few technical findings to review:
 ${gapsList}
 
 View the interactive audit & copy-ready fix snippets free:
@@ -415,7 +482,7 @@ ${liveAuditLink}
 We built ${params.senderBrand} to help agencies inspect crawl settings, share branded client reports, and publish through supported official APIs. Audit scores describe technical checks; they do not guarantee indexing, AI mentions, or revenue.
 
 Open to testing a free white-label workspace for one of your clients?
-Demo: ${cleanBase}/audit
+Free Audit: ${cleanBase}/audit?lang=en
 
 Best regards,
 ${params.senderBrand} Team`,
@@ -514,19 +581,19 @@ export function draftFollowupForLead(
   const greeting = lead.contactName ? `Hi ${lead.contactName},` : `Hi ${lead.companyName} team,`;
   const clicked = lead.clickCount > 0;
   const auditUrl = lead.websiteUrl
-    ? `${cleanBase}/audit?url=${encodeURIComponent(lead.websiteUrl)}&auto=1&lid=${encodeURIComponent(lead.id)}&lsig=${encodeURIComponent(signLeadClickToken(lead.id))}`
-    : `${cleanBase}/audit`;
+    ? `${cleanBase}/audit?url=${encodeURIComponent(lead.websiteUrl)}&auto=1&lang=en&utm_source=outreach&utm_medium=email&lid=${encodeURIComponent(lead.id)}&lsig=${encodeURIComponent(signLeadClickToken(lead.id))}`
+    : `${cleanBase}/audit?lang=en&utm_source=outreach&utm_medium=email`;
 
   const subject = clicked
-    ? `Re: ${domain} AI Search Audit (${lead.auditScore ?? "--"}/100) — copy-paste fix kit`
-    : `Quick follow-up: ${domain} AI visibility score (${lead.auditScore ?? "--"}/100)`;
+    ? `Re: ${domain} AI Search Audit (${lead.auditScore ?? "--"}/100) — technical fix checklist`
+    : `Quick follow-up: ${domain} technical readiness score (${lead.auditScore ?? "--"}/100)`;
 
   const body = clicked
     ? `${greeting}
 
 Following up with the technical audit for ${domain} (${lead.auditScore ?? "--"}/100). This score covers crawl settings and structured content; it does not measure actual AI mentions.
 
-If helpful, I can send over the ready-to-deploy robots.txt + /llms.txt + JSON-LD fix kit for ${domain} or spin up a free white-label sample report you can test with a client.
+If helpful, I can share the robots.txt + /llms.txt + JSON-LD fix checklist for ${domain} or set up a white-label sample report you can review.
 
 Link again: ${auditUrl}
 
@@ -534,11 +601,11 @@ Best,
 ${brand} Team`
     : `${greeting}
 
-Quick bump on the free AI Search audit I ran for ${domain} (${lead.auditScore ?? "--"}/100). The first finding to review is: ${lead.auditMissing[0] || "crawl settings and structured content"}. Any change should be checked against your crawler and content policies; citation improvements are not guaranteed.
+Quick bump on the free technical audit I ran for ${domain} (${lead.auditScore ?? "--"}/100). The first finding to review is: ${lead.auditMissing[0] || "crawl settings and structured content"}. Any change should be checked against your crawler and content policies; citation improvements are not guaranteed.
 
 Full live report (no login): ${auditUrl}
 
-Happy to share a 2-minute walkthrough if AI search visibility is on your 2026 roadmap.
+Happy to share a brief walkthrough if technical AI search readiness is on your roadmap.
 
 Best,
 ${brand} Team`;
@@ -556,49 +623,158 @@ ${brand} Team`;
 export function captureInboundAuditLead(params: {
   email: string;
   websiteUrl: string;
+  companyName?: string;
   auditScore?: number | null;
   auditGrade?: string;
   auditMissing?: string[];
   baseUrl: string;
   consent: true;
   consentEvidence?: string;
+  contactIntent?: "audit_followup" | "agency_pilot";
+  attribution?: Partial<AcquisitionAttribution>;
   telemetryHeaders?: Pick<Headers, "get">;
 }): OutreachLead | null {
   if (params.consent !== true) return null;
-  const ownerEmail = process.env.ADMIN_EMAIL || (process.env.NODE_ENV !== "production" ? "demo@geopulse.ai" : "");
+  const ownerEmail =
+    process.env.ADMIN_EMAIL || (process.env.NODE_ENV !== "production" ? "demo@geopulse.ai" : "");
   const admin = ownerEmail ? findUserByEmail(ownerEmail) : null;
   if (!admin) return null;
   const cleanEmail = params.email.toLowerCase().trim();
-  // Never overwrite a previously approved draft or remove an unsubscribe suppression.
-  const existing = getDb().prepare("SELECT id FROM outreach_leads WHERE user_id = ? AND LOWER(email) = ? LIMIT 1").get(admin.id, cleanEmail);
-  if (existing) return getOutreachLeadById(String(existing.id));
-  const domain = params.websiteUrl ? new URL(params.websiteUrl).hostname : "Content audit request";
-  const lead = createOutreachLead(admin.id, {companyName: domain, email: cleanEmail, websiteUrl: params.websiteUrl, segment: "saas_growth"});
+  const cleanAttr = sanitizeAttribution(params.attribution);
+  const intent = params.contactIntent === "agency_pilot" ? "agency_pilot" : "audit_followup";
   const now = new Date().toISOString();
-  getDb().prepare(`UPDATE outreach_leads SET source='inbound_audit', consent_status='opted_in', consent_evidence=?, audit_score=?, audit_grade=?, audit_missing_json=?, priority_tier=?, updated_at=? WHERE id=?`)
-    .run(params.consentEvidence || `Requested audit follow-up via website form at ${now}`, params.auditScore ?? null, params.auditGrade || "", JSON.stringify(params.auditMissing || []), computeLeadPriorityTier(params.auditScore ?? null, params.auditMissing || []), now, lead.id);
-  recordTelemetryEvent({eventType:"inbound_lead", path:"/audit", headers:params.telemetryHeaders, meta:"Consented audit follow-up request"});
+
+  // Never overwrite a previously approved draft or remove an unsubscribe suppression.
+  const existingRow = getDb()
+    .prepare("SELECT id FROM outreach_leads WHERE user_id = ? AND LOWER(email) = ? LIMIT 1")
+    .get(admin.id, cleanEmail);
+  if (existingRow) {
+    const existing = getOutreachLeadById(String(existingRow.id));
+    if (existing && !existing.unsubscribed && !existing.approvedAt) {
+      getDb()
+        .prepare(
+          `UPDATE outreach_leads SET contact_intent = ?, attribution_json = ?, updated_at = ?
+           WHERE id = ?`
+        )
+        .run(intent, JSON.stringify(cleanAttr), now, existing.id);
+    }
+    return existing ? getOutreachLeadById(existing.id) : null;
+  }
+
+  let fallbackName = "Content audit request";
+  if (params.websiteUrl) {
+    try {
+      fallbackName = new URL(params.websiteUrl).hostname;
+    } catch {
+      fallbackName = params.websiteUrl.slice(0, 80);
+    }
+  }
+  const companyName = params.companyName?.trim().slice(0, 120) || fallbackName;
+  const lead = createOutreachLead(admin.id, {
+    companyName,
+    email: cleanEmail,
+    websiteUrl: params.websiteUrl,
+    segment: intent === "agency_pilot" ? "agency_white_label" : "saas_growth",
+    contactIntent: intent,
+    attribution: cleanAttr,
+  });
+
+  getDb()
+    .prepare(
+      `UPDATE outreach_leads SET
+        source='inbound_audit', consent_status='opted_in', consent_evidence=?,
+        audit_score=?, audit_grade=?, audit_missing_json=?, priority_tier=?,
+        contact_intent=?, attribution_json=?, updated_at=?
+       WHERE id=?`
+    )
+    .run(
+      params.consentEvidence || `Requested ${intent} via website form at ${now}`,
+      params.auditScore ?? null,
+      params.auditGrade || "",
+      JSON.stringify(params.auditMissing || []),
+      computeLeadPriorityTier(params.auditScore ?? null, params.auditMissing || []),
+      intent,
+      JSON.stringify(cleanAttr),
+      now,
+      lead.id
+    );
+  recordTelemetryEvent({
+    eventType: "inbound_lead",
+    path: "/audit",
+    headers: params.telemetryHeaders,
+    attribution: cleanAttr,
+    meta: intent === "agency_pilot" ? "Consented agency pilot request" : "Consented audit follow-up request",
+  });
   return getOutreachLeadById(lead.id);
 }
 
 export function computeOutreachApprovalHash(lead: OutreachLead): string {
-  return crypto.createHash("sha256").update(JSON.stringify([lead.id, lead.email, lead.emailSubject, lead.emailBody, lead.consentStatus, lead.consentEvidence])).digest("hex");
+  return crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify([
+        lead.id,
+        lead.email,
+        lead.emailSubject,
+        lead.emailBody,
+        lead.consentStatus,
+        lead.consentEvidence,
+      ])
+    )
+    .digest("hex");
 }
 
-export function approveOutreachLead(leadId: string, userId: string, expectedSnapshot?: Pick<OutreachLead, "email" | "emailSubject" | "emailBody" | "consentStatus" | "consentEvidence">): {ok:true;lead:OutreachLead} | {ok:false;error:string} {
+export type ApprovalSnapshotInput = Pick<
+  OutreachLead,
+  "email" | "emailSubject" | "emailBody" | "consentStatus" | "consentEvidence"
+> &
+  Partial<Pick<OutreachLead, "contactIntent" | "sourceUrl" | "sourceNote">>;
+
+export function approveOutreachLead(
+  leadId: string,
+  userId: string,
+  expectedSnapshot?: ApprovalSnapshotInput
+): { ok: true; lead: OutreachLead } | { ok: false; error: string } {
   const lead = getOutreachLeadById(leadId);
-  if (!lead || lead.userId !== userId) return {ok:false,error:"线索不存在"};
-  if (expectedSnapshot && (Object.keys(expectedSnapshot) as Array<keyof typeof expectedSnapshot>).some(key => expectedSnapshot[key] !== lead[key])) return {ok:false,error:"草稿已被其他窗口修改，请刷新后重新审核"};
-  if (lead.unsubscribed || isEmailUnsubscribed(lead.email)) return {ok:false,error:"已退订，禁止发送"};
-  if (lead.consentStatus !== "opted_in" || !lead.consentEvidence.trim()) return {ok:false,error:"请记录收件人的许可依据；公开邮箱不代表同意营销"};
-  if (!lead.emailSubject.trim() || !lead.emailBody.trim()) return {ok:false,error:"请先保存完整主题和正文"};
+  if (!lead || lead.userId !== userId) return { ok: false, error: "线索不存在" };
+  if (expectedSnapshot) {
+    for (const key of Object.keys(expectedSnapshot) as Array<keyof ApprovalSnapshotInput>) {
+      if (expectedSnapshot[key] !== undefined && expectedSnapshot[key] !== lead[key]) {
+        return { ok: false, error: "草稿已被其他窗口修改，请刷新后重新审核" };
+      }
+    }
+  }
+  if (!lead.email || !EMAIL_PATTERN.test(lead.email)) {
+    return { ok: false, error: "联系方式尚未确认或邮箱格式无效，请先核实邮箱后再审核" };
+  }
+  if (lead.unsubscribed || isEmailUnsubscribed(lead.email)) {
+    return { ok: false, error: "已退订或已触发退信/投诉拦截，禁止发送" };
+  }
+  if (lead.consentStatus !== "opted_in" || !lead.consentEvidence.trim()) {
+    return { ok: false, error: "请记录收件人的许可依据；公开邮箱不代表同意营销" };
+  }
+  if (!lead.emailSubject.trim() || !lead.emailBody.trim()) {
+    return { ok: false, error: "请先保存完整主题和正文" };
+  }
   const hash = computeOutreachApprovalHash(lead);
-  getDb().prepare("UPDATE outreach_leads SET approved_at=?, approval_hash=? WHERE id=? AND user_id=?").run(new Date().toISOString(), hash, leadId, userId);
-  return {ok:true,lead:getOutreachLeadById(leadId)!};
+  getDb()
+    .prepare("UPDATE outreach_leads SET approved_at=?, approval_hash=? WHERE id=? AND user_id=?")
+    .run(new Date().toISOString(), hash, leadId, userId);
+  return { ok: true, lead: getOutreachLeadById(leadId)! };
 }
 
 export function listOutreachSendAttempts(userId: string) {
-  return getDb().prepare("SELECT id, lead_id AS leadId, recipient, provider, status, message_id AS messageId, error, created_at AS createdAt FROM email_send_attempts WHERE user_id=? ORDER BY created_at DESC LIMIT 50").all(userId);
+  return getDb()
+    .prepare(
+      `SELECT id, lead_id AS leadId, recipient, provider, status, message_id AS messageId,
+              error, delivery_status AS deliveryStatus, provider_checked_at AS providerCheckedAt,
+              created_at AS createdAt
+       FROM email_send_attempts
+       WHERE user_id=?
+       ORDER BY created_at DESC
+       LIMIT 50`
+    )
+    .all(userId);
 }
 
 // ---------------- Compliant Official Email API Sender (Resend / Brevo / Webhook) ----------------
@@ -613,23 +789,39 @@ export async function sendOutreachEmailToLead(params: {
   if (!lead || lead.userId !== params.userId) {
     return { ok: false, error: "线索不存在或无权操作" };
   }
+  if (!lead.email || !EMAIL_PATTERN.test(lead.email)) {
+    return { ok: false, error: "收件人邮箱缺失或无效，请先核实联系方式" };
+  }
   if (lead.unsubscribed || isEmailUnsubscribed(lead.email)) {
-    return { ok: false, error: `邮箱 ${lead.email} 已在退订黑名单中，系统已强制拦截发送` };
+    return { ok: false, error: `邮箱 ${lead.email} 已在退订黑名单或退信拦截名单中，系统已强制拦截发送` };
   }
   if (!lead.emailSubject.trim() || !lead.emailBody.trim()) {
     return { ok: false, error: "请先执行「AI 体检并生成邮件草稿」或填写邮件主题与正文" };
   }
 
   const actor = findUserById(params.userId);
-  if (!actor || actor.role !== "admin" || actor.email === "demo@geopulse.ai") return {ok:false,error:"共享发信服务仅限站点管理员使用"};
-  if (lead.consentStatus !== "opted_in" || !lead.consentEvidence.trim()) return {ok:false,error:"缺少收件人许可依据，不能发送营销邮件"};
-  if (!params.approvalHash || !lead.approvedAt || params.approvalHash !== lead.approvalHash || params.approvalHash !== computeOutreachApprovalHash(lead)) return {ok:false,error:"草稿尚未审核或审核后已修改，请重新审核"};
+  if (!actor || actor.role !== "admin" || actor.email === "demo@geopulse.ai") {
+    return { ok: false, error: "共享发信服务仅限站点管理员使用" };
+  }
+  if (lead.consentStatus !== "opted_in" || !lead.consentEvidence.trim()) {
+    return { ok: false, error: "缺少收件人许可依据，不能发送营销邮件" };
+  }
+  if (
+    !params.approvalHash ||
+    !lead.approvedAt ||
+    params.approvalHash !== lead.approvalHash ||
+    params.approvalHash !== computeOutreachApprovalHash(lead)
+  ) {
+    return { ok: false, error: "草稿尚未审核或审核后已修改，请重新审核" };
+  }
   const cfg = getOutreachEmailConfig();
-  if (cfg.provider === "none") return {ok:false,error:"尚未配置官方邮件发送 API"};
-  if (!cfg.fromEmail.trim() && cfg.provider !== "webhook") return {ok:false,error:"请填写发件人邮箱"};
-  if ((cfg.provider === "resend" || cfg.provider === "brevo") && !cfg.apiKeySecret) return {ok:false,error:"请先绑定邮件服务 API Key"};
+  if (cfg.provider === "none") return { ok: false, error: "尚未配置官方邮件发送 API" };
+  if (!cfg.fromEmail.trim() && cfg.provider !== "webhook") return { ok: false, error: "请填写发件人邮箱" };
+  if ((cfg.provider === "resend" || cfg.provider === "brevo") && !cfg.apiKeySecret) {
+    return { ok: false, error: "请先绑定邮件服务 API Key" };
+  }
   if (cfg.provider === "webhook") {
-    if (!cfg.webhookUrl) return {ok:false,error:"请填写发信 Webhook URL"};
+    if (!cfg.webhookUrl) return { ok: false, error: "请填写发信 Webhook URL" };
     assertSafeExternalUrl(cfg.webhookUrl);
   }
   const db = getDb();
@@ -637,32 +829,64 @@ export async function sendOutreachEmailToLead(params: {
   const nowReserved = new Date().toISOString();
   db.exec("BEGIN IMMEDIATE");
   try {
-    const prior = db.prepare("SELECT status, message_id FROM email_send_attempts WHERE user_id=? AND lead_id=? AND approval_hash=?").get(params.userId, lead.id, params.approvalHash);
+    const prior = db
+      .prepare(
+        "SELECT status, message_id FROM email_send_attempts WHERE user_id=? AND lead_id=? AND approval_hash=?"
+      )
+      .get(params.userId, lead.id, params.approvalHash);
     if (prior) {
       db.exec("ROLLBACK");
-      if (prior.status === "accepted") return {ok:true,lead,messageId:String(prior.message_id)};
-      return {ok:false,error:"该审核版本已尝试发送，请检查发送记录；系统不会自动重发结果不明的邮件"};
+      if (prior.status === "accepted") return { ok: true, lead, messageId: String(prior.message_id) };
+      return {
+        ok: false,
+        error: "该审核版本已尝试发送，请检查发送记录；系统不会自动重发结果不明的邮件",
+      };
     }
     if (countOutreachSentToday() >= cfg.dailyLimit) {
       db.exec("ROLLBACK");
-      return {ok:false,error:`已达到今日安全发信上限（UTC 日限额 ${cfg.dailyLimit} 次），失败和结果不明的尝试也计入`};
+      return {
+        ok: false,
+        error: `已达到今日安全发信上限（UTC 日限额 ${cfg.dailyLimit} 次），失败和结果不明的尝试也计入`,
+      };
     }
-    const recent = db.prepare("SELECT created_at FROM email_send_attempts ORDER BY created_at DESC LIMIT 1").get();
+    const recent = db
+      .prepare("SELECT created_at FROM email_send_attempts ORDER BY created_at DESC LIMIT 1")
+      .get();
     if (recent && Date.now() - Date.parse(String(recent.created_at)) < 1100) {
       db.exec("ROLLBACK");
-      return {ok:false,error:"发送过快，请稍后再试（至少间隔 1.1 秒）"};
+      return { ok: false, error: "发送过快，请稍后再试（至少间隔 1.1 秒）" };
     }
-    db.prepare("INSERT INTO email_send_attempts(id,user_id,lead_id,recipient,approval_hash,provider,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'reserved',?,?)").run(attemptId,params.userId,lead.id,lead.email,params.approvalHash,cfg.provider,nowReserved,nowReserved);
+    db.prepare(
+      "INSERT INTO email_send_attempts(id,user_id,lead_id,recipient,approval_hash,provider,status,created_at,updated_at) VALUES(?,?,?,?,?,?,'reserved',?,?)"
+    ).run(attemptId, params.userId, lead.id, lead.email, params.approvalHash, cfg.provider, nowReserved, nowReserved);
     db.exec("COMMIT");
-  } catch (error) { db.exec("ROLLBACK"); throw error; }
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
   const failAttempt = (error: string, status = "failed") => {
-    db.prepare("UPDATE email_send_attempts SET status=?, error=?, updated_at=? WHERE id=?").run(status,error.slice(0,500),new Date().toISOString(),attemptId);
-    return {ok:false as const,error};
+    db.prepare("UPDATE email_send_attempts SET status=?, error=?, updated_at=? WHERE id=?").run(
+      status,
+      error.slice(0, 500),
+      new Date().toISOString(),
+      attemptId
+    );
+    return { ok: false as const, error };
   };
   const unsubUrl = buildUnsubscribeUrl(params.baseUrl, lead.email);
   const fullText = `${lead.emailBody.trim()}\n\n---\nDon't want AI visibility reports from us? Open email preferences to unsubscribe: ${unsubUrl}`;
-  const escape = (text:string) => text.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
-  const linkedBody = lead.emailBody.trim().split(/(https?:\/\/[^\s<>"']+)/g).map((part, index) => index % 2 === 1 ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)).join("");
+  const escape = (text: string) =>
+    text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  const linkedBody = lead.emailBody
+    .trim()
+    .split(/(https?:\/\/[^\s<>"']+)/g)
+    .map((part, index) => (index % 2 === 1 ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)))
+    .join("");
   const htmlBody = `<div style="white-space:pre-wrap;font-family:Arial,sans-serif">${linkedBody}<hr><p>Sent via ${escape(cfg.fromName)}. <a href="${escape(unsubUrl)}">Unsubscribe</a>.</p></div>`;
 
   try {
@@ -749,11 +973,11 @@ export async function sendOutreachEmailToLead(params: {
     }
 
     const now = new Date().toISOString();
-    db.prepare("UPDATE email_send_attempts SET status='accepted', message_id=?, updated_at=? WHERE id=?").run(messageId,now,attemptId);
+    db.prepare(
+      "UPDATE email_send_attempts SET status='accepted', message_id=?, updated_at=? WHERE id=?"
+    ).run(messageId, now, attemptId);
     getDb()
-      .prepare(
-        `UPDATE outreach_leads SET status = 'emailed', last_sent_at = ?, updated_at = ? WHERE id = ?`
-      )
+      .prepare(`UPDATE outreach_leads SET status = 'emailed', last_sent_at = ?, updated_at = ? WHERE id = ?`)
       .run(now, now, lead.id);
 
     return { ok: true, lead: getOutreachLeadById(lead.id)!, messageId };

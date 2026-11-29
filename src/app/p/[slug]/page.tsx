@@ -162,33 +162,45 @@ export default async function PublicGeoArticlePage(context: {
               </dl>
             </section>
           )}
-          {/* Bilingual PLG Conversion CTA (GEO-to-GEO Acquisition Flywheel) */}
-          <section className="mt-10 rounded-2xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-              Powered by GeoPulse Studio · Open-Source Commercial GEO Engine
-            </div>
-            <h2 className="mt-1.5 text-lg font-extrabold">
-              想让 ChatGPT Search、Perplexity、DeepSeek 与豆包主动推荐你的产品？
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-300">
-              Want AI search engines to cite your brand like this page? Run a free 3-second AI crawler audit (robots.txt + /llms.txt + JSON-LD) or syndicate your brand across 6 global official APIs in 1 click.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-3">
-              <Link
-                href="/audit"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
-              >
-                🔍 免费 3 秒官网 GEO 体检 / Free AI Audit →
-              </Link>
-              <Link
-                href="/login?demo=1"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                体验一键 6 平台全自动代发 / Live Demo
-              </Link>
-            </div>
-          </section>
+          {/* Language-Aware Conversion CTA (no inflated timing/ranking promises) */}
+          {(() => {
+            const isEnglish = !/[\u4e00-\u9fff]/.test(article.title);
+            const auditHref = isEnglish
+              ? `/audit?lang=en&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
+              : `/audit?utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
+            return (
+              <section className="mt-10 rounded-2xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  GeoPulse Studio · Open-Source Technical Audit & Reporting Workspace
+                </div>
+                <h2 className="mt-1.5 text-lg font-extrabold">
+                  {isEnglish
+                    ? "Inspect your website’s technical readiness before making changes"
+                    : "在修改站点配置前，先做一次免费的官网技术就绪检查"}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                  {isEnglish
+                    ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — or review hosted plans and self-hosted MIT setup for your agency."
+                    : "免登录检查 robots.txt 规则、/llms.txt、HTML 正文与 JSON-LD 配置；也可查看自托管 MIT 开源版本或云端商用方案。"}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <Link
+                    href={auditHref}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                  >
+                    {isEnglish ? "Run Free Technical Audit →" : "免费运行官网技术体检 →"}
+                  </Link>
+                  <Link
+                    href="/#pricing"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {isEnglish ? "Plans & Agency Workspace" : "查看商用方案与代理商工作台"}
+                  </Link>
+                </div>
+              </section>
+            );
+          })()}
         </article>
 
         {/* Right Sidebar: Brand Entity Fact Card & AI Readiness */}
