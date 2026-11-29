@@ -1,6 +1,6 @@
 {
   "name": "geopulse-studio",
-  "version": "5.3.2",
+  "version": "5.3.3",
   "private": true,
   "description": "GeoPulse Studio - Commercial Generative Engine Optimization (GEO) Publishing System",
   "scripts": {

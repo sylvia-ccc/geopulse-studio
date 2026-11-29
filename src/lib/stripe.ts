@@ -186,21 +186,32 @@ export interface SanitizedStripeConfig {
     pro_monthly: string;
     enterprise_monthly: string;
     credits_100: string;
+    credits_300: string;
+    credits_1000: string;
+  };
+}
+
+function getStoredPaymentLinkUrls(): Record<StripeSku, string> {
+  const site = getCommercialSiteSettings();
+  const extra = parseJsonStringMap(getSiteVal("stripe_paymentLinkUrls_json"));
+  return {
+    pro_monthly: extra.pro_monthly || site.checkoutProUrl || "",
+    enterprise_monthly: extra.enterprise_monthly || site.checkoutEnterpriseUrl || "",
+    credits_100: extra.credits_100 || site.checkoutCreditsUrl || "",
+    credits_300: extra.credits_300 || "",
+    credits_1000: extra.credits_1000 || "",
   };
 }
 
 export function sanitizeStripeConfig(cfg = getStripeConfig()): SanitizedStripeConfig {
-  const site = getCommercialSiteSettings();
+  const paymentLinkUrls = getStoredPaymentLinkUrls();
   const skuPrices: Partial<Record<StripeSku, string>> = {};
   for (const [priceId, sku] of Object.entries(cfg.priceSkus)) {
     skuPrices[sku] = priceId;
   }
   const checkoutReadySkus = VALID_STRIPE_SKUS.filter((sku) => {
     if (cfg.secretKey && skuPrices[sku]) return true;
-    if (sku === "pro_monthly" && site.checkoutProUrl) return true;
-    if (sku === "enterprise_monthly" && site.checkoutEnterpriseUrl) return true;
-    if (sku === "credits_100" && site.checkoutCreditsUrl) return true;
-    return false;
+    return Boolean(paymentLinkUrls[sku]);
   });
 
   return {
@@ -213,22 +224,14 @@ export function sanitizeStripeConfig(cfg = getStripeConfig()): SanitizedStripeCo
     allowTestMode: cfg.allowTestMode,
     envManaged: cfg.envManaged,
     checkoutReadySkus,
-    paymentLinkUrls: {
-      pro_monthly: site.checkoutProUrl,
-      enterprise_monthly: site.checkoutEnterpriseUrl,
-      credits_100: site.checkoutCreditsUrl,
-    },
+    paymentLinkUrls,
   };
 }
 
 export function getPublicStripeAvailability() {
   const safe = sanitizeStripeConfig();
   const hasCheckoutApi = safe.hasSecretKey && Object.keys(safe.skuPrices).length > 0;
-  const hasAnyLink = Boolean(
-    safe.paymentLinkUrls.pro_monthly ||
-      safe.paymentLinkUrls.enterprise_monthly ||
-      safe.paymentLinkUrls.credits_100
-  );
+  const hasAnyLink = VALID_STRIPE_SKUS.some((sku) => Boolean(safe.paymentLinkUrls[sku]));
   return {
     mode: hasCheckoutApi ? ("checkout_api" as const) : hasAnyLink ? ("payment_links" as const) : ("none" as const),
     keyMode: safe.keyMode,
@@ -242,6 +245,7 @@ export function updateStripeConfig(updates: {
   webhookSecret?: string;
   skuPrices?: Partial<Record<StripeSku, string>>;
   paymentLinkSkus?: Record<string, string>;
+  paymentLinkUrls?: Partial<Record<StripeSku, string>>;
   allowTestMode?: boolean;
 }): SanitizedStripeConfig {
   if (updates.secretKey !== undefined && updates.secretKey.trim()) {
@@ -283,6 +287,29 @@ export function updateStripeConfig(updates: {
       cleaned[cleanLink] = cleanSku as StripeSku;
     }
     setSiteVal("stripe_paymentLinkSkus_json", JSON.stringify(cleaned));
+  }
+  if (updates.paymentLinkUrls !== undefined) {
+    const existing = getStoredPaymentLinkUrls();
+    const nextUrls: Record<string, string> = { ...existing };
+    const siteUpdates: Partial<{
+      checkoutProUrl: string;
+      checkoutEnterpriseUrl: string;
+      checkoutCreditsUrl: string;
+    }> = {};
+    for (const sku of VALID_STRIPE_SKUS) {
+      const val = updates.paymentLinkUrls[sku];
+      if (val === undefined) continue;
+      const trimmed = val.trim();
+      if (trimmed && !/^https:\/\/[a-z0-9.-]+/i.test(trimmed)) {
+        throw new Error(`无效的 Stripe Payment Link URL (${sku})`);
+      }
+      nextUrls[sku] = trimmed;
+      if (sku === "pro_monthly") siteUpdates.checkoutProUrl = trimmed;
+      if (sku === "enterprise_monthly") siteUpdates.checkoutEnterpriseUrl = trimmed;
+      if (sku === "credits_100") siteUpdates.checkoutCreditsUrl = trimmed;
+    }
+    setSiteVal("stripe_paymentLinkUrls_json", JSON.stringify(nextUrls));
+    if (Object.keys(siteUpdates).length > 0) updateCommercialSiteSettings(siteUpdates);
   }
   if (updates.allowTestMode !== undefined) {
     setSiteVal("stripe_allowTestMode", updates.allowTestMode ? "true" : "false");
@@ -414,16 +441,9 @@ export async function createStripeCheckoutSession(params: {
     return { ok: true, url: res.data.url, mode: "checkout_api", sessionId: res.data.id };
   }
 
-  // Fallback to configured Payment Link URLs (zero-secret link mode)
-  const site = getCommercialSiteSettings();
-  const linkRaw =
-    params.sku === "pro_monthly"
-      ? site.checkoutProUrl
-      : params.sku === "enterprise_monthly"
-        ? site.checkoutEnterpriseUrl
-        : params.sku === "credits_100"
-          ? site.checkoutCreditsUrl
-          : "";
+  // Fallback to configured Payment Link URLs (zero-secret link mode for all 5 SKUs)
+  const storedLinks = getStoredPaymentLinkUrls();
+  const linkRaw = storedLinks[params.sku] || "";
   const linkUrl = buildStripePaymentLinkUrl(linkRaw, params.user);
   if (linkUrl) {
     return { ok: true, url: linkUrl, mode: "payment_link" };

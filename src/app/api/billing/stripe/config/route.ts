@@ -41,6 +41,15 @@ const patchSchema = z.object({
     })
     .optional(),
   paymentLinkSkus: z.record(z.string(), z.string()).optional(),
+  paymentLinkUrls: z
+    .object({
+      pro_monthly: z.string().max(300).optional(),
+      enterprise_monthly: z.string().max(300).optional(),
+      credits_100: z.string().max(300).optional(),
+      credits_300: z.string().max(300).optional(),
+      credits_1000: z.string().max(300).optional(),
+    })
+    .optional(),
   allowTestMode: z.boolean().optional(),
 });
 

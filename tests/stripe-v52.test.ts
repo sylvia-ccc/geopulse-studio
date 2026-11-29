@@ -298,4 +298,37 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     expect(String(fetchCall[1]?.body)).toContain("client_reference_id=" + normalUserId);
     expect(String(fetchCall[1]?.body)).toContain("metadata%5Bsku%5D=pro_monthly");
   });
+
+  it("supports all 5 SKUs via stored Stripe Payment Link URLs without requiring a server secret key", async () => {
+    db.getDb().prepare("DELETE FROM site_settings WHERE key = 'stripe_secretKey_enc'").run();
+    const updated = stripeLib.updateStripeConfig({
+      paymentLinkUrls: {
+        pro_monthly: "https://buy.stripe.com/link_pro",
+        enterprise_monthly: "https://buy.stripe.com/link_ent",
+        credits_100: "https://buy.stripe.com/link_100",
+        credits_300: "https://buy.stripe.com/link_300",
+        credits_1000: "https://buy.stripe.com/link_1000",
+      },
+    });
+    expect(updated.checkoutReadySkus).toEqual([
+      "pro_monthly",
+      "enterprise_monthly",
+      "credits_100",
+      "credits_300",
+      "credits_1000",
+    ]);
+    const res300 = await checkoutRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": normalUserKey },
+        body: JSON.stringify({ sku: "credits_300", locale: "en" }),
+      })
+    );
+    expect(res300.status).toBe(200);
+    const data300 = await res300.json();
+    expect(data300.mode).toBe("payment_link");
+    expect(data300.url).toContain("https://buy.stripe.com/link_300");
+    expect(data300.url).toContain("prefilled_email=buyer%40stripe52.example");
+    expect(data300.url).toContain("client_reference_id=" + normalUserId);
+  });
 });

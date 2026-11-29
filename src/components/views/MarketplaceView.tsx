@@ -281,25 +281,37 @@ export function MarketplaceView({
               {redeeming ? "..." : "充值"}
             </button>
           </form>
-          {(stripeSkus.includes("credits_100") || stripeSkus.includes("credits_300")) && (
+          {(stripeSkus.includes("credits_100") ||
+            stripeSkus.includes("credits_300") ||
+            stripeSkus.includes("credits_1000")) && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               {stripeSkus.includes("credits_100") && (
-                <div className="min-w-28 flex-1">
+                <div className="min-w-24 flex-1">
                   <StripeCheckoutButton
                     sku="credits_100"
-                    label="Stripe +100 积分"
+                    label="+100 积分 ($29)"
                     onError={(m) => onNotify(m, "error")}
                     className="!py-1.5 !text-[11px] bg-indigo-500 text-white hover:bg-indigo-400"
                   />
                 </div>
               )}
               {stripeSkus.includes("credits_300") && (
-                <div className="min-w-28 flex-1">
+                <div className="min-w-24 flex-1">
                   <StripeCheckoutButton
                     sku="credits_300"
-                    label="Stripe +300 积分"
+                    label="+300 积分 ($79)"
                     onError={(m) => onNotify(m, "error")}
                     className="!py-1.5 !text-[11px] bg-amber-400 text-slate-950 hover:bg-amber-300"
+                  />
+                </div>
+              )}
+              {stripeSkus.includes("credits_1000") && (
+                <div className="min-w-24 flex-1">
+                  <StripeCheckoutButton
+                    sku="credits_1000"
+                    label="+1000 积分 ($249)"
+                    onError={(m) => onNotify(m, "error")}
+                    className="!py-1.5 !text-[11px] bg-emerald-400 text-slate-950 hover:bg-emerald-300"
                   />
                 </div>
               )}
