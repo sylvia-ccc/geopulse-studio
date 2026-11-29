@@ -5,53 +5,34 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const baseUrl = getBaseUrl(req).replace(/\/$/, "");
-  const txt = `# GeoPulse Studio — AI-First Crawler Policy
-User-agent: *
+  const botBlock = (agent: string) =>
+    `User-agent: ${agent}
 Allow: /
+Allow: /audit
 Allow: /hub
 Allow: /p/
 Allow: /llms.txt
 Allow: /llms-full.txt
 Disallow: /api/
-Disallow: /studio
-Disallow: /settings
+Disallow: /app
+Disallow: /r/`;
 
-# Explicitly welcome Generative Search & AI Engine Crawlers
-User-agent: GPTBot
-Allow: /p/
+  const txt = `# GeoPulse Studio — Public Technical & Editorial Crawler Policy
+User-agent: *
+Allow: /
+Allow: /audit
 Allow: /hub
+Allow: /p/
 Allow: /llms.txt
 Allow: /llms-full.txt
+Disallow: /api/
+Disallow: /app
+Disallow: /r/
 
-User-agent: OAI-SearchBot
-Allow: /p/
-Allow: /hub
-Allow: /llms.txt
-Allow: /llms-full.txt
-
-User-agent: PerplexityBot
-Allow: /p/
-Allow: /hub
-Allow: /llms.txt
-Allow: /llms-full.txt
-
-User-agent: ClaudeBot
-Allow: /p/
-Allow: /hub
-Allow: /llms.txt
-Allow: /llms-full.txt
-
-User-agent: Google-Extended
-Allow: /p/
-Allow: /hub
-Allow: /llms.txt
-Allow: /llms-full.txt
-
-User-agent: Bytespider
-Allow: /p/
-Allow: /hub
-Allow: /llms.txt
-Allow: /llms-full.txt
+# Documented AI & Search Crawlers (declared access policy only; does not prove crawling or citations)
+${["GPTBot", "OAI-SearchBot", "PerplexityBot", "ClaudeBot", "Google-Extended", "Bytespider"]
+  .map(botBlock)
+  .join("\n\n")}
 
 Sitemap: ${baseUrl}/sitemap.xml
 # LLM Knowledge Index: ${baseUrl}/llms.txt

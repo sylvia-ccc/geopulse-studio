@@ -4,21 +4,40 @@ import { listPublishedArticles } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+function xmlEscape(url: string): string {
+  return url
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 export async function GET(req: NextRequest) {
   const baseUrl = getBaseUrl(req).replace(/\/$/, "");
   const articles = listPublishedArticles();
   const nowIso = new Date().toISOString();
 
+  const staticEntries: Array<{ loc: string; changefreq: string; priority: string }> = [
+    { loc: `${baseUrl}/`, changefreq: "daily", priority: "1.0" },
+    { loc: `${baseUrl}/?lang=en`, changefreq: "daily", priority: "0.95" },
+    { loc: `${baseUrl}/audit`, changefreq: "daily", priority: "0.95" },
+    { loc: `${baseUrl}/audit?lang=en`, changefreq: "daily", priority: "0.95" },
+    { loc: `${baseUrl}/hub`, changefreq: "daily", priority: "0.9" },
+  ];
+
   const urls = [
-    `  <url>
-    <loc>${baseUrl}/hub</loc>
+    ...staticEntries.map(
+      (entry) => `  <url>
+    <loc>${xmlEscape(entry.loc)}</loc>
     <lastmod>${nowIso}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>0.9</priority>
-  </url>`,
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>`
+    ),
     ...articles.map(
       (a) => `  <url>
-    <loc>${baseUrl}/p/${a.slug}</loc>
+    <loc>${xmlEscape(`${baseUrl}/p/${a.slug}`)}</loc>
     <lastmod>${a.updatedAt}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>

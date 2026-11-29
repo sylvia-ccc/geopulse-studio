@@ -78,6 +78,7 @@ beforeAll(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
 });
 
 describe("v5.3 remediation kit, audit history delta, and outreach CSV export", () => {
@@ -205,5 +206,35 @@ describe("v5.3 remediation kit, audit history delta, and outreach CSV export", (
     // Formula injection neutralized with leading apostrophe
     expect(text).toContain(`"'=CMD('calc')","'+Alice","alice@safe-agency.example"`);
     expect(text).toContain(`"linkedin","invite","q4-pilot"`);
+  });
+
+  it("exposes homepage, bilingual audit tool, and disallow rules across sitemap.xml, robots.txt, and llms.txt", async () => {
+    vi.stubEnv("APP_URL", "https://geo.workagentpro.com");
+    const sitemapRoute = await import("@/app/sitemap.xml/route");
+    const robotsRoute = await import("@/app/robots.txt/route");
+    const schemaLib = await import("@/lib/geo/schema");
+
+    const smRes = await sitemapRoute.GET(new NextRequest("https://geo.workagentpro.com/sitemap.xml"));
+    expect(smRes.status).toBe(200);
+    const smXml = await smRes.text();
+    expect(smXml).toContain("<loc>https://geo.workagentpro.com/</loc>");
+    expect(smXml).toContain("<loc>https://geo.workagentpro.com/?lang=en</loc>");
+    expect(smXml).toContain("<loc>https://geo.workagentpro.com/audit</loc>");
+    expect(smXml).toContain("<loc>https://geo.workagentpro.com/audit?lang=en</loc>");
+
+    const rbRes = await robotsRoute.GET(new NextRequest("https://geo.workagentpro.com/robots.txt"));
+    expect(rbRes.status).toBe(200);
+    const rbTxt = await rbRes.text();
+    expect(rbTxt).toContain("Allow: /audit");
+    expect(rbTxt).toContain("Disallow: /app");
+    expect(rbTxt).toContain("Disallow: /r/");
+
+    const llmsTxt = schemaLib.buildLlmsTxt({
+      brands: [],
+      articles: [],
+      baseUrl: "https://geo.workagentpro.com",
+    });
+    expect(llmsTxt).toContain("https://geo.workagentpro.com/audit?lang=en");
+    expect(llmsTxt).toContain("https://geo.workagentpro.com/?lang=en");
   });
 });
