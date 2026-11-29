@@ -135,6 +135,14 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
   } | null>(null);
   const [providerBusy, setProviderBusy] = useState(false);
 
+  // Opt-In Audit Invite Link Builder state
+  const [inviteSource, setInviteSource] = useState("linkedin");
+  const [inviteCampaign, setInviteCampaign] = useState("agency-pilot");
+  const [inviteLang, setInviteLang] = useState<"en" | "zh">("en");
+  const [inviteIntent, setInviteIntent] = useState<"agency_pilot" | "audit_followup">("agency_pilot");
+  const [inviteTargetUrl, setInviteTargetUrl] = useState("");
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
   const loadAll = useCallback(async () => {
     try {
       const [leadsRes, cfgRes] = await Promise.all([
@@ -623,6 +631,109 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
             <div className="mt-1.5 text-2xl font-black text-slate-900">{k.val}</div>
           </div>
         ))}
+      </div>
+
+      {/* Opt-In Audit Invite Link Builder + CSV Export */}
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">
+              合规获客：生成带归因的「免登录免费体检」Opt-In 邀请链接
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              分享到社区、私信或客户提案中，对方自测官网并主动勾选联系许可后，会自动带分数、缺失项与来源归因进入下方 Mode A 审核队列（零冷发风险）。
+            </p>
+          </div>
+          <a
+            href="/api/outreach/leads?format=csv"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            导出线索 CSV
+          </a>
+        </div>
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <select
+            aria-label="来源渠道"
+            value={inviteSource}
+            onChange={(e) => setInviteSource(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+          >
+            <option value="linkedin">来源：LinkedIn 私信 / 帖子</option>
+            <option value="github">来源：GitHub / 开源社区</option>
+            <option value="partner">来源：合作伙伴 / 代理商</option>
+            <option value="community">来源：独立开发者 / SEO 社群</option>
+            <option value="direct">来源：1 对 1 客户提案</option>
+          </select>
+          <input
+            aria-label="活动标识"
+            value={inviteCampaign}
+            onChange={(e) => setInviteCampaign(e.target.value)}
+            placeholder="campaign（如 agency-pilot）"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+          />
+          <select
+            aria-label="默认语言"
+            value={inviteLang}
+            onChange={(e) => setInviteLang(e.target.value as "en" | "zh")}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+          >
+            <option value="en">体检页语言：English (EN)</option>
+            <option value="zh">体检页语言：中文 (ZH)</option>
+          </select>
+          <select
+            aria-label="默认咨询意向"
+            value={inviteIntent}
+            onChange={(e) => setInviteIntent(e.target.value as "agency_pilot" | "audit_followup")}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+          >
+            <option value="agency_pilot">默认勾选：代理商试点合作</option>
+            <option value="audit_followup">默认勾选：体检修复建议跟进</option>
+          </select>
+          <input
+            aria-label="预填对方官网（可选）"
+            value={inviteTargetUrl}
+            onChange={(e) => setInviteTargetUrl(e.target.value)}
+            placeholder="预填对方官网（可选）"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+          />
+        </div>
+        {(() => {
+          const origin =
+            typeof window !== "undefined" ? window.location.origin : "https://geo.workagentpro.com";
+          const qp = new URLSearchParams({
+            lang: inviteLang,
+            intent: inviteIntent,
+            utm_source: inviteSource.trim() || "direct",
+            utm_medium: "invite",
+            utm_campaign: inviteCampaign.trim() || "agency-pilot",
+          });
+          if (inviteTargetUrl.trim()) {
+            qp.set("url", inviteTargetUrl.trim());
+          }
+          const builtUrl = `${origin}/audit?${qp.toString()}`;
+          return (
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                readOnly
+                value={builtUrl}
+                className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] text-slate-700"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(builtUrl);
+                  setCopiedInvite(true);
+                  onNotify("已复制带来源归因的 Opt-In 免费体检邀请链接");
+                  setTimeout(() => setCopiedInvite(false), 2000);
+                }}
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+              >
+                {copiedInvite ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedInvite ? "已复制邀请链接" : "复制邀请链接"}
+              </button>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Add Lead / Bulk Import */}

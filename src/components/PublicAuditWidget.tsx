@@ -5,7 +5,10 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Code2,
+  Copy,
   FileText,
   Globe2,
   Loader2,
@@ -17,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
+import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
 import { extractReferrerHost } from "@/lib/attribution";
 
 interface SitePublicReport {
@@ -36,6 +40,8 @@ interface SitePublicReport {
   botPermissions: Array<{ bot: string; engine: string; allowed: boolean }>;
   topRecommendations: Array<{ id?: string; severity: string; title: string; detail: string }>;
   totalRecommendations: number;
+  remediationPreview?: RemediationSnippet | null;
+  remediationTotalCount?: number;
 }
 
 interface ContentPublicAudit {
@@ -88,6 +94,7 @@ export function PublicAuditWidget({
   const [captureBusy, setCaptureBusy] = useState(false);
   const [captureMessage, setCaptureMessage] = useState("");
   const [captureError, setCaptureError] = useState("");
+  const [copiedPreview, setCopiedPreview] = useState(false);
   const autoRanRef = useRef(false);
 
   const runSiteAuditDirect = useCallback(
@@ -134,6 +141,10 @@ export function PublicAuditWidget({
     const effectiveLocale: AuditLocale =
       paramLang === "en" ? "en" : paramLang === "zh" ? "zh" : initialLocale;
     if (effectiveLocale !== locale) setLocale(effectiveLocale);
+    const paramIntent = params.get("intent");
+    if (paramIntent === "agency_pilot" || paramIntent === "audit_followup") {
+      setContactIntent(paramIntent);
+    }
     const qUrl = params.get("url")?.trim();
     if (qUrl) {
       autoRanRef.current = true;
@@ -547,15 +558,69 @@ export function PublicAuditWidget({
             <p className="text-xs text-slate-600">{copy.noFindings}</p>
           )}
 
+          {siteReport.remediationPreview && (
+            <div className="space-y-2 rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Code2 className="h-4 w-4 text-indigo-600" />
+                  <span className="text-xs font-extrabold text-slate-900">
+                    {locale === "en"
+                      ? `Tailored Fix Preview (1 of ${siteReport.remediationTotalCount || 1}): ${siteReport.remediationPreview.title}`
+                      : `定制修复代码预览（展示 1 / ${siteReport.remediationTotalCount || 1} 项）：${siteReport.remediationPreview.title}`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(siteReport.remediationPreview!.code);
+                    setCopiedPreview(true);
+                    setTimeout(() => setCopiedPreview(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-slate-800"
+                >
+                  {copiedPreview ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedPreview
+                    ? locale === "en"
+                      ? "Copied"
+                      : "已复制"
+                    : locale === "en"
+                      ? `Copy ${siteReport.remediationPreview.filename}`
+                      : `复制 ${siteReport.remediationPreview.filename}`}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {siteReport.remediationPreview.summary}
+              </p>
+              <pre className="max-h-56 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
+                {siteReport.remediationPreview.code}
+              </pre>
+              {(siteReport.remediationTotalCount || 0) > 1 && (
+                <p className="text-[11px] text-indigo-700">
+                  {locale === "en"
+                    ? `Sign in to the workspace to unlock all ${siteReport.remediationTotalCount} tailored fix snippets, before/after score tracking, and downloadable Markdown / print-ready client audit reports.`
+                    : `登录工作台即可解锁全部 ${siteReport.remediationTotalCount} 项定制修复代码、历史前后对比与可打印 / Markdown 客户交付清单。`}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white">
             <span className="font-semibold">{copy.workspace}</span>
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3.5 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
-            >
-              {copy.login}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/#pricing"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 font-bold text-white hover:bg-white/20"
+              >
+                {locale === "en" ? "View Pro / Agency plans" : "查看 Pro / 机构方案"}
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3.5 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
+              >
+                {copy.login}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
           </div>
         </div>
       )}

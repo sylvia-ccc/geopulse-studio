@@ -334,6 +334,22 @@ function openDatabase(): SqliteDatabase {
       meta TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS site_audit_snapshots (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      origin TEXT NOT NULL,
+      target_url TEXT NOT NULL,
+      overall_score INTEGER NOT NULL DEFAULT 0,
+      grade TEXT NOT NULL DEFAULT 'D',
+      http_status INTEGER NOT NULL DEFAULT 0,
+      ttfb_ms INTEGER NOT NULL DEFAULT 0,
+      checks_json TEXT NOT NULL DEFAULT '{}',
+      bot_permissions_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS site_audit_user_origin ON site_audit_snapshots(user_id, origin, created_at DESC);
   `);
 
   // Safe forward migrations for existing production SQLite databases

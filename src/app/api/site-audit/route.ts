@@ -1,12 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { getAuditLocale } from "@/lib/geo/audit-localization";
+import {
+  buildRemediationPlaybookMarkdown,
+  generateRemediationKit,
+} from "@/lib/geo/remediation-kit";
 import { runLiveSiteGeoAudit } from "@/lib/geo/site-auditor";
 import { checkRateLimit } from "@/lib/rate-limit";
+import {
+  listSiteAuditSnapshots,
+  saveSiteAuditSnapshot,
+} from "@/lib/site-audit-history";
 
 const auditSchema = z.object({
   url: z.string().min(4, "请输入需要体检的站点网址"),
+  locale: z.enum(["en", "zh"]).optional(),
 });
+
+export async function GET(req: NextRequest) {
+  const user = await requireAuthUser(req);
+  if (!user) return unauthorizedResponse();
+  const rawLimit = Number(req.nextUrl.searchParams.get("limit") || "20");
+  const history = listSiteAuditSnapshots(user.id, rawLimit);
+  return NextResponse.json(
+    { history },
+    { headers: { "Cache-Control": "no-store" } }
+  );
+}
 
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
@@ -30,10 +51,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const locale = getAuditLocale(parsed.data.locale);
     const raw = parsed.data.url.trim();
     const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     const report = await runLiveSiteGeoAudit(normalizedUrl);
-    return NextResponse.json({ report });
+    const { snapshot, comparison } = saveSiteAuditSnapshot(user.id, report);
+    const remediationKit = generateRemediationKit(report, locale);
+    const markdownPlaybook = buildRemediationPlaybookMarkdown(report, locale, comparison);
+    const history = listSiteAuditSnapshots(user.id, 15);
+    return NextResponse.json({
+      report,
+      snapshot,
+      comparison,
+      remediationKit,
+      markdownPlaybook,
+      history,
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "官网 GEO 体检失败" },

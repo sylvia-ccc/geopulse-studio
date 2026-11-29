@@ -46,10 +46,75 @@ const bulkSchema = z.object({
     .default("agency_white_label"),
 });
 
+function csvCell(value: unknown): string {
+  const raw = String(value ?? "").replace(/\r?\n/g, " ");
+  // Neutralize spreadsheet formula injection characters
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  return NextResponse.json({ leads: listOutreachLeads(user.id) });
+  const leads = listOutreachLeads(user.id);
+  if (req.nextUrl.searchParams.get("format") === "csv") {
+    const header = [
+      "id",
+      "company_name",
+      "contact_name",
+      "email",
+      "website_url",
+      "segment",
+      "source",
+      "contact_intent",
+      "consent_status",
+      "consent_evidence",
+      "audit_score",
+      "audit_grade",
+      "priority_tier",
+      "status",
+      "utm_source",
+      "utm_medium",
+      "utm_campaign",
+      "referrer_host",
+      "updated_at",
+    ];
+    const rows = leads.map((lead) =>
+      [
+        lead.id,
+        lead.companyName,
+        lead.contactName,
+        lead.email,
+        lead.websiteUrl,
+        lead.segment,
+        lead.source || "manual",
+        lead.contactIntent || "audit_followup",
+        lead.consentStatus || "unknown",
+        lead.consentEvidence || "",
+        lead.auditScore ?? "",
+        lead.auditGrade || "",
+        lead.priorityTier || "",
+        lead.status,
+        lead.attribution?.source || "",
+        lead.attribution?.medium || "",
+        lead.attribution?.campaign || "",
+        lead.attribution?.referrerHost || "",
+        lead.updatedAt,
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+    const csv = [header.join(","), ...rows].join("\n") + "\n";
+    return new NextResponse(csv, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="geopulse-outreach-leads.csv"',
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+  return NextResponse.json({ leads });
 }
 
 export async function POST(req: NextRequest) {
