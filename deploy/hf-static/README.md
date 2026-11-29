@@ -1,5 +1,5 @@
 ---
-title: GeoPulse Studio 5.2
+title: GeoPulse Studio 5.3
 emoji: 🌐
 colorFrom: indigo
 colorTo: green
@@ -7,15 +7,15 @@ sdk: static
 app_file: index.html
 pinned: false
 license: mit
-short_description: Website audits, editorial review, and API publishing
+short_description: Website audits, remediation kits, and API publishing
 ---
 
-# GeoPulse Studio 5.2
+# GeoPulse Studio 5.3
 
 A static introduction to the open-source GeoPulse Studio workspace. This Space serves the showcase page; the production application and its server features run at the links below.
 
 - [Run a free English website audit](https://geo.workagentpro.com/audit?lang=en&utm_source=hf_space&utm_medium=referral&utm_campaign=showcase)
-- [Open the application](https://geo.workagentpro.com/?utm_source=hf_space&utm_medium=referral&utm_campaign=showcase)
+- [Open the application (English)](https://geo.workagentpro.com/?lang=en&utm_source=hf_space&utm_medium=referral&utm_campaign=showcase)
 - [Read the source and setup instructions](https://github.com/sylvia-ccc/geopulse-studio)
 - [Explore published articles](https://geo.workagentpro.com/hub)
 
