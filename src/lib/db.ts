@@ -350,6 +350,19 @@ function openDatabase(): SqliteDatabase {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS site_audit_user_origin ON site_audit_snapshots(user_id, origin, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_referrals (
+      id TEXT PRIMARY KEY,
+      referrer_user_id TEXT NOT NULL,
+      referred_user_id TEXT NOT NULL UNIQUE,
+      ref_code TEXT NOT NULL,
+      bonus_credits_referrer INTEGER NOT NULL DEFAULT 0,
+      bonus_credits_referred INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (referrer_user_id) REFERENCES users(id) ON DELETE CASCADE,
+      FOREIGN KEY (referred_user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS user_referrals_referrer ON user_referrals(referrer_user_id, created_at DESC);
   `);
 
   // Safe forward migrations for existing production SQLite databases
@@ -362,6 +375,7 @@ function openDatabase(): SqliteDatabase {
   ensureColumn("users", "role", "TEXT NOT NULL DEFAULT 'user'");
   ensureColumn("users", "plan_expires_at", "TEXT");
   ensureColumn("users", "credits_balance", "INTEGER NOT NULL DEFAULT 20");
+  ensureColumn("users", "referral_code", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("redemption_codes", "code_type", "TEXT NOT NULL DEFAULT 'plan'");
   ensureColumn("redemption_codes", "credits_amount", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("citation_checks", "source_domain", "TEXT NOT NULL DEFAULT ''");

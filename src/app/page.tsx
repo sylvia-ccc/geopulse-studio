@@ -34,10 +34,13 @@ export const metadata: Metadata = {
 export default async function LandingPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ lang?: string }>;
+  searchParams?: Promise<{ lang?: string; ref?: string }>;
 }) {
   const sp = searchParams ? await searchParams : {};
   const isEn = sp?.lang === "en";
+  const refCode = (sp?.ref || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+  const registerHref = `/login?mode=register${isEn ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`;
+  const loginHref = `/login${isEn ? "?lang=en" : ""}${refCode ? `${isEn ? "&" : "?"}ref=${encodeURIComponent(refCode)}` : ""}`;
   const published = listPublishedArticles().slice(0, 6);
   const siteConfig = getCommercialSiteSettings();
   const stripeAvail = getPublicStripeAvailability();
@@ -127,14 +130,14 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v5.3 · MIT
+                v5.4 · MIT
               </span>
             </div>
           </Link>
 
           <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
             <a href="#free-audit" className="hover:text-indigo-600">
-              {isEn ? "Free Audit" : "免费 GEO 体检"}
+              {isEn ? "Free Audit & 3x Trial" : "免费体检 & 3次试生文"}
             </a>
             <a href="#weights" className="hover:text-indigo-600">
               {isEn ? "Scoring Profiles" : "AI 权重矩阵"}
@@ -142,7 +145,7 @@ export default async function LandingPage({
             <a href="#pricing" className="hover:text-indigo-600">
               {isEn ? "Pricing" : "商用定价"}
             </a>
-            <Link href="/hub" className="hover:text-indigo-600">
+            <Link href={isEn ? "/hub?lang=en" : "/hub"} className="hover:text-indigo-600">
               {isEn ? "Guides Hub" : "公开专栏"}
             </Link>
             <a
@@ -159,29 +162,29 @@ export default async function LandingPage({
           <div className="flex items-center gap-2.5">
             <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
               <Link
-                href="/?lang=en"
+                href={refCode ? `/?lang=en&ref=${encodeURIComponent(refCode)}` : "/?lang=en"}
                 className={`rounded-full px-2.5 py-0.5 transition ${isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
               >
                 EN
               </Link>
               <Link
-                href="/"
+                href={refCode ? `/?ref=${encodeURIComponent(refCode)}` : "/"}
                 className={`rounded-full px-2.5 py-0.5 transition ${!isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
               >
                 中文
               </Link>
             </div>
             <Link
-              href="/login"
+              href={loginHref}
               className="hidden rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 sm:inline-block"
             >
-              {isEn ? "Sign in" : "登录 / 注册"}
+              {isEn ? "Sign in" : "登录"}
             </Link>
             <Link
-              href="/login"
+              href={registerHref}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
             >
-              {isEn ? "Workspace" : "进入工作台"}
+              {isEn ? "Start Free" : "免费注册"}
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -320,11 +323,15 @@ export default async function LandingPage({
               Content Scoring Templates
             </p>
             <h2 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
-              可调内容评分模板，展示各维度的配比
+              {isEn
+                ? "Configurable 8-dimension editorial scoring profiles"
+                : "可调内容评分模板，展示各维度的配比"}
             </h2>
           </div>
           <p className="max-w-md text-sm text-slate-600">
-            下列权重是本系统的启发式评分配置，不是搜索引擎公开参数；评分用于辅助内容编辑，不能预测实际收录或引用。
+            {isEn
+              ? "These weights are local editorial heuristics for organizing clear answers, tables, and FAQs — not official search engine ranking formulas, and not a citation guarantee."
+              : "下列权重是本系统的启发式评分配置，不是搜索引擎公开参数；评分用于辅助内容编辑，不能预测实际收录或引用。"}
           </p>
         </div>
 
@@ -340,23 +347,39 @@ export default async function LandingPage({
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                    {engine.region === "CN" ? "国内生态" : "全球生态"}
+                    {isEn
+                      ? engine.region === "CN"
+                        ? "CN Ecosystem"
+                        : "Global"
+                      : engine.region === "CN"
+                        ? "国内生态"
+                        : "全球生态"}
                   </span>
                   <span className="font-mono text-[11px] text-slate-400">
                     {engine.crawlerAgent.split(" ")[0]}
                   </span>
                 </div>
-                <h3 className="mt-3 text-base font-bold text-slate-900">{engine.name}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">适用于本系统的内容结构检查；可按编辑目标调整维度配比。</p>
+                <h3 className="mt-3 text-base font-bold text-slate-900">
+                  {isEn ? engine.shortName : engine.name}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  {isEn
+                    ? "Heuristic structure profile; adjust dimension weights to match your editorial checklist."
+                    : "适用于本系统的内容结构检查；可按编辑目标调整维度配比。"}
+                </p>
 
                 <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
-                  <div className="text-[11px] font-semibold text-slate-500">模板权重 TOP 3</div>
+                  <div className="text-[11px] font-semibold text-slate-500">
+                    {isEn ? "Top 3 Profile Weights" : "模板权重 TOP 3"}
+                  </div>
                   {top3.map(([dimId, val]) => {
                     const meta = WEIGHT_DIMENSIONS[dimId as keyof typeof WEIGHT_DIMENSIONS];
                     return (
                       <div key={dimId}>
                         <div className="flex justify-between text-xs">
-                          <span className="font-medium text-slate-700">{meta.shortName}</span>
+                          <span className="font-medium text-slate-700">
+                            {isEn ? dimId : meta.shortName}
+                          </span>
                           <span className="font-semibold text-indigo-600">{val}%</span>
                         </div>
                         <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -380,39 +403,71 @@ export default async function LandingPage({
         <div className="mx-auto max-w-7xl px-6">
           <div className="mb-10 text-center">
             <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-              4 步组织品牌内容与发布工作
+              {isEn
+                ? "From website URL to structured GEO draft in 60 seconds"
+                : "4 步极速上手，零 API Key 也能跑通 GEO 发布闭环"}
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              从品牌资料导入、内容检查到公开发布与引用记录查看，在同一工作台完成。
+              {isEn
+                ? "Audit crawler access, generate 3 free zero-token structured drafts, export tailored fixes, and publish with zero LLM markup."
+                : "免配置即可试生文 3 次；进入工作台支持 60 秒一键建档出稿，也支持自备 API Key 零加价直连与白标报告交付。"}
             </p>
           </div>
           <div className="grid gap-6 md:grid-cols-4">
-            {[
-              {
-                icon: Layers,
-                step: "01",
-                title: "官网一键抓档建实体",
-                desc: "输入官网链接自动提取定位、价格与卖点，沉淀 AI 易识别的品牌实体知识卡。",
-              },
-              {
-                icon: BarChart3,
-                step: "02",
-                title: "3 种方式零门槛生文",
-                desc: "支持 10 大模型直连、无 Key 专家提示词包回填，或内置引擎批量生成 3 篇矩阵。",
-              },
-              {
-                icon: FileCode2,
-                step: "03",
-                title: "实时诊断与一键修复",
-                desc: "量化 8 维权重与 5 引擎得分，一键补齐直答胶囊、对比表、FAQ、去广告词与 JSON-LD。",
-              },
-              {
-                icon: Send,
-                step: "04",
-                title: "专栏托管 + 竞品 SOV",
-                desc: "上线 SSR 专栏并同步 /llms.txt，导出适合手动发布的格式，并打印白标客户报告。",
-              },
-            ].map((item) => {
+            {(isEn
+              ? [
+                  {
+                    icon: Layers,
+                    step: "01",
+                    title: "Paste URL or 1-line intro",
+                    desc: "Extract your brand metadata automatically or type one sentence — no 10-field forms required.",
+                  },
+                  {
+                    icon: BarChart3,
+                    step: "02",
+                    title: "Zero-token structured drafts",
+                    desc: "Try 3 free local structured drafts (Comparison, Playbook, FAQ) or copy the Expert Prompt Pack to your own AI chat.",
+                  },
+                  {
+                    icon: FileCode2,
+                    step: "03",
+                    title: "Tailored Remediation Kit",
+                    desc: "Generate observed-fact robots.txt, /llms.txt, and Schema.org JSON-LD snippets with before/after score deltas.",
+                  },
+                  {
+                    icon: Send,
+                    step: "04",
+                    title: "Publish & deliver reports",
+                    desc: "Host SSR pages with /llms.txt, syndicate via configured official APIs, and print white-label client reports.",
+                  },
+                ]
+              : [
+                  {
+                    icon: Layers,
+                    step: "01",
+                    title: "粘贴官网 1 键抓档建实体",
+                    desc: "输入官网链接自动提取定位与简介，或只写一句话即可开跑，无需填写繁琐长表单。",
+                  },
+                  {
+                    icon: BarChart3,
+                    step: "02",
+                    title: "免 Token 免费试用 3 次生文",
+                    desc: "内置零 Token 结构化引擎直接出稿（对比表 + FAQ + JSON-LD），还能一键复制提示词包到你自己的免费 AI 润色。",
+                  },
+                  {
+                    icon: FileCode2,
+                    step: "03",
+                    title: "定制修复代码包 + 复检对比",
+                    desc: "基于实测站点数据输出可直接复制的 robots.txt / llms.txt / JSON-LD，并记录历史前后分数变化。",
+                  },
+                  {
+                    icon: Send,
+                    step: "04",
+                    title: "官方 API 联发 + 白标报告",
+                    desc: "托管 SSR 专栏并同步 /llms.txt，支持官方 API 分发、合规 Opt-In 邀请获客与白标 PDF 交付。",
+                  },
+                ]
+            ).map((item) => {
               const Icon = item.icon;
               return (
                 <div
@@ -603,10 +658,18 @@ export default async function LandingPage({
         <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white md:flex-row md:items-center">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-              Open-Source · Private Deployment · Acquisition
+              Open-Source · Private Deployment · Agency White-Label
             </div>
-            <div className="mt-1 text-base font-bold">{siteConfig.acquisitionNote}</div>
-            <div className="mt-1 text-xs text-slate-300">{siteConfig.contactWechatOrEmail}</div>
+            <div className="mt-1 text-base font-bold">
+              {isEn
+                ? "Self-host the MIT codebase on your own domain, or start with a hosted Agency Workspace."
+                : siteConfig.acquisitionNote}
+            </div>
+            <div className="mt-1 text-xs text-slate-300">
+              {isEn
+                ? "Invite teammates or peers after sign-up to earn bonus publishing credits (zero token markup)."
+                : siteConfig.contactWechatOrEmail}
+            </div>
           </div>
           <a
             href="https://github.com/sylvia-ccc/geopulse-studio"
@@ -615,7 +678,7 @@ export default async function LandingPage({
             className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
           >
             <Github className="h-4 w-4" />
-            Star & 查看开源源码
+            {isEn ? "Star & Inspect MIT Source" : "Star & 查看开源源码"}
           </a>
         </div>
       </section>
@@ -626,16 +689,20 @@ export default async function LandingPage({
           <div className="mx-auto max-w-7xl px-6">
             <div className="mb-8 flex items-center justify-between">
               <div>
-                <h2 className="text-2xl font-bold text-slate-900">实时公开 GEO 托管样板文章</h2>
+                <h2 className="text-2xl font-bold text-slate-900">
+                  {isEn ? "Live Published Technical Guides" : "实时公开 GEO 托管样板文章"}
+                </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  以下页面由本系统 SSR 直出，已嵌入完整 Schema.org JSON-LD 并同步至 /llms.txt
+                  {isEn
+                    ? "Server-rendered public guides with Schema.org JSON-LD, canonical links, and /llms.txt indexing."
+                    : "以下页面由本系统 SSR 直出，已嵌入完整 Schema.org JSON-LD 并同步至 /llms.txt"}
                 </p>
               </div>
               <Link
-                href="/hub"
+                href={isEn ? "/hub?lang=en" : "/hub"}
                 className="text-sm font-semibold text-indigo-600 hover:text-indigo-700"
               >
-                查看全部专栏 →
+                {isEn ? "View all guides →" : "查看全部专栏 →"}
               </Link>
             </div>
             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -648,9 +715,11 @@ export default async function LandingPage({
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                        GEO 评分 {art.geoScore}/100
+                        {isEn ? `Score ${art.geoScore}/100` : `结构评分 ${art.geoScore}/100`}
                       </span>
-                      <span className="text-xs text-slate-400">{art.views} 次抓取/浏览</span>
+                      <span className="text-xs text-slate-400">
+                        {isEn ? `${art.views} views` : `${art.views} 次抓取/浏览`}
+                      </span>
                     </div>
                     <h3 className="mt-3 text-base font-bold text-slate-900 group-hover:text-indigo-600">
                       {art.title}
@@ -661,7 +730,9 @@ export default async function LandingPage({
                   </div>
                   <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
                     <span className="truncate">/p/{art.slug}</span>
-                    <span className="shrink-0 font-semibold text-indigo-600">查看页面 →</span>
+                    <span className="shrink-0 font-semibold text-indigo-600">
+                      {isEn ? "Read →" : "查看页面 →"}
+                    </span>
                   </div>
                 </Link>
               ))}
@@ -673,13 +744,17 @@ export default async function LandingPage({
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-slate-50 py-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-xs text-slate-500 sm:flex-row">
-          <div>© 2026 {siteConfig.brandTitle} · MIT 开源商用 GEO 生成式引擎优化发布平台</div>
+          <div>
+            {isEn
+              ? `© 2026 ${siteConfig.brandTitle} · MIT Open-Source GEO Audit & Publishing Workspace`
+              : `© 2026 ${siteConfig.brandTitle} · MIT 开源商用 GEO 生成式引擎优化发布平台`}
+          </div>
           <div className="flex flex-wrap items-center gap-5">
-            <Link href="/audit" className="hover:text-indigo-600">
-              免费体检
+            <Link href={isEn ? "/audit?lang=en" : "/audit"} className="hover:text-indigo-600">
+              {isEn ? "Free Audit & 3x Trial" : "免费体检 & 试生文"}
             </Link>
-            <Link href="/hub" className="hover:text-indigo-600">
-              公开专栏
+            <Link href={isEn ? "/hub?lang=en" : "/hub"} className="hover:text-indigo-600">
+              {isEn ? "Guides Hub" : "公开专栏"}
             </Link>
             <a href="/llms.txt" target="_blank" className="hover:text-indigo-600">
               llms.txt

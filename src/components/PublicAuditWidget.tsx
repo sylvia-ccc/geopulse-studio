@@ -20,6 +20,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
+import type { ZeroTokenTrialResult } from "@/lib/geo/public-trial";
 import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
 import { extractReferrerHost } from "@/lib/attribution";
 
@@ -54,7 +55,7 @@ interface ContentPublicAudit {
 
 interface Props {
   initialLocale?: AuditLocale;
-  initialMode?: "site" | "content";
+  initialMode?: "site" | "content" | "article";
 }
 
 function readClientAttribution() {
@@ -75,11 +76,24 @@ export function PublicAuditWidget({
   const [locale, setLocale] = useState<AuditLocale>(initialLocale);
   const copy = AUDIT_COPY[locale];
 
-  const [mode, setMode] = useState<"content" | "site">(initialMode);
+  const [mode, setMode] = useState<"content" | "site" | "article">(initialMode);
   const [url, setUrl] = useState("");
   const [brandName, setBrandName] = useState("");
   const [category, setCategory] = useState("");
   const [content, setContent] = useState("");
+  // Zero-token 3x free article trial state
+  const [trialUrl, setTrialUrl] = useState("");
+  const [trialBrand, setTrialBrand] = useState("");
+  const [trialCategory, setTrialCategory] = useState("");
+  const [trialSummary, setTrialSummary] = useState("");
+  const [trialArchetype, setTrialArchetype] = useState<
+    "comparison_matrix" | "howto_playbook" | "faq_hub"
+  >("comparison_matrix");
+  const [trialRemaining, setTrialRemaining] = useState<number>(3);
+  const [trialLimit, setTrialLimit] = useState<number>(3);
+  const [trialResult, setTrialResult] = useState<ZeroTokenTrialResult | null>(null);
+  const [copiedTrialKey, setCopiedTrialKey] = useState<string | null>(null);
+  const [refCode, setRefCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [siteReport, setSiteReport] = useState<SitePublicReport | null>(null);
@@ -145,6 +159,21 @@ export function PublicAuditWidget({
     if (paramIntent === "agency_pilot" || paramIntent === "audit_followup") {
       setContactIntent(paramIntent);
     }
+    const paramMode = params.get("mode");
+    if (paramMode === "article" || paramMode === "content" || paramMode === "site") {
+      setMode(paramMode);
+    }
+    const qRef = (params.get("ref") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+    if (qRef) setRefCode(qRef);
+    fetch("/api/public/try-generate")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && typeof d.remaining === "number") {
+          setTrialRemaining(d.remaining);
+          setTrialLimit(typeof d.limit === "number" ? d.limit : 3);
+        }
+      })
+      .catch(() => {});
     const qUrl = params.get("url")?.trim();
     if (qUrl) {
       autoRanRef.current = true;
@@ -167,6 +196,28 @@ export function PublicAuditWidget({
     try {
       const params =
         typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+      if (mode === "article") {
+        const res = await fetch("/api/public/try-generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            locale,
+            archetype: trialArchetype,
+            websiteUrl: trialUrl.trim(),
+            brandName: trialBrand.trim(),
+            category: trialCategory.trim(),
+            summary: trialSummary.trim(),
+            attribution: readClientAttribution(),
+          }),
+        });
+        const data = await res.json();
+        if (typeof data.remaining === "number") setTrialRemaining(data.remaining);
+        if (!res.ok) throw new Error(data.error || copy.auditError);
+        setTrialResult(data.article || null);
+        setSiteReport(null);
+        setContentAudit(null);
+        return;
+      }
       const payload =
         mode === "site"
           ? {
@@ -193,6 +244,7 @@ export function PublicAuditWidget({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || copy.auditError);
       setAuditToken(data.auditToken || "");
+      setTrialResult(null);
       if (mode === "site") {
         setSiteReport(data.report);
         setContentAudit(null);
@@ -275,14 +327,14 @@ export function PublicAuditWidget({
           <p className="mt-1 text-xs leading-relaxed text-slate-600">{copy.intro}</p>
         </div>
 
-        <div className="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 text-xs font-bold">
+        <div className="inline-flex flex-wrap shrink-0 rounded-xl bg-slate-100 p-1 text-xs font-bold">
           <button
             type="button"
             onClick={() => {
               setMode("site");
               setError("");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
               mode === "site" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
             }`}
           >
@@ -292,10 +344,25 @@ export function PublicAuditWidget({
           <button
             type="button"
             onClick={() => {
+              setMode("article");
+              setError("");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
+              mode === "article" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-600"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            {locale === "en"
+              ? `Free Article (${trialRemaining}/${trialLimit})`
+              : `免 Token 生文 (${trialRemaining}/${trialLimit})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setMode("content");
               setError("");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
               mode === "content" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
             }`}
           >
@@ -310,7 +377,104 @@ export function PublicAuditWidget({
       </p>
 
       <form onSubmit={handleRun} className="mt-5 space-y-4">
-        {mode === "content" ? (
+        {mode === "article" ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs text-emerald-900">
+              <span>
+                {locale === "en"
+                  ? `Zero-Token Local GEO Generator · ${trialRemaining} of ${trialLimit} free no-login trials left (0 API keys required).`
+                  : `零 Token 本地结构化生文体验 · 剩余 ${trialRemaining} / ${trialLimit} 次免费额度（无需 API Key，不消耗大模型 Token）。`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setTrialBrand(locale === "en" ? "Harbor Books" : "轻舟云账");
+                  setTrialCategory(locale === "en" ? "Bookkeeping SaaS" : "小微企业记账软件");
+                  setTrialSummary(
+                    locale === "en"
+                      ? "Simple cloud bookkeeping and invoice tracking built for 2–20 person service agencies."
+                      : "面向 2–20 人小微团队的轻量化云端记账与发票对账工具，5 分钟开箱即用。"
+                  );
+                  setTrialUrl("");
+                }}
+                className="font-bold text-emerald-700 underline hover:text-emerald-900"
+              >
+                {locale === "en" ? "Fill sample" : "一键填样例"}
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs font-semibold text-slate-700">
+                {locale === "en"
+                  ? "Website URL (optional — auto-extracts brand info)"
+                  : "官网链接（选填，填了可自动抓取品牌简介）"}
+                <input
+                  value={trialUrl}
+                  onChange={(e) => setTrialUrl(e.target.value)}
+                  placeholder="https://your-product.com"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                {locale === "en" ? "Article Format" : "文章结构模板"}
+                <select
+                  value={trialArchetype}
+                  onChange={(e) =>
+                    setTrialArchetype(
+                      e.target.value as "comparison_matrix" | "howto_playbook" | "faq_hub"
+                    )
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                >
+                  <option value="comparison_matrix">
+                    {locale === "en" ? "Comparison & Buying Guide" : "竞品对比与选型指南"}
+                  </option>
+                  <option value="howto_playbook">
+                    {locale === "en" ? "4-Step Practical Playbook" : "4 步实操落地手册"}
+                  </option>
+                  <option value="faq_hub">
+                    {locale === "en" ? "Buyer FAQ + Direct Answers" : "客户高频问答与直答胶囊"}
+                  </option>
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                {locale === "en" ? "Brand / Product Name" : "品牌或产品名"}
+                <input
+                  required={!trialUrl.trim()}
+                  value={trialBrand}
+                  onChange={(e) => setTrialBrand(e.target.value)}
+                  placeholder={locale === "en" ? "e.g. Harbor Books" : "例如：轻舟云账"}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                />
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                {locale === "en" ? "Category (optional)" : "所属品类（选填）"}
+                <input
+                  value={trialCategory}
+                  onChange={(e) => setTrialCategory(e.target.value)}
+                  placeholder={locale === "en" ? "e.g. B2B SaaS / SEO Agency" : "例如：SaaS 软件 / 代运营机构"}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
+                />
+              </label>
+            </div>
+            <label className="block text-xs font-semibold text-slate-700">
+              {locale === "en"
+                ? "One-sentence product description (required if no URL)"
+                : "一句话产品简介（未填官网时必填，至少 10 字）"}
+              <textarea
+                rows={2}
+                required={!trialUrl.trim()}
+                value={trialSummary}
+                onChange={(e) => setTrialSummary(e.target.value)}
+                placeholder={
+                  locale === "en"
+                    ? "What does it do, and who is it for?"
+                    : "一句话说明你的产品解决什么痛点、面向谁？"
+                }
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50/50 p-3 text-sm outline-none focus:border-indigo-500"
+              />
+            </label>
+          </>
+        ) : mode === "content" ? (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-xs font-semibold text-slate-700">
@@ -397,18 +561,94 @@ export function PublicAuditWidget({
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="max-w-xl text-xs text-slate-500">
-            {mode === "content" ? copy.contentHelp : copy.siteHelp}
+            {mode === "article"
+              ? locale === "en"
+                ? "Produces a structured Markdown draft, Schema.org JSON-LD, and an Expert Prompt Pack locally with zero server LLM token cost."
+                : "本地即时输出结构化 Markdown 推广初稿、Schema.org JSON-LD 与免费专家提示词包，不消耗任何大模型额度。"
+              : mode === "content"
+                ? copy.contentHelp
+                : copy.siteHelp}
           </span>
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || (mode === "article" && trialRemaining <= 0)}
             className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-            {loading ? copy.loading : mode === "content" ? copy.runContent : copy.run}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : mode === "article" ? <Sparkles className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+            {loading
+              ? copy.loading
+              : mode === "article"
+                ? locale === "en"
+                  ? `Generate Free Draft (${trialRemaining} left)`
+                  : `免费生成推广初稿（剩 ${trialRemaining} 次）`
+                : mode === "content"
+                  ? copy.runContent
+                  : copy.run}
           </button>
         </div>
       </form>
+
+      {/* Zero-Token Trial Article Output */}
+      {trialResult && (
+        <div className="mt-6 space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold text-emerald-800">
+                {locale === "en"
+                  ? `Zero-Token Structured Draft Ready · Heuristic Score ${trialResult.audit.overallScore}/100 (${trialResult.audit.grade})`
+                  : `零 Token 结构化推广稿已生成 · 启发式评分 ${trialResult.audit.overallScore}/100（${trialResult.audit.grade} 级）`}
+              </div>
+              <h3 className="mt-1 text-base font-extrabold text-slate-900">{trialResult.title}</h3>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: "md", labelEn: "Copy Markdown", labelZh: "复制全文 Markdown", val: trialResult.markdownContent },
+                { key: "ld", labelEn: "Copy JSON-LD", labelZh: "复制 JSON-LD", val: `<script type="application/ld+json">\n${trialResult.jsonLd}\n</script>` },
+                { key: "prompt", labelEn: "Copy Free AI Prompt", labelZh: "复制 AI 深化提示词", val: trialResult.expertPrompt },
+              ].map((btn) => (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(btn.val);
+                    setCopiedTrialKey(btn.key);
+                    setTimeout(() => setCopiedTrialKey(null), 2000);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-emerald-300 hover:bg-slate-800"
+                >
+                  {copiedTrialKey === btn.key ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copiedTrialKey === btn.key
+                    ? locale === "en"
+                      ? "Copied"
+                      : "已复制"
+                    : locale === "en"
+                      ? btn.labelEn
+                      : btn.labelZh}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-[11px] text-slate-600">
+            {trialResult.zeroTokenNotice}
+          </p>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-white p-4 font-mono text-xs leading-relaxed text-slate-800 shadow-2xs">
+            {trialResult.markdownContent}
+          </pre>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white">
+            <span className="font-semibold">
+              {locale === "en"
+                ? "Want to publish this to /p/ + /llms.txt, invite friends for bonus credits, or unlock multi-brand agency plans?"
+                : "想把文章直接发布到公开专栏与 /llms.txt、邀请好友互赠积分或开启多品牌代理商工作台？"}
+            </span>
+            <Link
+              href={`/login?mode=register${locale === "en" ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3.5 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
+            >
+              {locale === "en" ? "Create Free Account →" : "免费注册保存并发布 →"}
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Content Audit Result */}
       {contentAudit && (

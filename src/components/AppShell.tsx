@@ -62,6 +62,13 @@ interface MeResponse {
     llmModel: string;
   };
   quota: PlanQuota;
+  referral?: {
+    referralCode: string;
+    referredCount: number;
+    rewardedCreditsTotal: number;
+    monthlyRewardedCount: number;
+    monthlyCap: number;
+  };
   usage: {
     brandsCount: number;
     articlesTotal: number;
@@ -86,24 +93,31 @@ type TabId =
   | "settings"
   | "admin";
 
-const BASE_NAV_ITEMS: Array<{ id: TabId; label: string; icon: typeof LayoutDashboard }> = [
-  { id: "dashboard", label: "总览工作台", icon: LayoutDashboard },
-  { id: "brands", label: "品牌实体库", icon: Building2 },
-  { id: "studio", label: "GEO 创作工坊", icon: Sparkles },
-  { id: "publish", label: "多渠道发布中心", icon: Send },
-  { id: "marketplace", label: "托管代发市场", icon: Rocket },
-  { id: "outreach", label: "体检获客触达", icon: Mail },
-  { id: "monitor", label: "AI 收录与 SOV", icon: Radar },
-  { id: "audit", label: "官网 AI 体检", icon: Globe2 },
-  { id: "settings", label: "设置与配额", icon: Settings },
+const BASE_NAV_ITEMS: Array<{
+  id: TabId;
+  label: string;
+  labelEn: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  { id: "dashboard", label: "总览工作台", labelEn: "Overview", icon: LayoutDashboard },
+  { id: "brands", label: "品牌实体库", labelEn: "Brands", icon: Building2 },
+  { id: "studio", label: "GEO 创作工坊", labelEn: "Content Studio", icon: Sparkles },
+  { id: "publish", label: "多渠道发布中心", labelEn: "Publish Hub", icon: Send },
+  { id: "marketplace", label: "托管代发市场", labelEn: "Syndication", icon: Rocket },
+  { id: "outreach", label: "体检获客触达", labelEn: "Outreach", icon: Mail },
+  { id: "monitor", label: "AI 收录与 SOV", labelEn: "Citations", icon: Radar },
+  { id: "audit", label: "官网 AI 体检", labelEn: "Site Audit", icon: Globe2 },
+  { id: "settings", label: "设置与配额", labelEn: "Billing & Keys", icon: Settings },
 ];
 
 export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialTab = (searchParams.get("tab") as TabId) || "dashboard";
+  const initialLocale: "en" | "zh" = searchParams.get("lang") === "en" ? "en" : "zh";
 
   const [tab, setTab] = useState<TabId>(initialTab);
+  const [locale, setLocale] = useState<"en" | "zh">(initialLocale);
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [brands, setBrands] = useState<BrandProfile[]>([]);
@@ -205,27 +219,43 @@ export function AppShell() {
 
   const navItems =
     me.user.role === "admin"
-      ? [...BASE_NAV_ITEMS, { id: "admin" as TabId, label: "商用运营后台", icon: Shield }]
+      ? [...BASE_NAV_ITEMS, { id: "admin" as TabId, label: "商用运营后台", labelEn: "Admin & Stripe", icon: Shield }]
       : BASE_NAV_ITEMS;
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
       {/* Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="flex items-center gap-2.5 border-b border-slate-100 px-5 py-4">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-4">
+          <Link href={locale === "en" ? "/?lang=en" : "/"} className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
               <Sparkles className="h-5 w-5" />
             </div>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight text-slate-900">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-extrabold tracking-tight text-slate-900">
                 {siteConfig?.brandTitle || "GeoPulse Studio"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "GEO 5.0 Global 商用版"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v5.4 · Global"}
               </div>
             </div>
           </Link>
+          <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold">
+            <button
+              type="button"
+              onClick={() => setLocale("en")}
+              className={`rounded-full px-1.5 py-0.5 ${locale === "en" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocale("zh")}
+              className={`rounded-full px-1.5 py-0.5 ${locale === "zh" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+            >
+              中
+            </button>
+          </div>
         </div>
 
         <nav className="flex-1 space-y-1 p-3">
@@ -247,7 +277,7 @@ export function AppShell() {
                 }`}
               >
                 <Icon className={`h-4 w-4 ${active ? "text-indigo-600" : "text-slate-400"}`} />
-                {item.label}
+                {locale === "en" ? item.labelEn : item.label}
               </button>
             );
           })}
@@ -321,14 +351,32 @@ export function AppShell() {
               <Sparkles className="h-4 w-4 text-indigo-600" />
               GeoPulse Studio
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              退出
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setLocale("en")}
+                  className={`rounded-full px-1.5 py-0.5 ${locale === "en" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLocale("zh")}
+                  className={`rounded-full px-1.5 py-0.5 ${locale === "zh" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+                >
+                  中
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {locale === "en" ? "Sign out" : "退出"}
+              </button>
+            </div>
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {navItems.map((item) => (
@@ -342,7 +390,7 @@ export function AppShell() {
                     : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                 }`}
               >
-                {item.label}
+                {locale === "en" ? item.labelEn : item.label}
               </button>
             ))}
           </div>
@@ -355,8 +403,12 @@ export function AppShell() {
               articles={articles}
               logs={logs}
               quota={me.quota}
+              locale={locale}
+              referral={me.referral}
               usage={me.usage}
               onNavigate={navigateTab}
+              onRefresh={refreshAll}
+              onNotify={notify}
             />
           )}
 

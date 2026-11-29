@@ -8,6 +8,7 @@ import {
   listCitationChecks,
   listPublishChannels,
 } from "@/lib/db";
+import { getUserReferralSummary } from "@/lib/referrals";
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     user: sanitizeUser(user),
     quota,
+    referral: getUserReferralSummary(user.id),
     usage: {
       brandsCount: brands.length,
       articlesTotal: articles.length,

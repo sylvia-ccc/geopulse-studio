@@ -1,13 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createUser, findUserByEmail } from "@/lib/db";
-import { DEMO_EMAIL, getSessionSecret, sanitizeUser, SESSION_COOKIE_NAME, signSessionToken } from "@/lib/auth";
+import { createUser, findUserByEmail, findUserById } from "@/lib/db";
+import {
+  DEMO_EMAIL,
+  getSessionSecret,
+  sanitizeUser,
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+} from "@/lib/auth";
+import { applyReferralOnRegistration, ensureUserReferralCode } from "@/lib/referrals";
 
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
   password: z.string().min(6, "密码至少需要 6 位字符"),
   name: z.string().min(1, "请输入姓名或昵称").max(50),
   company: z.string().max(80).optional().default(""),
+  referralCode: z.string().trim().max(32).optional().default(""),
 });
 
 export async function POST(req: NextRequest) {
@@ -41,8 +49,23 @@ export async function POST(req: NextRequest) {
       plan: "free",
     });
 
-    const token = signSessionToken(user.id);
-    const res = NextResponse.json({ user: sanitizeUser(user) }, { status: 201 });
+    ensureUserReferralCode(user.id);
+    const referralResult = applyReferralOnRegistration({
+      newUserId: user.id,
+      newUserEmail: user.email,
+      referralCode: parsed.data.referralCode,
+    });
+    const refreshedUser = findUserById(user.id) || user;
+
+    const token = signSessionToken(refreshedUser.id);
+    const res = NextResponse.json(
+      {
+        user: sanitizeUser(refreshedUser),
+        referralApplied: referralResult.applied,
+        bonusCredits: referralResult.bonusCreditsReferred,
+      },
+      { status: 201 }
+    );
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",

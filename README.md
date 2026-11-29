@@ -1,8 +1,8 @@
-# GeoPulse Studio 5.3.0
+# GeoPulse Studio 5.4.0
 
-GeoPulse Studio is an MIT-licensed workspace for preparing GEO (Generative Engine Optimization) content, auditing website crawler access with tailored remediation snippets, tracking before/after audit snapshots, billing via Stripe, and publishing through configured platform APIs. It uses Next.js 15, React 19, TypeScript, and Node's embedded SQLite.
+GeoPulse Studio is an MIT-licensed bilingual (EN/ZH) workspace for website crawler-access audits with tailored remediation snippets, zero-token structured GEO article drafting (3 free no-login trials + 60-second quick start), before/after audit deltas, Stripe billing, and configured official API publishing. It uses Next.js 15, React 19, TypeScript, and Node's embedded SQLite.
 
-[Application](https://geo.workagentpro.com/?utm_source=github&utm_medium=readme&utm_campaign=repo) · [Free English Website Audit](https://geo.workagentpro.com/audit?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Source](https://github.com/sylvia-ccc/geopulse-studio) · [Commercial information](./COMMERCIAL_AND_ACQUISITION.md)
+[English App](https://geo.workagentpro.com/?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Free Audit & 3x Zero-Token Article Trial](https://geo.workagentpro.com/audit?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Source](https://github.com/sylvia-ccc/geopulse-studio) · [Commercial information](./COMMERCIAL_AND_ACQUISITION.md)
 
 ## Capabilities and limits
 

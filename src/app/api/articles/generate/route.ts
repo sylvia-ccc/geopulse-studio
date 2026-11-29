@@ -72,6 +72,11 @@ export async function POST(req: NextRequest) {
       ? normalizeWeights(parsed.data.customWeights as Partial<WeightVector>)
       : blendEngineWeights(targetEngines);
 
+    // Protect operator server LLM tokens: free-plan accounts without their own BYOK key
+    // always use the zero-token built-in structured GEO generator instead of burning server tokens.
+    const hasOwnByokKey = Boolean(user.llmApiKey && user.llmProvider !== "none");
+    const forceBuiltinZeroToken = user.plan === "free" && !hasOwnByokKey;
+
     const baseUrl = getBaseUrl(req);
     const generated = await generateGeoArticle({
       brand,
@@ -81,8 +86,8 @@ export async function POST(req: NextRequest) {
       targetChannel: parsed.data.targetChannel,
       targetKeyword: parsed.data.targetKeyword,
       customAngle: parsed.data.customAngle,
-      user,
-      preferBuiltin: parsed.data.preferBuiltin,
+      user: forceBuiltinZeroToken ? null : user,
+      preferBuiltin: forceBuiltinZeroToken ? true : parsed.data.preferBuiltin,
       baseUrl,
     });
 

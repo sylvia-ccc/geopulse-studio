@@ -3,22 +3,30 @@
 import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, Loader2, Sparkles, Zap } from "lucide-react";
+import { ArrowRight, Gift, Loader2, Sparkles, Zap } from "lucide-react";
 
 function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const initialLang = searchParams.get("lang") === "en" ? "en" : "zh";
+  const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
+  const initialRef = (searchParams.get("ref") || "").trim().toUpperCase().slice(0, 24);
+
+  const [lang, setLang] = useState<"en" | "zh">(initialLang);
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");
+  const [referralCode, setReferralCode] = useState(initialRef);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const isEn = lang === "en";
+
   useEffect(() => {
-    if (searchParams.get("demo") === "1") router.replace("/#free-audit");
-  }, [searchParams, router]);
+    if (searchParams.get("demo") === "1") router.replace(isEn ? "/?lang=en#free-audit" : "/#free-audit");
+  }, [searchParams, router, isEn]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,26 +35,47 @@ function LoginFormInner() {
     try {
       const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
       const payload =
-        mode === "login" ? { email, password } : { email, password, name, company };
+        mode === "login"
+          ? { email, password }
+          : { email, password, name, company, referralCode: referralCode.trim() };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "操作失败");
-      router.push("/app");
+      if (!res.ok) throw new Error(data.error || (isEn ? "Request failed" : "操作失败"));
+      router.push(isEn ? "/app?lang=en" : "/app");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "请求失败");
+      setError(err instanceof Error ? err.message : isEn ? "Request failed" : "请求失败");
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12">
+    <div lang={lang} className="flex min-h-screen flex-col justify-center bg-slate-50 px-4 py-12">
       <div className="mx-auto w-full max-w-md">
+        <div className="mb-4 flex justify-end">
+          <div className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-[11px] font-bold shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setLang("en")}
+              className={`rounded-full px-2.5 py-0.5 transition ${isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("zh")}
+              className={`rounded-full px-2.5 py-0.5 transition ${!isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
+            >
+              中文
+            </button>
+          </div>
+        </div>
+
         <div className="mb-8 text-center">
-          <Link href="/" className="inline-flex items-center gap-2.5">
+          <Link href={isEn ? "/?lang=en" : "/"} className="inline-flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
               <Sparkles className="h-5 w-5" />
             </div>
@@ -55,24 +84,30 @@ function LoginFormInner() {
             </span>
           </Link>
           <p className="mt-2 text-sm text-slate-600">
-            中小企业与个人商用 GEO 内容架构与多渠道发布平台
+            {isEn
+              ? "Open-source GEO technical audit, zero-token article studio & agency reporting workspace"
+              : "中小企业、独立开发者与代理商 GEO 技术体检与零 Token 内容发布工作台"}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-          {/* Quick Demo CTA */}
+          {/* Quick No-Login Trial CTA */}
           <Link
-            href="/#free-audit"
-            className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-indigo-800 disabled:opacity-60"
+            href={isEn ? "/audit?lang=en" : "/audit"}
+            className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-indigo-800"
           >
             <Zap className="h-4 w-4" />
-            公开体验免费 GEO 诊断
+            {isEn ? "Try Free Audit & 3 Free Zero-Token Articles" : "免登录免费体检 & 零 Token 试用 3 次生文"}
           </Link>
 
           <div className="relative mb-6 flex items-center justify-center">
             <div className="w-full border-t border-slate-200" />
             <span className="absolute bg-white px-3 text-xs text-slate-400">
-              或使用账号{mode === "login" ? "登录" : "注册"}
+              {isEn
+                ? mode === "login"
+                  ? "Or sign in to your workspace"
+                  : "Or create your free workspace"
+                : `或使用账号${mode === "login" ? "登录" : "注册"}`}
             </span>
           </div>
 
@@ -90,7 +125,7 @@ function LoginFormInner() {
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
-              账号登录
+              {isEn ? "Sign in" : "账号登录"}
             </button>
             <button
               type="button"
@@ -106,9 +141,20 @@ function LoginFormInner() {
                   : "text-slate-500 hover:text-slate-700"
               }`}
             >
-              注册新工作区
+              {isEn ? "Create free account" : "注册免费工作区"}
             </button>
           </div>
+
+          {mode === "register" && referralCode && (
+            <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
+              <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>
+                {isEn
+                  ? `Invite code ${referralCode} applied — you'll start with +10 bonus credits!`
+                  : `已识别邀请码 ${referralCode} —— 注册即获 +10 额外新手积分！`}
+              </span>
+            </div>
+          )}
 
           {error && (
             <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
@@ -121,26 +167,26 @@ function LoginFormInner() {
               <>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    您的姓名 / 昵称
+                    {isEn ? "Your name" : "您的姓名 / 昵称"}
                   </label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="例如：张明"
+                    placeholder={isEn ? "e.g. Alex Chen" : "例如：张明"}
                     className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    公司 / 团队名称（选填）
+                    {isEn ? "Company or agency (optional)" : "公司 / 团队名称（选填）"}
                   </label>
                   <input
                     type="text"
                     value={company}
                     onChange={(e) => setCompany(e.target.value)}
-                    placeholder="例如：星火数科 / 独立开发者"
+                    placeholder={isEn ? "e.g. Northwind Digital / Indie" : "例如：星火数科 / 独立开发者"}
                     className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   />
                 </div>
@@ -148,7 +194,9 @@ function LoginFormInner() {
             )}
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">邮箱地址</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                {isEn ? "Email address" : "邮箱地址"}
+              </label>
               <input
                 type="email"
                 required
@@ -160,17 +208,35 @@ function LoginFormInner() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">密码</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                {isEn ? "Password" : "密码"}
+              </label>
               <input
                 type="password"
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="至少 6 位密码"
+                placeholder={isEn ? "At least 6 characters" : "至少 6 位密码"}
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
               />
             </div>
+
+            {mode === "register" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  {isEn ? "Referral invite code (optional, +10 bonus credits)" : "好友邀请码（选填，双方各赠免费积分）"}
+                </label>
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={referralCode}
+                  onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                  placeholder={isEn ? "e.g. GP12AB34" : "例如：GP12AB34"}
+                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2 font-mono text-xs uppercase outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+            )}
 
             <button
               type="submit"
@@ -178,16 +244,22 @@ function LoginFormInner() {
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {mode === "login" ? "登录工作台" : "创建免费商用账号"}
+              {isEn
+                ? mode === "login"
+                  ? "Sign in to workspace"
+                  : "Create free account"
+                : mode === "login"
+                  ? "登录工作台"
+                  : "创建免费商用账号"}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
-          {mode === "login" && (
-            <p className="mt-4 text-center text-xs text-slate-400">
-              使用个人账号管理品牌、文章与发布渠道
-            </p>
-          )}
+          <p className="mt-4 text-center text-xs text-slate-400">
+            {isEn
+              ? "Free workspace includes zero-token built-in GEO drafts, full site remediation kit, and BYOK support."
+              : "免费工作台含零 Token 结构化生文、完整修复代码包及自备 API Key 零加价接入。"}
+          </p>
         </div>
       </div>
     </div>
