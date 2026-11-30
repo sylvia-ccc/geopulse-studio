@@ -130,7 +130,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v5.6 · MIT
+                v5.7 · MIT
               </span>
             </div>
           </Link>
@@ -749,9 +749,18 @@ export default async function LandingPage({
               ? `© 2026 ${siteConfig.brandTitle} · MIT Open-Source GEO Audit & Publishing Workspace`
               : `© 2026 ${siteConfig.brandTitle} · MIT 开源商用 GEO 生成式引擎优化发布平台`}
           </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <Link href={isEn ? "/audit?lang=en" : "/audit"} className="hover:text-indigo-600">
-              {isEn ? "Free Audit & 3x Trial" : "免费体检 & 试生文"}
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href={isEn ? "/tools/llms-txt-checker" : "/tools/llms-txt-checker?lang=zh"} className="hover:text-indigo-600">
+              {isEn ? "llms.txt Checker" : "llms.txt 检测"}
+            </Link>
+            <Link href={isEn ? "/tools/ai-crawler-audit" : "/tools/ai-crawler-audit?lang=zh"} className="hover:text-indigo-600">
+              {isEn ? "AI Crawler Audit" : "AI 爬虫体检"}
+            </Link>
+            <Link href={isEn ? "/tools/free-geo-writer" : "/tools/free-geo-writer?lang=zh"} className="hover:text-indigo-600">
+              {isEn ? "Free GEO Writer" : "免费 GEO 生文"}
+            </Link>
+            <Link href={isEn ? "/proof?lang=en" : "/proof"} className="hover:text-indigo-600">
+              {isEn ? "Live Proof" : "实时实证"}
             </Link>
             <Link href={isEn ? "/hub?lang=en" : "/hub"} className="hover:text-indigo-600">
               {isEn ? "Guides Hub" : "公开专栏"}
@@ -761,9 +770,6 @@ export default async function LandingPage({
             </a>
             <a href="/sitemap.xml" target="_blank" className="hover:text-indigo-600">
               sitemap.xml
-            </a>
-            <a href="/robots.txt" target="_blank" className="hover:text-indigo-600">
-              robots.txt
             </a>
           </div>
         </div>
