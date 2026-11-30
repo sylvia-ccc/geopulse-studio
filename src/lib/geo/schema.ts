@@ -22,6 +22,63 @@ export function slugify(input: string, fallbackPrefix = "geo"): string {
   return `${fallbackPrefix}-${hash}-${Date.now().toString(36).slice(-4)}`;
 }
 
+/**
+ * Generates clean, keyword-rich, SEO-friendly ASCII slugs for imported or authored articles.
+ * Prefers an explicit slug when provided, otherwise extracts semantic words from title/keyword.
+ */
+export function buildSemanticArticleSlug(params: {
+  explicitSlug?: string;
+  title: string;
+  targetKeyword?: string;
+  brandName?: string;
+}): string {
+  const cleanAscii = (raw: string, maxLen = 68) =>
+    raw
+      .toLowerCase()
+      .replace(/\./g, "-")
+      .replace(/[^a-z0-9\s-]/g, " ")
+      .trim()
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, maxLen)
+      .replace(/-+$/, "");
+
+  if (params.explicitSlug?.trim()) {
+    const cleaned = cleanAscii(params.explicitSlug, 72);
+    if (cleaned.length >= 3) return cleaned;
+  }
+
+  const isChineseTitle = /[\u4e00-\u9fff]/.test(params.title);
+  const titleAscii = cleanAscii(params.title, 64);
+  if (!isChineseTitle && titleAscii.length >= 12) {
+    return titleAscii;
+  }
+
+  const uniqueTokens = Array.from(
+    new Set(
+      cleanAscii(`${params.title} ${params.targetKeyword || ""}`, 120)
+        .split("-")
+        .filter(Boolean)
+    )
+  ).join("-").slice(0, 56).replace(/-+$/, "");
+  const shortHash = Math.abs(
+    Array.from(`${params.title}|${params.targetKeyword || ""}`).reduce(
+      (acc, ch) => ((acc << 5) - acc + ch.charCodeAt(0)) | 0,
+      0
+    )
+  )
+    .toString(36)
+    .slice(0, 5);
+
+  if (uniqueTokens.length >= 4) {
+    return `${uniqueTokens}-${shortHash}`;
+  }
+
+  const brandAscii = cleanAscii(params.brandName || "geo", 24) || "geo";
+  return `${brandAscii}-geo-${shortHash}-${Date.now().toString(36).slice(-4)}`;
+}
+
 export function buildGeoJsonLd(params: {
   title: string;
   slug: string;

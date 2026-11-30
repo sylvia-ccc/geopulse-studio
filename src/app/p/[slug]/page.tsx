@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getBrandById, getPublishedArticleBySlug, incrementArticleViews } from "@/lib/db";
+import { InlineQuickAuditBar } from "@/components/InlineQuickAuditBar";
 import { markdownToCleanHtml } from "@/lib/geo/generator";
 import { buildArticleSocialPack } from "@/lib/geo/social-pack";
 import { AI_ENGINES } from "@/lib/geo/weights";
@@ -169,6 +170,13 @@ export default async function PublicGeoArticlePage(context: {
                 {article.directAnswerCapsule}
               </p>
             </section>
+
+            {/* High-Conversion Inline 3s Audit Input Bar (zero extra click friction) */}
+            <InlineQuickAuditBar
+              locale={isEnglish ? "en" : "zh"}
+              campaignSlug={article.slug}
+              variant="light"
+            />
           </header>
 
           {/* Main Semantic Body */}
@@ -247,6 +255,11 @@ export default async function PublicGeoArticlePage(context: {
                 ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — or try 3 zero-token structured GEO drafts and inspect our live growth proof."
                 : "免登录检查 robots.txt 规则、/llms.txt、HTML 正文与 JSON-LD 配置；也可免费试用 3 次零 Token 结构化生文，或查看官网实时推广实证。"}
             </p>
+            <InlineQuickAuditBar
+              locale={isEnglish ? "en" : "zh"}
+              campaignSlug={article.slug}
+              variant="dark"
+            />
             <div className="mt-4 flex flex-wrap gap-3">
               <Link
                 href={auditHref}

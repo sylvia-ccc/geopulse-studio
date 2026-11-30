@@ -3,15 +3,34 @@ import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
 import { createArticle, getBrandById } from "@/lib/db";
 import { auditGeoContent } from "@/lib/geo/scorer";
-import { buildGeoJsonLd, slugify } from "@/lib/geo/schema";
+import { buildGeoJsonLd, buildSemanticArticleSlug } from "@/lib/geo/schema";
 import { blendEngineWeights } from "@/lib/geo/weights";
 import { parseExternalAiMarkdown } from "@/lib/geo/prompt-pack";
-import type { AIEngineId } from "@/types/geo";
+import type { AIEngineId, ArticleArchetype } from "@/types/geo";
 
 const importSchema = z.object({
   brandId: z.string().min(1),
   title: z.string().max(200).optional().default(""),
+  slug: z.string().max(100).optional().default(""),
+  summary: z.string().max(320).optional().default(""),
+  directAnswerCapsule: z.string().max(600).optional().default(""),
   markdownContent: z.string().min(30, "请粘贴至少 30 字的文章正文"),
+  archetype: z
+    .enum([
+      "category_guide",
+      "comparison_matrix",
+      "buyers_checklist",
+      "howto_playbook",
+      "faq_hub",
+      "case_benchmark",
+    ])
+    .optional()
+    .default("category_guide"),
+  faqs: z
+    .array(z.object({ question: z.string().min(1).max(240), answer: z.string().min(1).max(1200) }))
+    .max(12)
+    .optional(),
+  status: z.enum(["draft", "published"]).optional().default("draft"),
   targetEngines: z
     .array(z.enum(["doubao", "deepseek", "chatgpt", "perplexity", "gemini"]))
     .min(1)
@@ -52,15 +71,20 @@ export async function POST(req: NextRequest) {
         };
 
     const finalTitle = parsed.data.title.trim() || extracted.title || `${brand.name} GEO 文章`;
-    const finalCapsule = extracted.directAnswerCapsule;
+    const finalCapsule = parsed.data.directAnswerCapsule.trim() || extracted.directAnswerCapsule;
     const finalMarkdown = extracted.markdownContent;
-    const finalFaqs = extracted.faqs;
+    const finalFaqs =
+      parsed.data.faqs && parsed.data.faqs.length > 0 ? parsed.data.faqs : extracted.faqs;
 
-    const slug = slugify(`${brand.name}-geo-${Date.now().toString(36).slice(-4)}`, "geo");
-    const summary = (finalCapsule || finalMarkdown)
-      .replace(/[#>*`|]/g, "")
-      .trim()
-      .slice(0, 160);
+    const slug = buildSemanticArticleSlug({
+      explicitSlug: parsed.data.slug,
+      title: finalTitle,
+      targetKeyword: parsed.data.targetKeyword || brand.category,
+      brandName: brand.name,
+    });
+    const summary =
+      parsed.data.summary.trim() ||
+      (finalCapsule || finalMarkdown).replace(/[#>*`|]/g, "").trim().slice(0, 160);
 
     const jsonLd = buildGeoJsonLd({
       title: finalTitle,
@@ -91,7 +115,7 @@ export async function POST(req: NextRequest) {
       title: finalTitle,
       slug,
       summary,
-      archetype: "category_guide",
+      archetype: parsed.data.archetype as ArticleArchetype,
       targetEngines: engines,
       customWeights: weights,
       targetChannel: "geo_hub",
@@ -104,9 +128,9 @@ export async function POST(req: NextRequest) {
       geoScore: audit.overallScore,
       engineScores: audit.engineScores,
       dimensionScores: audit.dimensionScores,
-      status: "draft",
+      status: parsed.data.status,
       generationMode: "builtin",
-      publishedAt: null,
+      publishedAt: parsed.data.status === "published" ? new Date().toISOString() : null,
     });
 
     return NextResponse.json(
