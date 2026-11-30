@@ -16,7 +16,7 @@ const configSchema=z.object({
   provider:z.enum(["none","resend","brevo","webhook"]).optional(),
   fromName:z.string().max(80).refine(v=>!/[\r\n<>]/.test(v)).optional(),
   fromEmail:z.string().email().max(120).optional(), replyTo:z.union([z.literal(""),z.string().email()]).optional(),
-  webhookUrl:z.string().max(300).optional(), dailyLimit:z.number().int().min(1).max(50).optional(), apiKey:z.string().max(300).optional()
+  webhookUrl:z.string().max(300).optional(), dailyLimit:z.number().int().min(1).max(100).optional(), apiKey:z.string().max(300).optional()
 });
 export async function PATCH(req:NextRequest) {
   if(!await admin(req)) return denied();

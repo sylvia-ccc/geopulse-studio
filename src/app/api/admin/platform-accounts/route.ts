@@ -27,6 +27,7 @@ const createSchema = z.object({
     "qiita",
     "bluesky",
     "telegram",
+    "x_twitter",
     "telegraph",
     "github_pages",
     "hashnode",

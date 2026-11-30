@@ -772,3 +772,157 @@ export async function publishToTelegram(params: {
     message: `已通过 Telegram Official Bot API 推送至 ${chatId}${msgId ? ` (msg #${msgId})` : ""}`,
   };
 }
+
+// ---------------- 8. X (Twitter) Official API v2 (OAuth 1.0a HMAC-SHA1 or OAuth 2.0 User Bearer) ----------------
+
+function percentEncodeOAuth(str: string): string {
+  return encodeURIComponent(str).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+export function buildOAuth1AuthorizationHeader(params: {
+  method: string;
+  url: string;
+  consumerKey: string;
+  consumerSecret: string;
+  accessToken: string;
+  accessTokenSecret: string;
+  timestamp?: string;
+  nonce?: string;
+}): string {
+  const oauthParams: Record<string, string> = {
+    oauth_consumer_key: params.consumerKey,
+    oauth_nonce: params.nonce || crypto.randomBytes(16).toString("hex"),
+    oauth_signature_method: "HMAC-SHA1",
+    oauth_timestamp: params.timestamp || String(Math.floor(Date.now() / 1000)),
+    oauth_token: params.accessToken,
+    oauth_version: "1.0",
+  };
+
+  const parsed = new URL(params.url);
+  const baseUrl = `${parsed.origin}${parsed.pathname}`;
+  const sigPairs: Array<[string, string]> = [];
+  for (const [k, v] of Object.entries(oauthParams)) {
+    sigPairs.push([percentEncodeOAuth(k), percentEncodeOAuth(v)]);
+  }
+  parsed.searchParams.forEach((v, k) => {
+    sigPairs.push([percentEncodeOAuth(k), percentEncodeOAuth(v)]);
+  });
+  sigPairs.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
+  const paramString = sigPairs.map(([k, v]) => `${k}=${v}`).join("&");
+
+  const baseString = [
+    params.method.toUpperCase(),
+    percentEncodeOAuth(baseUrl),
+    percentEncodeOAuth(paramString),
+  ].join("&");
+  const signingKey = `${percentEncodeOAuth(params.consumerSecret)}&${percentEncodeOAuth(params.accessTokenSecret)}`;
+  const signature = crypto.createHmac("sha1", signingKey).update(baseString).digest("base64");
+
+  const headerPairs = Object.entries({ ...oauthParams, oauth_signature: signature })
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${percentEncodeOAuth(k)}="${percentEncodeOAuth(v)}"`)
+    .join(", ");
+
+  return `OAuth ${headerPairs}`;
+}
+
+export async function publishToX(params: {
+  article: GeoArticle;
+  credentials: string;
+  handleFallback?: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const raw = params.credentials.trim();
+  if (!raw) {
+    return {
+      ok: false,
+      error:
+        "X 渠道需要配置 OAuth 1.0a 凭据（API_KEY|API_SECRET|ACCESS_TOKEN|ACCESS_TOKEN_SECRET）或 OAuth 2.0 User Bearer Token",
+    };
+  }
+
+  const endpoint = "https://api.x.com/2/tweets";
+  let authHeader = "";
+  if (raw.startsWith("Bearer ")) {
+    authHeader = raw;
+  } else {
+    const parts = raw.split("|").map((p) => p.trim());
+    if (parts.length === 4 && parts.every(Boolean)) {
+      authHeader = buildOAuth1AuthorizationHeader({
+        method: "POST",
+        url: endpoint,
+        consumerKey: parts[0],
+        consumerSecret: parts[1],
+        accessToken: parts[2],
+        accessTokenSecret: parts[3],
+      });
+    } else if (parts.length === 1 && raw.length >= 24) {
+      authHeader = `Bearer ${raw}`;
+    } else {
+      return {
+        ok: false,
+        error:
+          "X 凭据格式无效：请填写 API_KEY|API_SECRET|ACCESS_TOKEN|ACCESS_TOKEN_SECRET（OAuth 1.0a）或 OAuth 2.0 User Bearer Token",
+      };
+    }
+  }
+
+  let trackedUrl = params.canonicalUrl;
+  try {
+    const u = new URL(params.canonicalUrl);
+    if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", "x");
+    if (!u.searchParams.has("utm_medium")) u.searchParams.set("utm_medium", "autopilot");
+    trackedUrl = u.toString();
+  } catch {
+    // keep raw canonicalUrl
+  }
+
+  const tags = extractCleanTags(params.article.targetKeyword, 2)
+    .map((t) => `#${t}`)
+    .join(" ");
+  const titlePart = params.article.title.trim().slice(0, 110);
+  const capsulePart = (params.article.directAnswerCapsule || params.article.summary || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  // X counts any URL as 23 chars via t.co; keep total body well under 275 chars
+  const maxCapsule = Math.max(40, 210 - titlePart.length - tags.length);
+  const shortCapsule =
+    capsulePart.length > maxCapsule ? `${capsulePart.slice(0, maxCapsule - 1).trimEnd()}…` : capsulePart;
+  const tweetText = `${titlePart}\n\n${shortCapsule}\n\n${trackedUrl}${tags ? ` ${tags}` : ""}`.trim();
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: authHeader,
+    },
+    body: JSON.stringify({ text: tweetText }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const json = (await res.json().catch(() => ({}))) as {
+    data?: { id?: string; text?: string };
+    detail?: string;
+    title?: string;
+    errors?: Array<{ message?: string }>;
+  };
+
+  const tweetId = json.data?.id;
+  if (!res.ok || !tweetId) {
+    return {
+      ok: false,
+      error: `X API v2 失败 (HTTP ${res.status}): ${json.detail || json.errors?.[0]?.message || json.title || "发布失败"}`,
+    };
+  }
+
+  const cleanHandle = (params.handleFallback || "").trim().replace(/^@/, "");
+  const publishedUrl = cleanHandle
+    ? `https://x.com/${encodeURIComponent(cleanHandle)}/status/${tweetId}`
+    : `https://x.com/i/web/status/${tweetId}`;
+
+  return {
+    ok: true,
+    publishedUrl,
+    message: `已通过 X Official API v2 自动发布推文 (id: ${tweetId})`,
+  };
+}

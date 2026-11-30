@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl } from "@/lib/api-auth";
 import { AUDIT_COPY, getAuditLocale } from "@/lib/geo/audit-localization";
-import { captureInboundAuditLead } from "@/lib/outreach";
-import { verifyAuditReceipt } from "@/lib/telemetry";
+import { autoFulfillInboundAuditLead, captureInboundAuditLead } from "@/lib/outreach";
+import { shouldExcludeTelemetry, verifyAuditReceipt } from "@/lib/telemetry";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const captureSchema = z.object({
@@ -66,8 +66,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "线索保存暂不可用" }, { status: 500 });
   }
 
+  let autoEmailSent = false;
+  if (!shouldExcludeTelemetry(req.headers)) {
+    const autoRes = await autoFulfillInboundAuditLead({
+      leadId: lead.id,
+      locale,
+      baseUrl: getBaseUrl(req),
+    }).catch(() => ({ sent: false, reason: "auto_send_error" }));
+    autoEmailSent = autoRes.sent;
+  }
+
   return NextResponse.json({
     ok: true,
-    message: AUDIT_COPY[locale].success,
+    autoEmailSent,
+    message: autoEmailSent
+      ? locale === "en"
+        ? "Saved and emailed your personalized audit remediation summary! Check your inbox (and spam folder)."
+        : "已保存并自动发送定制修复报告邮件至你的邮箱，请查收（如未收到请检查垃圾箱）。"
+      : AUDIT_COPY[locale].success,
   });
 }

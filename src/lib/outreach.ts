@@ -120,7 +120,7 @@ export function getOutreachEmailConfig(userId?: string): OutreachEmailConfig & {
   const encKey = getSiteVal("outreach_apiKey_enc");
   const apiKeySecret = encKey ? decryptSecret(encKey) : "";
   const rawLimit = Number(getSiteVal("outreach_dailyLimit") || 20);
-  const dailyLimit = Math.max(1, Math.min(50, Number.isFinite(rawLimit) ? rawLimit : 20));
+  const dailyLimit = Math.max(1, Math.min(100, Number.isFinite(rawLimit) ? rawLimit : 20));
 
   return {
     provider,
@@ -159,7 +159,7 @@ export function updateOutreachEmailConfig(
   if (updates.replyTo !== undefined) setSiteVal("outreach_replyTo", updates.replyTo.trim());
   if (updates.webhookUrl !== undefined) setSiteVal("outreach_webhookUrl", updates.webhookUrl.trim());
   if (updates.dailyLimit !== undefined) {
-    const clamped = Math.max(1, Math.min(50, Math.round(updates.dailyLimit)));
+    const clamped = Math.max(1, Math.min(100, Math.round(updates.dailyLimit)));
     setSiteVal("outreach_dailyLimit", String(clamped));
   }
   if (updates.apiKey !== undefined && updates.apiKey.trim()) {
@@ -411,21 +411,55 @@ export function buildPersonalizedAuditEmail(params: {
   auditMissing: string[];
   baseUrl: string;
   senderBrand: string;
+  locale?: "en" | "zh";
 }): { subject: string; body: string } {
   const cleanBase = params.baseUrl.replace(/\/$/, "");
-  const greeting = params.contactName ? `Hi ${params.contactName},` : `Hi ${params.companyName} team,`;
+  const isZh = params.locale === "zh";
+  const greeting = isZh
+    ? params.contactName
+      ? `${params.contactName}，你好：`
+      : `${params.companyName} 团队，你好：`
+    : params.contactName
+      ? `Hi ${params.contactName},`
+      : `Hi ${params.companyName} team,`;
   const domain = params.websiteUrl.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") || params.companyName;
   const trackParams = params.leadId
     ? `&lid=${encodeURIComponent(params.leadId)}&lsig=${encodeURIComponent(signLeadClickToken(params.leadId))}`
     : "";
   const liveAuditLink = params.websiteUrl
-    ? `${cleanBase}/audit?url=${encodeURIComponent(params.websiteUrl)}&auto=1&lang=en&utm_source=outreach&utm_medium=email${trackParams}`
-    : `${cleanBase}/audit?lang=en&utm_source=outreach&utm_medium=email`;
+    ? `${cleanBase}/audit?url=${encodeURIComponent(params.websiteUrl)}&auto=1${isZh ? "" : "&lang=en"}&utm_source=outreach&utm_medium=email${trackParams}`
+    : `${cleanBase}/audit${isZh ? "" : "?lang=en"}&utm_source=outreach&utm_medium=email`;
 
   const gapsList =
     params.auditMissing.length > 0
       ? params.auditMissing.map((m) => `- ${m}`).join("\n")
-      : "- No missing checks identified in this limited technical audit";
+      : isZh
+        ? "- 本次基础技术检查未发现明显缺失项"
+        : "- No missing checks identified in this limited technical audit";
+
+  if (isZh) {
+    const trialUrl = `${cleanBase}/audit?mode=article&utm_source=outreach&utm_medium=email`;
+    return {
+      subject: `${domain} 官网 AI 搜索技术体检报告（${params.auditScore}/100 · ${params.auditGrade} 级）`,
+      body: `${greeting}
+
+感谢你在 ${params.senderBrand} 提交官网体检并同意接收跟进报告。以下是针对 ${domain} 的公开技术抓取配置实测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；该评分仅反映公开页面技术配置，不代表 AI 引用或排名保证）：
+
+待优先核查与修复项：
+${gapsList}
+
+你可以在下方链接免费查看完整实时体检并复制对应修复代码（robots.txt / llms.txt / JSON-LD，无需登录）：
+${liveAuditLink}
+
+同时，你也可以直接免费试生成 3 篇零 Token 结构化 GEO 推广初稿（不消耗任何 API 额度）：
+${trialUrl}
+
+如需多站点历史对比、白标客户报告或官方 API 多平台联发，可随时在 ${cleanBase} 免费注册体验。
+
+此致，
+${params.senderBrand} 团队`,
+    };
+  }
 
   if (params.segment === "strategic_acquirer") {
     return {
@@ -984,4 +1018,76 @@ export async function sendOutreachEmailToLead(params: {
   } catch (err) {
     return failAttempt(err instanceof Error ? err.message : "邮件发送网络异常", "unknown");
   }
+}
+
+/**
+ * Mode A strictly-consented inbound auto-responder:
+ * Immediately sends the requested audit remediation report ONLY when a visitor
+ * explicitly submitted their own email and checked consent on /audit.
+ * Never emails unconsented, manually imported, or unsubscribed addresses.
+ */
+export async function autoFulfillInboundAuditLead(params: {
+  leadId: string;
+  locale: "en" | "zh";
+  baseUrl: string;
+}): Promise<{ sent: boolean; messageId?: string; reason: string }> {
+  const lead = getOutreachLeadById(params.leadId);
+  if (!lead) return { sent: false, reason: "lead_not_found" };
+  if (lead.source !== "inbound_audit") return { sent: false, reason: "not_inbound_audit" };
+  if (lead.consentStatus !== "opted_in" || !lead.consentEvidence.trim()) {
+    return { sent: false, reason: "missing_opt_in_consent" };
+  }
+  if (lead.unsubscribed || isEmailUnsubscribed(lead.email)) {
+    return { sent: false, reason: "suppressed_or_unsubscribed" };
+  }
+  if (lead.status !== "new") return { sent: false, reason: `already_${lead.status}` };
+
+  const cfg = getOutreachEmailConfig();
+  if (cfg.provider === "none") return { sent: false, reason: "provider_not_configured" };
+  if ((cfg.provider === "resend" || cfg.provider === "brevo") && (!cfg.apiKeySecret || !cfg.fromEmail.trim())) {
+    return { sent: false, reason: "provider_incomplete" };
+  }
+
+  const draft = buildPersonalizedAuditEmail({
+    leadId: lead.id,
+    companyName: lead.companyName,
+    contactName: lead.contactName,
+    websiteUrl: lead.websiteUrl,
+    segment: lead.segment,
+    auditScore: lead.auditScore ?? 0,
+    auditGrade: lead.auditGrade || "C",
+    auditMissing: lead.auditMissing,
+    baseUrl: params.baseUrl,
+    senderBrand: cfg.fromName || "GeoPulse Studio",
+    locale: params.locale,
+  });
+
+  const updated = updateOutreachLead(lead.id, lead.userId, {
+    emailSubject: draft.subject,
+    emailBody: draft.body,
+  });
+  if (!updated) return { sent: false, reason: "draft_update_failed" };
+
+  const approved = approveOutreachLead(updated.id, updated.userId, {
+    email: updated.email,
+    emailSubject: updated.emailSubject,
+    emailBody: updated.emailBody,
+    consentStatus: "opted_in",
+    consentEvidence: updated.consentEvidence,
+    contactIntent: updated.contactIntent,
+    sourceUrl: updated.sourceUrl,
+    sourceNote: updated.sourceNote,
+  });
+  if (!approved.ok) return { sent: false, reason: approved.error };
+
+  const sendRes = await sendOutreachEmailToLead({
+    leadId: approved.lead.id,
+    userId: approved.lead.userId,
+    baseUrl: params.baseUrl,
+    approvalHash: approved.lead.approvalHash,
+  });
+  if (!sendRes.ok) {
+    return { sent: false, reason: sendRes.error };
+  }
+  return { sent: true, messageId: sendRes.messageId, reason: "auto_sent_mode_a" };
 }

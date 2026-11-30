@@ -229,6 +229,7 @@ export type PlatformAccountType =
   | "qiita"
   | "bluesky"
   | "telegram"
+  | "x_twitter"
   | "telegraph"
   | "github_pages"
   | "hashnode"

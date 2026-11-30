@@ -31,6 +31,7 @@ import {
   publishToQiita,
   publishToTelegram,
   publishToTelegraph,
+  publishToX,
 } from "./global-publishers";
 
 export interface PlatformAccountWithSecret extends PlatformAccount {
@@ -671,6 +672,15 @@ export async function dispatchAutoApiOrder(params: {
         article,
         botTokenAndChatId: account.credential,
         chatIdFallback: account.handleOrDomain || account.endpointUrl,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "x_twitter") {
+      return await publishToX({
+        article,
+        credentials: account.credential,
+        handleFallback: account.handleOrDomain,
         canonicalUrl,
       });
     }

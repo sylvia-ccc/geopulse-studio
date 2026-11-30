@@ -6,11 +6,16 @@ import { NextRequest, NextResponse } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(() => ({ id: "lead_saved" })),
+  autoFulfill: vi.fn(async () => ({ sent: false, reason: "provider_not_configured" })),
   click: vi.fn(),
   user: vi.fn(),
   audit: vi.fn(),
 }));
-vi.mock("@/lib/outreach", () => ({ captureInboundAuditLead: mocks.capture, recordLeadAuditClick: mocks.click }));
+vi.mock("@/lib/outreach", () => ({
+  captureInboundAuditLead: mocks.capture,
+  autoFulfillInboundAuditLead: mocks.autoFulfill,
+  recordLeadAuditClick: mocks.click,
+}));
 vi.mock("@/lib/api-auth", () => ({
   getBaseUrl: () => "https://geopulse.example",
   requireAuthUser: mocks.user,
