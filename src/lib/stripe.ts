@@ -34,8 +34,8 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
   credits_10: {
     sku: "credits_10",
     mode: "payment",
-    name: "GeoPulse Publishing Credits — 10 Credits (Starter Pack)",
-    description: "One-time micro pack of 10 publishing credits for live billing verification and starter syndication.",
+    name: "GeoPulse Starter Pack — 10 Publishing Credits (1x per Account)",
+    description: "One-time introductory starter pack of 10 publishing credits for new GeoPulse Studio accounts (limit 1 per account).",
     defaultAmountUsdCents: 100,
   },
   credits_100: {

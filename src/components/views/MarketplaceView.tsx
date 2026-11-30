@@ -72,6 +72,7 @@ export function MarketplaceView({
   } | null>(null);
   const [copiedProof, setCopiedProof] = useState(false);
   const [stripeSkus, setStripeSkus] = useState<string[]>([]);
+  const [starterPackClaimed, setStarterPackClaimed] = useState(false);
 
   const loadMarketplace = useCallback(async () => {
     const [res, stripeRes] = await Promise.all([
@@ -81,6 +82,7 @@ export function MarketplaceView({
     if (stripeRes?.ok) {
       const sJson = await stripeRes.json();
       setStripeSkus(sJson.stripe?.availableSkus || []);
+      setStarterPackClaimed(Boolean(sJson.stripe?.starterPackClaimed));
     }
     if (!res.ok) return;
     const data = await res.json();
@@ -281,10 +283,26 @@ export function MarketplaceView({
               {redeeming ? "..." : "充值"}
             </button>
           </form>
-          {(stripeSkus.includes("credits_100") ||
+          {(stripeSkus.includes("credits_10") ||
+            stripeSkus.includes("credits_100") ||
             stripeSkus.includes("credits_300") ||
             stripeSkus.includes("credits_1000")) && (
             <div className="mt-2.5 flex flex-wrap gap-2">
+              {stripeSkus.includes("credits_10") &&
+                (starterPackClaimed ? (
+                  <div className="flex items-center rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200">
+                    ✓ $1 体验包已领取（限1次）
+                  </div>
+                ) : (
+                  <div className="min-w-32 flex-1">
+                    <StripeCheckoutButton
+                      sku="credits_10"
+                      label="$1 新手体验包 (+10 · 限1次)"
+                      onError={(m) => onNotify(m, "error")}
+                      className="!py-1.5 !text-[11px] bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                    />
+                  </div>
+                ))}
               {stripeSkus.includes("credits_100") && (
                 <div className="min-w-24 flex-1">
                   <StripeCheckoutButton

@@ -45,7 +45,14 @@ function LoginFormInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || (isEn ? "Request failed" : "操作失败"));
-      router.push(isEn ? "/app?lang=en" : "/app");
+      const rawNext = (searchParams.get("next") || "").trim();
+      const safeNext =
+        rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("://")
+          ? rawNext
+          : isEn
+            ? "/app?lang=en"
+            : "/app";
+      router.push(safeNext);
     } catch (err) {
       setError(err instanceof Error ? err.message : isEn ? "Request failed" : "请求失败");
       setLoading(false);

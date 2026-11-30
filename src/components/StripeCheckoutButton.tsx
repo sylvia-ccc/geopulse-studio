@@ -32,6 +32,10 @@ export function StripeCheckoutButton({
         body: JSON.stringify({ sku, locale }),
       });
       const data = await res.json();
+      if (res.status === 401 && typeof data.loginUrl === "string" && data.loginUrl.startsWith("/")) {
+        window.location.href = data.loginUrl;
+        return;
+      }
       if (!res.ok || !data.url) {
         throw new Error(data.error || "无法创建 Stripe 支付会话");
       }

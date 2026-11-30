@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser } from "@/lib/api-auth";
+import { hasClaimedStarterPack } from "@/lib/payment-webhooks";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   createStripeCheckoutSession,
@@ -10,8 +11,18 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  return NextResponse.json({ stripe: getPublicStripeAvailability() });
+export async function GET(req: NextRequest) {
+  const user = await requireAuthUser(req).catch(() => null);
+  const starterPackClaimed =
+    user && user.email !== "demo@geopulse.ai"
+      ? hasClaimedStarterPack({ userId: user.id, email: user.email })
+      : false;
+  return NextResponse.json({
+    stripe: {
+      ...getPublicStripeAvailability(),
+      starterPackClaimed,
+    },
+  });
 }
 
 const checkoutSchema = z.object({
@@ -42,7 +53,36 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "无效的商品 SKU 参数" }, { status: 400 });
   }
 
-  const user = await requireAuthUser(req);
+  const user = await requireAuthUser(req).catch(() => null);
+  if (parsed.data.sku === "credits_10") {
+    const isEn = parsed.data.locale === "en";
+    if (!user || user.email === "demo@geopulse.ai") {
+      return NextResponse.json(
+        {
+          error: isEn
+            ? "Please sign in or create a free account to claim the $1 Starter Pack (limit 1 per account)."
+            : "请先登录或免费注册账号，再领取 $1 新手体验包（每个账号限购 1 次）。",
+          requireAuth: true,
+          loginUrl: isEn
+            ? "/login?lang=en&mode=register&next=%2Fapp%3Ftab%3Dmarketplace%26lang%3Den"
+            : "/login?mode=register&next=%2Fapp%3Ftab%3Dmarketplace",
+        },
+        { status: 401 }
+      );
+    }
+    if (hasClaimedStarterPack({ userId: user.id, email: user.email })) {
+      return NextResponse.json(
+        {
+          error: isEn
+            ? "Your account has already claimed the one-time $1 Starter Pack. Choose 100, 300, or 1,000 credits to top up."
+            : "当前账号已领取过 $1 新手体验包（限购 1 次），如需更多积分请选择 100 / 300 / 1,000 积分包。",
+          starterPackClaimed: true,
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   const result = await createStripeCheckoutSession({
     sku: parsed.data.sku as StripeSku,
     baseUrl: getBaseUrl(req),

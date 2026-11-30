@@ -657,6 +657,44 @@ export default async function LandingPage({
           })}
         </div>
 
+        {/* $1 New-User Starter Pack (Limit 1 per Account) */}
+        {stripeAvail.availableSkus.includes("credits_10") && (
+          <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border-2 border-emerald-400/70 bg-gradient-to-r from-emerald-50 via-white to-indigo-50 p-6 shadow-xs md:flex-row md:items-center">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-0.5 text-[11px] font-bold text-emerald-800">
+                {isEn ? "New Account Offer · Limit 1 per Account" : "新用户专属 · 每账号限购 1 次"}
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-2">
+                <h3 className="text-lg font-black text-slate-900">
+                  {isEn
+                    ? "$1 Starter Trial Pack — 10 Publishing Credits"
+                    : "$1 新手体验包 — 10 积分一次性充值"}
+                </h3>
+                <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
+                  $1 USD · {isEn ? "One-time" : "限购 1 次"}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-slate-600">
+                {isEn
+                  ? "Experience live official-API multi-channel syndication and instant Stripe credit fulfillment for just $1 before upgrading to Pro or larger credit packs."
+                  : "仅需 $1 即可实测全链路多渠道官方 API 自动分发与 Stripe 实时到账（登录免费账号后可领 1 次），满意后再升级 Pro 或更大积分包。"}
+              </p>
+            </div>
+            <div className="w-full shrink-0 md:w-64">
+              <StripeCheckoutButton
+                sku="credits_10"
+                locale={isEn ? "en" : "zh"}
+                label={
+                  isEn
+                    ? "Claim $1 Starter Pack (+10 Credits) →"
+                    : "领取 $1 新手体验包 (+10 积分) →"
+                }
+                className="bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+              />
+            </div>
+          </div>
+        )}
+
         {/* Commercial Contact & Acquisition Banner */}
         <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white md:flex-row md:items-center">
           <div>

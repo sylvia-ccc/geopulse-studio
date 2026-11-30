@@ -332,7 +332,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     expect(data300.url).toContain("client_reference_id=" + normalUserId);
   });
 
-  it("fulfills credits_10 ($1 micro verification pack) with strictly +10 credits via Payment Link mapping and deduplicates replays", async () => {
+  it("fulfills credits_10 ($1 starter pack) once per account, requires login, and blocks repeat claims at both checkout and webhook layers", async () => {
     const beforeCredits = db.findUserById(normalUserId)!.creditsBalance;
     stripeLib.updateStripeConfig({
       paymentLinkSkus: {
@@ -342,6 +342,25 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
         credits_10: "https://buy.stripe.com/link_10_live",
       },
     });
+
+    // 1. Unauthenticated guest must sign in first to claim $1 Starter Pack
+    const guestChk = await checkoutRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sku: "credits_10", locale: "en" }),
+      })
+    );
+    expect(guestChk.status).toBe(401);
+    expect(await guestChk.json()).toMatchObject({ requireAuth: true });
+
+    // 2. Authenticated new user is eligible and receives pre-filled Stripe link
+    const availBefore = await checkoutRoute.GET(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        headers: { "x-api-key": normalUserKey },
+      })
+    );
+    expect((await availBefore.json()).stripe.starterPackClaimed).toBe(false);
 
     const chk = await checkoutRoute.POST(
       new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
@@ -355,6 +374,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     expect(chkJson.url).toContain("https://buy.stripe.com/link_10_live");
     expect(chkJson.url).toContain("client_reference_id=" + normalUserId);
 
+    // 3. First live webhook grants strictly +10 credits
     const payload = {
       id: "evt_live_micro_10",
       type: "checkout.session.completed",
@@ -386,7 +406,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     });
     expect(db.findUserById(normalUserId)!.creditsBalance).toBe(beforeCredits + 10);
 
-    // Replay with the same payment_intent -> strict idempotent no-op
+    // 4. Same event replay -> strict idempotent duplicate no-op
     const r2 = await webhookRoute.POST(
       new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
         method: "POST",
@@ -396,6 +416,52 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     );
     expect(r2.status).toBe(200);
     expect(await r2.json()).toMatchObject({ ok: true, duplicate: true });
+    expect(db.findUserById(normalUserId)!.creditsBalance).toBe(beforeCredits + 10);
+
+    // 5. GET status now marks starterPackClaimed = true & second checkout returns 409 Conflict
+    const availAfter = await checkoutRoute.GET(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        headers: { "x-api-key": normalUserKey },
+      })
+    );
+    expect((await availAfter.json()).stripe.starterPackClaimed).toBe(true);
+
+    const chkAgain = await checkoutRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": normalUserKey },
+        body: JSON.stringify({ sku: "credits_10", locale: "zh" }),
+      })
+    );
+    expect(chkAgain.status).toBe(409);
+    expect(await chkAgain.json()).toMatchObject({ starterPackClaimed: true });
+
+    // 6. Second distinct purchase of credits_10 by the same buyer via raw link -> blocked at webhook layer
+    const secondPayload = {
+      ...payload,
+      id: "evt_live_micro_10_second",
+      data: {
+        object: {
+          ...payload.data.object,
+          id: "cs_live_micro_10_second",
+          payment_intent: "pi_live_micro_10_second",
+        },
+      },
+    };
+    const rawSecond = JSON.stringify(secondPayload);
+    const r3 = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: rawSecond,
+        headers: { "stripe-signature": signStripe(rawSecond) },
+      })
+    );
+    expect(r3.status).toBe(200);
+    expect(await r3.json()).toMatchObject({
+      ok: true,
+      limitReached: true,
+      actionTaken: `starter_pack_limit_reached:${normalUserId}`,
+    });
     expect(db.findUserById(normalUserId)!.creditsBalance).toBe(beforeCredits + 10);
   });
 });

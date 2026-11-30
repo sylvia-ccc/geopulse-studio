@@ -377,9 +377,44 @@ export function normalizeVerifiedPaymentPayload(
   };
 }
 
+export function hasClaimedStarterPack(buyer: {
+  userId?: string | null;
+  email?: string | null;
+  excludeEventId?: string | null;
+}): boolean {
+  const cleanEmail = (buyer.email || "").trim().toLowerCase();
+  const cleanUserId = (buyer.userId || "").trim();
+  if (!cleanEmail && !cleanUserId) return false;
+
+  const db = getDb();
+  const clauses: string[] = [];
+  const params: string[] = [];
+  if (cleanEmail) {
+    clauses.push("LOWER(buyer_email) = ?");
+    params.push(cleanEmail);
+  }
+  if (cleanUserId) {
+    clauses.push("action_taken LIKE ?");
+    params.push(`credited_user:${cleanUserId}:%`);
+  }
+
+  let sql = `SELECT event_id FROM payment_webhook_events
+    WHERE product_sku = 'credits_10'
+      AND (action_taken LIKE 'credited_user:%' OR action_taken LIKE 'minted_credit_code:%')
+      AND (${clauses.join(" OR ")})`;
+  if (buyer.excludeEventId) {
+    sql += " AND event_id != ?";
+    params.push(buyer.excludeEventId);
+  }
+  sql += " LIMIT 1";
+
+  return Boolean(db.prepare(sql).get(...params));
+}
+
 export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
   ok: true;
   duplicate?: boolean;
+  limitReached?: boolean;
   actionTaken: string;
   generatedCode?: string;
 } {
@@ -419,8 +454,19 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
     const user = userById || findUserByEmail(resolvedEmail);
     let actionTaken = "";
     let generatedCode: string | undefined;
+    let limitReached = false;
 
-    if (event.sku.startsWith("credits_")) {
+    if (
+      event.sku === "credits_10" &&
+      hasClaimedStarterPack({
+        userId: user?.id,
+        email: resolvedEmail,
+        excludeEventId: event.eventId,
+      })
+    ) {
+      actionTaken = `starter_pack_limit_reached:${user ? user.id : resolvedEmail}`;
+      limitReached = true;
+    } else if (event.sku.startsWith("credits_")) {
       const creditAmounts: Record<string, number> = {
         credits_10: 10,
         credits_100: 100,
@@ -488,7 +534,9 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
       event.eventId
     );
     db.exec("RELEASE SAVEPOINT payment_fulfillment");
-    return { ok: true, actionTaken, generatedCode };
+    return limitReached
+      ? { ok: true, limitReached: true, actionTaken }
+      : { ok: true, actionTaken, generatedCode };
   } catch (error) {
     db.exec("ROLLBACK TO SAVEPOINT payment_fulfillment");
     db.exec("RELEASE SAVEPOINT payment_fulfillment");
