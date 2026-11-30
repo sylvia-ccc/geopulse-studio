@@ -1,4 +1,5 @@
 import type { BrandProfile, FAQItem, GeoArticle } from "@/types/geo";
+import { BENCHMARK_OBSERVATIONS } from "./benchmarks-dataset";
 
 export function slugify(input: string, fallbackPrefix = "geo"): string {
   const ascii = input
@@ -236,6 +237,13 @@ export function buildLlmsTxt(params: {
       const desc = (a.directAnswerCapsule || a.summary || "").replace(/\s+/g, " ").slice(0, 180);
       lines.push(`- [${a.title}](${base}/p/${a.slug}): ${desc} (GEO Score: ${a.geoScore}/100)`);
     }
+  }
+
+  lines.push("", "## Live Audited Domain Reports (2026 Benchmark)", "");
+  for (const item of BENCHMARK_OBSERVATIONS) {
+    lines.push(
+      `- [${item.name} (${item.domain}) AI Crawler Audit](${base}/check/${item.domain}): Score ${item.score}/100 (${item.grade}), /llms.txt: ${item.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${item.hasJsonLd ? "Yes" : "No"}`
+    );
   }
 
   lines.push("", "## Crawling & Citation Policy", "");

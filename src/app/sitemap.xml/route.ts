@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBaseUrl } from "@/lib/api-auth";
 import { listPublishedArticles } from "@/lib/db";
+import { BENCHMARK_OBSERVATIONS } from "@/lib/geo/benchmarks-dataset";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,14 @@ export async function GET(req: NextRequest) {
     <lastmod>${a.updatedAt}</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
+  </url>`
+    ),
+    ...BENCHMARK_OBSERVATIONS.map(
+      (item) => `  <url>
+    <loc>${xmlEscape(`${baseUrl}/check/${item.domain}`)}</loc>
+    <lastmod>${item.auditedAt}T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
   </url>`
     ),
   ];

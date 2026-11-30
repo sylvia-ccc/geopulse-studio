@@ -663,3 +663,23 @@ export function computeBenchmarkSummary(
     perplexityBotBlockedCount,
   };
 }
+
+export const ALL_CHECK_BENCHMARKS: BenchmarkSiteObservation[] = [
+  ...BENCHMARK_OBSERVATIONS,
+  SELF_BENCHMARK_REFERENCE,
+];
+
+export function findBenchmarkByDomain(rawDomain: string): BenchmarkSiteObservation | null {
+  const normalized = decodeURIComponent(rawDomain || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/^www\./, "")
+    .split("/")[0];
+  if (!normalized) return null;
+  return (
+    ALL_CHECK_BENCHMARKS.find(
+      (item) => item.domain.toLowerCase().replace(/^www\./, "") === normalized
+    ) || null
+  );
+}

@@ -322,8 +322,15 @@ export default async function BenchmarksPage({
                   <tr key={row.domain} className="hover:bg-slate-50/80">
                     <td className="py-3 pr-3 font-mono text-slate-400">{idx + 1}</td>
                     <td className="py-3 pr-3">
-                      <div className="font-bold text-slate-900">{row.name}</div>
-                      <div className="font-mono text-[11px] text-slate-500">{row.domain}</div>
+                      <Link
+                        href={`/check/${row.domain}${isEn ? "" : "?lang=zh"}`}
+                        className="group block"
+                      >
+                        <div className="font-bold text-slate-900 group-hover:text-indigo-600">
+                          {row.name}
+                        </div>
+                        <div className="font-mono text-[11px] text-slate-500">{row.domain}</div>
+                      </Link>
                     </td>
                     <td className="py-3 pr-3 text-slate-600">
                       {isEn ? CATEGORY_LABELS[row.category].en : CATEGORY_LABELS[row.category].zh}

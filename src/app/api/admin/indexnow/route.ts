@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
 import { listPublishedArticles } from "@/lib/db";
+import { BENCHMARK_OBSERVATIONS } from "@/lib/geo/benchmarks-dataset";
 import { submitUrlsToIndexNow } from "@/lib/indexnow";
 
 export async function POST(req: NextRequest) {
@@ -31,7 +32,9 @@ export async function POST(req: NextRequest) {
       `${baseUrl}/proof`,
       `${baseUrl}/proof?lang=en`,
       `${baseUrl}/llms.txt`,
+      `${baseUrl}/rss.xml`,
       ...articles.map((a) => `${baseUrl}/p/${a.slug}`),
+      ...BENCHMARK_OBSERVATIONS.map((item) => `${baseUrl}/check/${item.domain}`),
     ];
   }
 
