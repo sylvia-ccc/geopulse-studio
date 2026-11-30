@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { findUserByEmail } from "@/lib/db";
+import { findUserByEmail, findUserById } from "@/lib/db";
 import { DEMO_EMAIL, isDemoUser, sanitizeUser, SESSION_COOKIE_NAME, signSessionToken, verifyPassword } from "@/lib/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { claimPendingPaymentCodesForUser } from "@/lib/payment-webhooks";
 
 const loginSchema = z.object({
   email: z.string().email().optional(),
@@ -41,8 +42,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "邮箱或密码不正确" }, { status: 401 });
     }
 
-    const token = signSessionToken(user.id);
-    const res = NextResponse.json({ user: sanitizeUser(user) });
+    const claimed = claimPendingPaymentCodesForUser(user.id, user.email);
+    const refreshed = findUserById(user.id) || user;
+    const token = signSessionToken(refreshed.id);
+    const res = NextResponse.json({
+      user: sanitizeUser(refreshed),
+      claimedPurchases: claimed,
+    });
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",

@@ -54,22 +54,28 @@ export async function POST(req: NextRequest) {
   }
 
   const user = await requireAuthUser(req).catch(() => null);
+  const isEn = parsed.data.locale === "en";
+  if (!user || user.email === "demo@geopulse.ai") {
+    const targetTab = parsed.data.sku.startsWith("credits_") ? "marketplace" : "settings";
+    const nextPath = encodeURIComponent(
+      isEn ? `/app?tab=${targetTab}&lang=en` : `/app?tab=${targetTab}`
+    );
+    const loginUrl = isEn
+      ? `/login?lang=en&mode=checkout&sku=${encodeURIComponent(parsed.data.sku)}&next=${nextPath}`
+      : `/login?mode=checkout&sku=${encodeURIComponent(parsed.data.sku)}&next=${nextPath}`;
+    return NextResponse.json(
+      {
+        error: isEn
+          ? "Enter your email & password to continue (new emails are registered automatically) so credits apply directly to your account."
+          : "请先输入邮箱与密码（未注册将自动为您创建账号）再继续付款，确保积分/套餐直接充值到您的账户。",
+        requireAuth: true,
+        loginUrl,
+      },
+      { status: 401 }
+    );
+  }
+
   if (parsed.data.sku === "credits_10") {
-    const isEn = parsed.data.locale === "en";
-    if (!user || user.email === "demo@geopulse.ai") {
-      return NextResponse.json(
-        {
-          error: isEn
-            ? "Please sign in or create a free account to claim the $1 Starter Pack (limit 1 per account)."
-            : "请先登录或免费注册账号，再领取 $1 新手体验包（每个账号限购 1 次）。",
-          requireAuth: true,
-          loginUrl: isEn
-            ? "/login?lang=en&mode=register&next=%2Fapp%3Ftab%3Dmarketplace%26lang%3Den"
-            : "/login?mode=register&next=%2Fapp%3Ftab%3Dmarketplace",
-        },
-        { status: 401 }
-      );
-    }
     if (hasClaimedStarterPack({ userId: user.id, email: user.email })) {
       return NextResponse.json(
         {

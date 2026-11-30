@@ -9,6 +9,7 @@ import {
   signSessionToken,
 } from "@/lib/auth";
 import { applyReferralOnRegistration, ensureUserReferralCode } from "@/lib/referrals";
+import { claimPendingPaymentCodesForUser } from "@/lib/payment-webhooks";
 
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
       newUserEmail: user.email,
       referralCode: parsed.data.referralCode,
     });
+    const claimedPurchases = claimPendingPaymentCodesForUser(user.id, user.email);
     const refreshedUser = findUserById(user.id) || user;
 
     const token = signSessionToken(refreshedUser.id);
@@ -63,6 +65,7 @@ export async function POST(req: NextRequest) {
         user: sanitizeUser(refreshedUser),
         referralApplied: referralResult.applied,
         bonusCredits: referralResult.bonusCreditsReferred,
+        claimedPurchases,
       },
       { status: 201 }
     );

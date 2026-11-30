@@ -142,9 +142,30 @@ export function AppShell() {
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const meRes = await fetch("/api/auth/me");
+    const meRes = await fetch("/api/auth/me", { cache: "no-store" });
     if (meRes.status === 401) {
-      router.replace("/login");
+      const billingParam = searchParams.get("billing");
+      const skuParam = searchParams.get("sku") || "";
+      const tabParam = searchParams.get("tab") || "";
+      const langParam = searchParams.get("lang") === "en" ? "en" : "";
+      if (billingParam === "success") {
+        const nextTab = skuParam.startsWith("credits_") ? "marketplace" : "settings";
+        const nextUrl = encodeURIComponent(
+          `/app?tab=${nextTab}&billing=success${skuParam ? `&sku=${encodeURIComponent(skuParam)}` : ""}`
+        );
+        router.replace(
+          `/login?mode=checkout&billing=success${skuParam ? `&sku=${encodeURIComponent(skuParam)}` : ""}${langParam ? `&lang=${langParam}` : ""}&next=${nextUrl}`
+        );
+        return;
+      }
+      if (tabParam) {
+        const nextUrl = encodeURIComponent(
+          `/app?tab=${encodeURIComponent(tabParam)}${langParam ? `&lang=${langParam}` : ""}`
+        );
+        router.replace(`/login?${langParam ? `lang=${langParam}&` : ""}next=${nextUrl}`);
+        return;
+      }
+      router.replace(langParam ? `/login?lang=${langParam}` : "/login");
       return;
     }
     const meData = (await meRes.json()) as MeResponse;
@@ -179,7 +200,7 @@ export function AppShell() {
     setPlans(sJson.plans || []);
     setSiteConfig(cfgJson.config || null);
     setLoading(false);
-  }, [router]);
+  }, [router, searchParams]);
 
   useEffect(() => {
     void refreshAll();
@@ -187,12 +208,22 @@ export function AppShell() {
 
   useEffect(() => {
     const billing = searchParams.get("billing");
+    const sku = searchParams.get("sku") || "";
     if (billing === "success") {
-      notify("Stripe 支付已完成！系统在收到 Webhook 验签回执后会自动升级套餐或到账积分。");
+      if (!searchParams.get("tab")) {
+        setTab(sku.startsWith("credits_") ? "marketplace" : "settings");
+      }
+      notify("Stripe 支付已完成！积分与套餐将自动到账并实时刷新余额。");
+      const t1 = setTimeout(() => void refreshAll(), 1500);
+      const t2 = setTimeout(() => void refreshAll(), 4500);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
     } else if (billing === "cancelled") {
       notify("已取消本次 Stripe 支付，你可以随时在设置或市场重新发起。", "error");
     }
-  }, [searchParams, notify]);
+  }, [searchParams, notify, refreshAll]);
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -236,7 +267,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "GeoPulse Studio"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v5.4 · Global"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v6.2 · Global"}
               </div>
             </div>
           </Link>

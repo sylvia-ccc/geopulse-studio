@@ -1453,7 +1453,7 @@ function seedDefaultPlatformAccountsIfEmpty(db: SqliteDatabase) {
 export function listAllUsersForAdmin() {
   const rows = getDb()
     .prepare(
-      `SELECT u.id, u.email, u.name, u.company, u.role, u.plan, u.plan_expires_at, u.created_at,
+      `SELECT u.id, u.email, u.name, u.company, u.role, u.plan, u.plan_expires_at, u.credits_balance, u.created_at,
         (SELECT COUNT(*) FROM brands b WHERE b.user_id = u.id) AS brands_count,
         (SELECT COUNT(*) FROM articles a WHERE a.user_id = u.id) AS articles_count
        FROM users u
@@ -1470,6 +1470,7 @@ export function listAllUsersForAdmin() {
     role: String(r.role || "user") as UserRole,
     plan: String(r.plan || "free") as PlanTier,
     planExpiresAt: r.plan_expires_at ? String(r.plan_expires_at) : null,
+    creditsBalance: Number(r.credits_balance || 0),
     brandsCount: Number(r.brands_count || 0),
     articlesCount: Number(r.articles_count || 0),
     createdAt: String(r.created_at),

@@ -9,11 +9,19 @@ function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialLang = searchParams.get("lang") === "en" ? "en" : "zh";
-  const initialMode = searchParams.get("mode") === "register" ? "register" : "login";
+  const rawMode = searchParams.get("mode");
+  const pendingSku = (searchParams.get("sku") || "").trim();
+  const billingSuccess = searchParams.get("billing") === "success";
+  const initialMode: "login" | "register" | "checkout" =
+    rawMode === "checkout" || Boolean(pendingSku) || billingSuccess
+      ? "checkout"
+      : rawMode === "register"
+        ? "register"
+        : "login";
   const initialRef = (searchParams.get("ref") || "").trim().toUpperCase().slice(0, 24);
 
   const [lang, setLang] = useState<"en" | "zh">(initialLang);
-  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [mode, setMode] = useState<"login" | "register" | "checkout">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -33,11 +41,16 @@ function LoginFormInner() {
     setError("");
     setLoading(true);
     try {
-      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const endpoint =
+        mode === "checkout"
+          ? "/api/auth/checkout-auth"
+          : mode === "login"
+            ? "/api/auth/login"
+            : "/api/auth/register";
       const payload =
-        mode === "login"
-          ? { email, password }
-          : { email, password, name, company, referralCode: referralCode.trim() };
+        mode === "register"
+          ? { email, password, name, company, referralCode: referralCode.trim() }
+          : { email, password, referralCode: referralCode.trim() };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -45,6 +58,26 @@ function LoginFormInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || (isEn ? "Request failed" : "操作失败"));
+
+      // If coming from a Checkout button (not post-payment return), immediately launch Stripe Checkout bound to this account
+      if (mode === "checkout" && pendingSku && !billingSuccess) {
+        const chkRes = await fetch("/api/billing/stripe/checkout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sku: pendingSku, locale: lang }),
+        });
+        const chkData = await chkRes.json();
+        if (chkRes.ok && chkData.url) {
+          window.location.href = String(chkData.url);
+          return;
+        }
+        if (chkData.error) {
+          setError(chkData.error);
+          setLoading(false);
+          return;
+        }
+      }
+
       const rawNext = (searchParams.get("next") || "").trim();
       const safeNext =
         rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.includes("://")
@@ -152,6 +185,18 @@ function LoginFormInner() {
             </button>
           </div>
 
+          {mode === "checkout" && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-relaxed text-emerald-900">
+              {billingSuccess
+                ? isEn
+                  ? "Stripe payment succeeded! Sign in with your checkout email below (a new account is created automatically if unregistered) and your credits/plan will apply immediately."
+                  : "您的 Stripe 支付已成功！请填写付款邮箱与密码（未注册将自动建号），已购积分/套餐将立即自动充值到您的账户。"
+                : isEn
+                  ? "Enter your email & password to bind your purchase: existing accounts sign in directly, and new emails are registered automatically before redirecting to Stripe Checkout."
+                  : "绑定平台账号以接收积分：已注册邮箱将直接登录，未注册邮箱将自动为您创建账号，并直达 Stripe 收银台完成付款与自动到账。"}
+            </div>
+          )}
+
           {mode === "register" && referralCode && (
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
               <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -252,12 +297,20 @@ function LoginFormInner() {
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {isEn
-                ? mode === "login"
-                  ? "Sign in to workspace"
-                  : "Create free account"
-                : mode === "login"
-                  ? "登录工作台"
-                  : "创建免费商用账号"}
+                ? mode === "checkout"
+                  ? billingSuccess
+                    ? "Sign in / Auto-create & Claim Credits"
+                    : "Continue to Stripe Checkout"
+                  : mode === "login"
+                    ? "Sign in to workspace"
+                    : "Create free account"
+                : mode === "checkout"
+                  ? billingSuccess
+                    ? "登录 / 自动建号并领取积分"
+                    : "确认账号（未注册自动建号）并去付款"
+                  : mode === "login"
+                    ? "登录工作台"
+                    : "创建免费商用账号"}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>

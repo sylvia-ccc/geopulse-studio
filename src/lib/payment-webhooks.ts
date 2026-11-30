@@ -1,5 +1,11 @@
 import crypto from "crypto";
-import { createRedemptionCodes, findUserByEmail, findUserById, getDb } from "./db";
+import {
+  createRedemptionCodes,
+  findUserByEmail,
+  findUserById,
+  getDb,
+  redeemActivationCode,
+} from "./db";
 import { adjustUserCredits } from "./marketplace";
 
 export interface NormalizedPaymentEvent {
@@ -396,6 +402,8 @@ export function hasClaimedStarterPack(buyer: {
   if (cleanUserId) {
     clauses.push("action_taken LIKE ?");
     params.push(`credited_user:${cleanUserId}:%`);
+    clauses.push("action_taken LIKE ?");
+    params.push(`%auto_claimed:${cleanUserId}%`);
   }
 
   let sql = `SELECT event_id FROM payment_webhook_events
@@ -409,6 +417,61 @@ export function hasClaimedStarterPack(buyer: {
   sql += " LIMIT 1";
 
   return Boolean(db.prepare(sql).get(...params));
+}
+
+/**
+ * Automatically redeems any unclaimed paid activation/credit codes minted for
+ * `email` when a guest completed Stripe checkout before creating their account.
+ */
+export function claimPendingPaymentCodesForUser(
+  userId: string,
+  email: string
+): {
+  claimedCount: number;
+  totalCreditsAdded: number;
+  claimedCodes: string[];
+} {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!userId || !cleanEmail) {
+    return { claimedCount: 0, totalCreditsAdded: 0, claimedCodes: [] };
+  }
+
+  const db = getDb();
+  const rows = db
+    .prepare(
+      `SELECT event_id, action_taken
+       FROM payment_webhook_events
+       WHERE LOWER(buyer_email) = ?
+         AND (action_taken LIKE 'minted_credit_code:%' OR action_taken LIKE 'minted_plan_code:%')
+       ORDER BY created_at ASC`
+    )
+    .all(cleanEmail);
+
+  let claimedCount = 0;
+  let totalCreditsAdded = 0;
+  const claimedCodes: string[] = [];
+
+  for (const row of rows) {
+    const action = String(row.action_taken || "");
+    const match = action.match(/GP-[A-Z]+-[A-F0-9]{4}-[A-F0-9]{4}/);
+    if (!match) continue;
+    const code = match[0];
+    const redeemed = redeemActivationCode(userId, code);
+    if (!redeemed.ok) continue;
+
+    claimedCount += 1;
+    totalCreditsAdded += redeemed.creditsAdded || 0;
+    claimedCodes.push(code);
+
+    if (!action.includes("auto_claimed:")) {
+      db.prepare("UPDATE payment_webhook_events SET action_taken = ? WHERE event_id = ?").run(
+        `${action}->auto_claimed:${userId}`,
+        String(row.event_id)
+      );
+    }
+  }
+
+  return { claimedCount, totalCreditsAdded, claimedCodes };
 }
 
 export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {

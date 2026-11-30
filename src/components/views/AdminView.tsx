@@ -40,6 +40,7 @@ interface AdminUserRow {
   role: UserRole;
   plan: PlanTier;
   planExpiresAt: string | null;
+  creditsBalance: number;
   brandsCount: number;
   articlesCount: number;
   createdAt: string;
@@ -743,6 +744,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                     <th className="py-2 pr-3">用户 / 公司</th>
                     <th className="py-2 pr-3">邮箱</th>
                     <th className="py-2 pr-3">套餐 / 到期日</th>
+                    <th className="py-2 pr-3">积分余额</th>
                     <th className="py-2 pr-3">品牌</th>
                     <th className="py-2 pr-3">文章</th>
                     <th className="py-2">注册时间</th>
@@ -769,6 +771,9 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                             至 {new Date(u.planExpiresAt).toLocaleDateString("zh-CN")}
                           </span>
                         )}
+                      </td>
+                      <td className="py-2.5 pr-3 font-mono font-bold text-emerald-700">
+                        {u.creditsBalance}
                       </td>
                       <td className="py-2.5 pr-3 font-semibold">{u.brandsCount}</td>
                       <td className="py-2.5 pr-3 font-semibold">{u.articlesCount}</td>

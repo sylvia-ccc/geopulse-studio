@@ -11,6 +11,7 @@ process.env.GEOPULSE_DB_PATH = path.join(
 );
 process.env.ADMIN_EMAIL = "owner@stripe52.example";
 process.env.PAYMENT_WEBHOOK_SECRET = "legacy-bridge-secret-123456";
+process.env.SESSION_SECRET = "test-session-secret-geopulse-v62-long-enough";
 
 const db = await import("@/lib/db");
 const payments = await import("@/lib/payment-webhooks");
@@ -18,6 +19,7 @@ const stripeLib = await import("@/lib/stripe");
 const webhookRoute = await import("@/app/api/webhooks/payment/route");
 const checkoutRoute = await import("@/app/api/billing/stripe/checkout/route");
 const configRoute = await import("@/app/api/billing/stripe/config/route");
+const checkoutAuthRoute = await import("@/app/api/auth/checkout-auth/route");
 
 const WEBHOOK_SECRET = ["whsec", "fixture", "signing", "0123456789abcdef"].join("_");
 const FAKE_LIVE_KEY = ["sk", "live", "fixture0123456789abcdef012345"].join("_");
@@ -463,5 +465,98 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
       actionTaken: `starter_pack_limit_reached:${normalUserId}`,
     });
     expect(db.findUserById(normalUserId)!.creditsBalance).toBe(beforeCredits + 10);
+  });
+
+  it("auto-registers new buyers via checkout-auth, guards existing accounts, and auto-claims prior direct-link purchases", async () => {
+    stripeLib.updateStripeConfig({
+      paymentLinkSkus: {
+        plink_credits_10_live: "credits_10",
+      },
+      paymentLinkUrls: {
+        credits_10: "https://buy.stripe.com/link_10_live",
+      },
+    });
+
+    // 1. Direct-link guest pays BEFORE registering -> webhook mints credit code
+    const directPay = {
+      id: "evt_direct_guest_10",
+      type: "checkout.session.completed",
+      livemode: true,
+      data: {
+        object: {
+          id: "cs_direct_guest_10",
+          payment_status: "paid",
+          amount_total: 100,
+          payment_intent: "pi_direct_guest_10",
+          payment_link: "plink_credits_10_live",
+          customer_details: { email: "newbuyer@direct.example" },
+        },
+      },
+    };
+    const rawDirect = JSON.stringify(directPay);
+    const whRes = await webhookRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/webhooks/payment", {
+        method: "POST",
+        body: rawDirect,
+        headers: { "stripe-signature": signStripe(rawDirect) },
+      })
+    );
+    expect(whRes.status).toBe(200);
+    const whJson = await whRes.json();
+    expect(whJson.generatedCode).toMatch(/^GP-CRD-/);
+
+    // 2. Guest later signs in via checkout-auth -> automatically registers AND auto-claims the +10 paid credits (20 welcome + 10 paid = 30)
+    const authRes = await checkoutAuthRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/auth/checkout-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "newbuyer@direct.example",
+          password: "strong-password-123",
+        }),
+      })
+    );
+    expect(authRes.status).toBe(201);
+    const authJson = await authRes.json();
+    expect(authJson.autoRegistered).toBe(true);
+    expect(authJson.claimedPurchases.claimedCount).toBe(1);
+    expect(authJson.claimedPurchases.totalCreditsAdded).toBe(10);
+    expect(authJson.user.creditsBalance).toBe(30);
+
+    // 3. Existing user with WRONG password must be strictly rejected (401)
+    const badPwd = await checkoutAuthRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/auth/checkout-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "newbuyer@direct.example",
+          password: "wrong-password",
+        }),
+      })
+    );
+    expect(badPwd.status).toBe(401);
+
+    // 4. Same user now has starterPackClaimed = true -> cannot buy credits_10 a second time
+    const createdUser = db.findUserByEmail("newbuyer@direct.example")!;
+    const secondChk = await checkoutRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": createdUser.apiKey },
+        body: JSON.stringify({ sku: "credits_10", locale: "zh" }),
+      })
+    );
+    expect(secondChk.status).toBe(409);
+
+    // 5. Unauthenticated checkout for ANY SKU (e.g. pro_monthly) redirects to mode=checkout auto-register flow
+    const guestPro = await checkoutRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sku: "pro_monthly", locale: "zh" }),
+      })
+    );
+    expect(guestPro.status).toBe(401);
+    const guestProJson = await guestPro.json();
+    expect(guestProJson.loginUrl).toContain("mode=checkout&sku=pro_monthly");
   });
 });
