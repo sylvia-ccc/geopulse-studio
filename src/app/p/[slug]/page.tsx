@@ -2,9 +2,19 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { ArrowLeft, Bot, Building2, CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  Bot,
+  Building2,
+  CheckCircle2,
+  ExternalLink,
+  Send,
+  Share2,
+  Sparkles,
+} from "lucide-react";
 import { getBrandById, getPublishedArticleBySlug, incrementArticleViews } from "@/lib/db";
 import { markdownToCleanHtml } from "@/lib/geo/generator";
+import { buildArticleSocialPack } from "@/lib/geo/social-pack";
 import { AI_ENGINES } from "@/lib/geo/weights";
 import { shouldExcludeTelemetry, recordTelemetryEvent } from "@/lib/telemetry";
 
@@ -16,7 +26,7 @@ export async function generateMetadata(context: {
   const { slug } = await context.params;
   const article = getPublishedArticleBySlug(slug);
   if (!article) {
-    return { title: "文章未找到 — GeoPulse Studio" };
+    return { title: "Article Not Found — GeoPulse Studio" };
   }
   const canonical = `/p/${encodeURIComponent(article.slug)}`;
   const image = `/api/og?title=${encodeURIComponent(article.title)}`;
@@ -60,8 +70,27 @@ export default async function PublicGeoArticlePage(context: {
     referer: hdrs.get("referer") || "",
     meta: `GEO ${article.geoScore}/100`,
   });
+
+  const isEnglish = !/[\u4e00-\u9fff]/.test(article.title);
   const brand = getBrandById(article.brandId);
   const bodyHtml = markdownToCleanHtml(article.markdownContent);
+  const baseUrl = (process.env.APP_URL || "https://geo.workagentpro.com").replace(/\/$/, "");
+  const canonicalUrl = `${baseUrl}/p/${encodeURIComponent(article.slug)}`;
+  const socialPack = buildArticleSocialPack({
+    title: article.title,
+    capsule: article.directAnswerCapsule || article.summary,
+    articleUrl: canonicalUrl,
+    language: isEnglish ? "en" : "zh",
+    geoScore: article.geoScore,
+    campaign: article.slug.slice(0, 48),
+  });
+
+  const auditHref = isEnglish
+    ? `/audit?lang=en&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
+    : `/audit?utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
+  const trialHref = isEnglish
+    ? `/audit?lang=en&mode=article&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
+    : `/audit?mode=article&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -76,22 +105,28 @@ export default async function PublicGeoArticlePage(context: {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <Link
-            href="/hub"
+            href={isEnglish ? "/hub?lang=en" : "/hub"}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600"
           >
             <ArrowLeft className="h-4 w-4" />
-            返回 GEO 专栏目录
+            {isEnglish ? "Back to GEO Guides Hub" : "返回 GEO 专栏目录"}
           </Link>
           <div className="flex items-center gap-4 text-xs font-medium text-slate-500">
+            <Link
+              href={isEnglish ? "/proof?lang=en" : "/proof"}
+              className="hover:text-indigo-600"
+            >
+              {isEnglish ? "Live Proof" : "真实实证"}
+            </Link>
             <a href="/llms.txt" target="_blank" className="hover:text-indigo-600">
               /llms.txt
             </a>
             <Link
-              href="/app"
+              href={isEnglish ? "/login?lang=en" : "/app"}
               className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              GeoPulse 工作台
+              {isEnglish ? "GeoPulse Workspace" : "GeoPulse 工作台"}
             </Link>
           </div>
         </div>
@@ -107,10 +142,13 @@ export default async function PublicGeoArticlePage(context: {
                 </span>
               )}
               <span className="rounded-md bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
-                GEO 结构评分 {article.geoScore}/100
+                {isEnglish
+                  ? `Heuristic Structure Score ${article.geoScore}/100`
+                  : `GEO 结构评分 ${article.geoScore}/100`}
               </span>
               <span className="text-slate-400">
-                更新日期：{new Date(article.updatedAt).toLocaleDateString("zh-CN")}
+                {isEnglish ? "Updated: " : "更新日期："}
+                {new Date(article.updatedAt).toLocaleDateString(isEnglish ? "en-US" : "zh-CN")}
               </span>
             </div>
 
@@ -125,7 +163,7 @@ export default async function PublicGeoArticlePage(context: {
             >
               <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-800">
                 <Bot className="h-4 w-4" />
-                核心直答摘要（AI 引用胶囊）
+                {isEnglish ? "Direct Answer Summary" : "核心直答摘要（AI 引用胶囊）"}
               </div>
               <p className="mt-2 text-sm leading-relaxed text-slate-800">
                 {article.directAnswerCapsule}
@@ -143,7 +181,9 @@ export default async function PublicGeoArticlePage(context: {
           {article.faqs.length > 0 && (
             <section className="mt-10 border-t border-slate-200 pt-8">
               <h2 className="text-lg font-bold text-slate-900">
-                结构化问答索引（FAQPage Schema）
+                {isEnglish
+                  ? "Frequently Asked Questions (FAQPage Schema)"
+                  : "结构化问答索引（FAQPage Schema）"}
               </h2>
               <dl className="mt-4 space-y-4">
                 {article.faqs.map((faq, idx) => (
@@ -152,7 +192,7 @@ export default async function PublicGeoArticlePage(context: {
                     className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                   >
                     <dt className="text-sm font-bold text-slate-900">
-                      Q{idx + 1}：{faq.question}
+                      Q{idx + 1}: {faq.question}
                     </dt>
                     <dd className="mt-1.5 text-sm leading-relaxed text-slate-700">
                       {faq.answer}
@@ -162,45 +202,73 @@ export default async function PublicGeoArticlePage(context: {
               </dl>
             </section>
           )}
+
+          {/* 1-Click Multi-Platform Social Distribution Bar (X & Telegram) */}
+          <section className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+            <span className="font-semibold text-slate-700">
+              {isEnglish
+                ? "Found this guide useful? Share it with your team on X or Telegram:"
+                : "觉得这篇实测指南有帮助？一键分享到 X 或 Telegram 社群："}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={socialPack.xIntentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white hover:bg-slate-800"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                {isEnglish ? "Post on X" : "分享到 X"}
+              </a>
+              <a
+                href={socialPack.telegramShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {isEnglish ? "Share on Telegram" : "转发到 Telegram"}
+              </a>
+            </div>
+          </section>
+
           {/* Language-Aware Conversion CTA (no inflated timing/ranking promises) */}
-          {(() => {
-            const isEnglish = !/[\u4e00-\u9fff]/.test(article.title);
-            const auditHref = isEnglish
-              ? `/audit?lang=en&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
-              : `/audit?utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
-            return (
-              <section className="mt-10 rounded-2xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                  GeoPulse Studio · Open-Source Technical Audit & Reporting Workspace
-                </div>
-                <h2 className="mt-1.5 text-lg font-extrabold">
-                  {isEnglish
-                    ? "Inspect your website’s technical readiness before making changes"
-                    : "在修改站点配置前，先做一次免费的官网技术就绪检查"}
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  {isEnglish
-                    ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — or review hosted plans and self-hosted MIT setup for your agency."
-                    : "免登录检查 robots.txt 规则、/llms.txt、HTML 正文与 JSON-LD 配置；也可查看自托管 MIT 开源版本或云端商用方案。"}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-3">
-                  <Link
-                    href={auditHref}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
-                  >
-                    {isEnglish ? "Run Free Technical Audit →" : "免费运行官网技术体检 →"}
-                  </Link>
-                  <Link
-                    href={isEnglish ? "/?lang=en#pricing" : "/#pricing"}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {isEnglish ? "Plans & Agency Workspace" : "查看商用方案与代理商工作台"}
-                  </Link>
-                </div>
-              </section>
-            );
-          })()}
+          <section className="mt-8 rounded-2xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+              GeoPulse Studio · Open-Source Technical Audit & Zero-Token Draft Workspace
+            </div>
+            <h2 className="mt-1.5 text-lg font-extrabold">
+              {isEnglish
+                ? "Inspect your website’s technical readiness or generate 3 free GEO drafts"
+                : "免登录检测官网技术就绪度，或免费试生 3 篇零 Token 推广初稿"}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              {isEnglish
+                ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — or try 3 zero-token structured GEO drafts and inspect our live growth proof."
+                : "免登录检查 robots.txt 规则、/llms.txt、HTML 正文与 JSON-LD 配置；也可免费试用 3 次零 Token 结构化生文，或查看官网实时推广实证。"}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link
+                href={auditHref}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+              >
+                {isEnglish ? "Run Free Technical Audit →" : "免费运行官网技术体检 →"}
+              </Link>
+              <Link
+                href={trialHref}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-400"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {isEnglish ? "Try 3 Free Zero-Token Drafts" : "免费试生 3 篇推广初稿"}
+              </Link>
+              <Link
+                href={isEnglish ? "/?lang=en#pricing" : "/#pricing"}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+              >
+                {isEnglish ? "Plans & Agency Workspace" : "查看商用方案与工作台"}
+              </Link>
+            </div>
+          </section>
         </article>
 
         {/* Right Sidebar: Brand Entity Fact Card & AI Readiness */}
@@ -209,7 +277,7 @@ export default async function PublicGeoArticlePage(context: {
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-600">
                 <Building2 className="h-4 w-4" />
-                品牌实体知识卡片
+                {isEnglish ? "Brand Entity Profile" : "品牌实体知识卡片"}
               </div>
               <h2 className="mt-2 text-base font-bold text-slate-900">{brand.name}</h2>
               <p className="text-xs text-slate-500">
@@ -219,18 +287,24 @@ export default async function PublicGeoArticlePage(context: {
 
               <dl className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs">
                 <div>
-                  <dt className="font-semibold text-slate-500">适用对象</dt>
+                  <dt className="font-semibold text-slate-500">
+                    {isEnglish ? "Target Audience" : "适用对象"}
+                  </dt>
                   <dd className="mt-0.5 text-slate-800">{brand.targetAudience}</dd>
                 </div>
                 {brand.pricingInfo && (
                   <div>
-                    <dt className="font-semibold text-slate-500">参考定价</dt>
+                    <dt className="font-semibold text-slate-500">
+                      {isEnglish ? "Pricing Note" : "参考定价"}
+                    </dt>
                     <dd className="mt-0.5 text-slate-800">{brand.pricingInfo}</dd>
                   </div>
                 )}
                 {brand.websiteUrl && (
                   <div>
-                    <dt className="font-semibold text-slate-500">官方链接</dt>
+                    <dt className="font-semibold text-slate-500">
+                      {isEnglish ? "Official Website" : "官方链接"}
+                    </dt>
                     <dd className="mt-0.5">
                       <a
                         href={brand.websiteUrl}
@@ -238,7 +312,7 @@ export default async function PublicGeoArticlePage(context: {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
                       >
-                        访问官网 <ExternalLink className="h-3 w-3" />
+                        {isEnglish ? "Visit Website" : "访问官网"} <ExternalLink className="h-3 w-3" />
                       </a>
                     </dd>
                   </div>
@@ -250,7 +324,7 @@ export default async function PublicGeoArticlePage(context: {
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              多 AI 引擎收录就绪度
+              {isEnglish ? "Heuristic Profile Breakdown" : "多 AI 引擎结构启发式评分"}
             </div>
             <div className="mt-3 space-y-2.5">
               {(Object.keys(AI_ENGINES) as Array<keyof typeof AI_ENGINES>).map((id) => {
@@ -272,7 +346,9 @@ export default async function PublicGeoArticlePage(context: {
               })}
             </div>
             <div className="mt-4 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-              本页已嵌入 Schema.org JSON-LD（Article + FAQPage + Product），支持 AI 搜索引擎无障碍解析。
+              {isEnglish
+                ? "Includes embedded Schema.org JSON-LD (Article + FAQPage). Scores reflect internal structural checks, not guaranteed search rankings."
+                : "本页已嵌入 Schema.org JSON-LD（Article + FAQPage）。评分反映内部结构检查，不代表收录或排名保证。"}
             </div>
           </div>
         </aside>

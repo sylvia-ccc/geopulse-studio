@@ -816,6 +816,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                     "devto",
                     "qiita",
                     "bluesky",
+                    "telegram",
                     "telegraph",
                     "github_pages",
                     "hashnode",
@@ -837,6 +838,10 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                     setAccRegion("US / EU");
                     setAccUrl("https://bsky.social");
                     setAccHeader("AppPassword");
+                  } else if (t === "telegram") {
+                    setAccRegion("Global");
+                    setAccUrl("https://api.telegram.org");
+                    setAccHeader("BotToken|@channel");
                   } else if (t === "telegraph") {
                     setAccRegion("Global");
                     setAccUrl("https://api.telegra.ph/createPage");
@@ -866,6 +871,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                 <option value="devto">⚡ DEV.to 官方 API（欧美免费）</option>
                 <option value="qiita">⚡ Qiita 官方 API v2（日本免费）</option>
                 <option value="bluesky">⚡ Bluesky ATProto API（欧美免费）</option>
+                <option value="telegram">⚡ Telegram Bot API（全球频道/社群直推）</option>
                 <option value="github_pages">⚡ GitHub Pages API（全球 DA96）</option>
                 <option value="telegraph">⚡ Telegraph 官方 API（全球秒发）</option>
                 <option value="ghost">⚡ Ghost CMS Admin JWT（欧美专栏）</option>

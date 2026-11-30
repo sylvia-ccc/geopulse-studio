@@ -1,15 +1,15 @@
-# GeoPulse Studio 5.4.0
+# GeoPulse Studio 5.5.0
 
-GeoPulse Studio is an MIT-licensed bilingual (EN/ZH) workspace for website crawler-access audits with tailored remediation snippets, zero-token structured GEO article drafting (3 free no-login trials + 60-second quick start), before/after audit deltas, Stripe billing, and configured official API publishing. It uses Next.js 15, React 19, TypeScript, and Node's embedded SQLite.
+GeoPulse Studio is an MIT-licensed bilingual (EN/ZH) workspace for website crawler-access audits with tailored remediation snippets, zero-token structured GEO article drafting (3 free no-login trials + 60-second quick start), live dogfooding telemetry & search visibility proof (`/proof`), Bing/ChatGPT IndexNow pings, Stripe billing, and configured official API publishing (including DEV.to, Bluesky, Telegram Bot API, GitHub Pages, Qiita, Telegraph, Ghost, Hashnode, and WordPress). It uses Next.js 15, React 19, TypeScript, and Node's embedded SQLite.
 
-[English App](https://geo.workagentpro.com/?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Free Audit & 3x Zero-Token Article Trial](https://geo.workagentpro.com/audit?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Source](https://github.com/sylvia-ccc/geopulse-studio) · [Commercial information](./COMMERCIAL_AND_ACQUISITION.md)
+[English App](https://geo.workagentpro.com/?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Free Audit & 3x Zero-Token Trial](https://geo.workagentpro.com/audit?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Live GEO Proof](/proof) (`https://geo.workagentpro.com/proof?lang=en`) · [Source](https://github.com/sylvia-ccc/geopulse-studio) · [Commercial information](./COMMERCIAL_AND_ACQUISITION.md)
 
 ## Capabilities and limits
 
 - **Website audit & remediation kit:** checks publicly accessible crawler rules, `/llms.txt`, readable HTML, and structured data, generates tailored observed-fact remediation snippets (`robots.txt`, `/llms.txt`, `Organization + WebSite` JSON-LD, `<head>` canonical/meta), tracks before/after snapshot deltas, and exports Markdown / print-ready client audit deliverables. Results are observations at request time; crawler access does not prove that an AI service crawled or indexed a page.
-- **Content workspace:** bilingual content templates, five configurable engine weight profiles, eight scoring dimensions, and editing suggestions. Scores are heuristics; they do not predict rankings, recommendation likelihood, or citations.
-- **Published hub:** server-rendered article pages, structured data, a sitemap, and an `/llms.txt` index for published content.
-- **Platform publishing:** adapters for DEV.to, Bluesky, GitHub Pages, Qiita, Telegraph, Ghost, Hashnode, WordPress, and custom webhooks. Operators must supply authorized credentials and comply with each platform's rules and limits. A delivery success records the provider result; it does not establish a search ranking or citation benefit.
+- **Content workspace & 3x zero-token trial:** bilingual content templates, five configurable engine weight profiles, eight scoring dimensions, 3 free no-login zero-token drafts, and 1-click X/Telegram share packs. Scores are heuristics; they do not predict rankings, recommendation likelihood, or citations.
+- **Published hub & IndexNow:** server-rendered article pages, structured data, `/sitemap.xml`, `/llms.txt`, public live telemetry proof (`/proof`), and IndexNow notification support for Bing (ChatGPT Search), Yandex, and partner search engines.
+- **Platform publishing:** adapters for DEV.to, Bluesky, Telegram Bot API, GitHub Pages, Qiita, Telegraph, Ghost, Hashnode, WordPress, and custom webhooks. Operators must supply authorized credentials and comply with each platform's rules and limits. A delivery success records the provider result; it does not establish a search ranking or citation benefit.
 - **Agency tools:** configurable branding, signed shareable report links, browser print-to-PDF, plans, redemption codes, publishing credits, and delivery records.
 - **Autopilot:** a topic queue with an explicit editorial gate, atomic worker claims, and honest partial-failure reporting. See the workflow below.
 
@@ -45,15 +45,15 @@ The directory must be writable by the container user, restricted to its owner, a
 ## Docker
 
 ```bash
-docker build -t geopulse-studio:5.3.0 .
+docker build -t geopulse-studio:5.5.0 .
 mkdir -p data
 # Ensure the mounted data directory is writable by container UID 1000.
 docker run -d --name geopulse-studio --restart unless-stopped \
   --memory=768m -p 127.0.0.1:3000:3000 --env-file .env \
-  -v "$(pwd)/data:/app/data" geopulse-studio:5.3.0
+  -v "$(pwd)/data:/app/data" geopulse-studio:5.5.0
 ```
 
-The build context excludes local environment files, database files, backups, Git history, and dependency directories. Runtime data persists in `/app/data`; back up that volume before upgrades. The health endpoint is `/api/health` and reports application version `5.3.0`, database connectivity, and process uptime. It does not certify delivery integrations or business outcomes.
+The build context excludes local environment files, database files, backups, Git history, and dependency directories. Runtime data persists in `/app/data`; back up that volume before upgrades. The health endpoint is `/api/health` and reports application version `5.5.0`, database connectivity, and process uptime. It does not certify delivery integrations or business outcomes.
 
 For a release rollback, retain the previous image tag and database backup, then recreate the container with that tag and the same runtime settings. For example, after stopping and removing the new container:
 

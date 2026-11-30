@@ -12,6 +12,7 @@ import {
 } from "./db";
 import { buildGeoJsonLd } from "./geo/schema";
 import { buildVerifiedAutopilotContent } from "./autopilot-content";
+import { submitUrlsToIndexNow } from "./indexnow";
 
 function makeCleanSlug(title: string): string {
   const ascii = title
@@ -429,6 +430,13 @@ export async function runNextAutopilotJob(params: {
       published_urls_json = ?, error_msg = '', executed_at = ? WHERE id = ? AND status = 'processing'`).run(
       article.id, JSON.stringify(publishedUrls), new Date().toISOString(), topic.id,
     );
+    if (!params.skipExternalBlast) {
+      // Best-effort IndexNow notification for Bing / ChatGPT Search & partner indexes
+      void submitUrlsToIndexNow({
+        baseUrl: cleanBase,
+        urls: [primaryUrl, `${cleanBase}/hub`, `${cleanBase}/llms.txt`],
+      }).catch(() => undefined);
+    }
     return {
       ok: true, ran: true,
       topic: mapTopic(db.prepare("SELECT * FROM growth_topics WHERE id = ?").get(topic.id)!),

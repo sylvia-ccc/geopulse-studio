@@ -22,6 +22,7 @@ import {
 import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
 import type { ZeroTokenTrialResult } from "@/lib/geo/public-trial";
 import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
+import { buildAuditSocialPack } from "@/lib/geo/social-pack";
 import { extractReferrerHost } from "@/lib/attribution";
 
 interface SitePublicReport {
@@ -843,6 +844,47 @@ export function PublicAuditWidget({
               )}
             </div>
           )}
+
+          {(() => {
+            const sharePack = buildAuditSocialPack({
+              origin: siteReport.origin,
+              overallScore: siteReport.overallScore,
+              grade: siteReport.grade,
+              missingCount: siteReport.totalRecommendations,
+              auditPageUrl:
+                locale === "en"
+                  ? "https://geo.workagentpro.com/audit?lang=en"
+                  : "https://geo.workagentpro.com/audit",
+              language: locale,
+            });
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-2.5 text-xs">
+                <span className="font-semibold text-slate-700">
+                  {locale === "en"
+                    ? "Share this audit insight on X or Telegram:"
+                    : "一键将体检结果分享至 X 或 Telegram 社群："}
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href={sharePack.xIntentUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 font-bold text-white hover:bg-slate-800"
+                  >
+                    {locale === "en" ? "Share on X" : "分享到 X"}
+                  </a>
+                  <a
+                    href={sharePack.telegramShareUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1 font-bold text-white hover:bg-sky-500"
+                  >
+                    {locale === "en" ? "Share on Telegram" : "转发到 Telegram"}
+                  </a>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white">
             <span className="font-semibold">{copy.workspace}</span>

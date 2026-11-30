@@ -23,6 +23,8 @@ export async function GET(req: NextRequest) {
     { loc: `${baseUrl}/?lang=en`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/audit`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/audit?lang=en`, changefreq: "daily", priority: "0.95" },
+    { loc: `${baseUrl}/proof`, changefreq: "daily", priority: "0.9" },
+    { loc: `${baseUrl}/proof?lang=en`, changefreq: "daily", priority: "0.9" },
     { loc: `${baseUrl}/hub`, changefreq: "daily", priority: "0.9" },
   ];
 

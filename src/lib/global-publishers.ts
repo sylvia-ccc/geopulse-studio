@@ -697,3 +697,78 @@ export async function publishToGhost(params: {
     message: "已通过 Ghost Official Admin API (JWT) 自动发布",
   };
 }
+
+// ---------------- 7. Telegram Bot Official API (Global Channel / Group Instant Broadcast) ----------------
+
+export async function publishToTelegram(params: {
+  article: GeoArticle;
+  botTokenAndChatId: string;
+  chatIdFallback?: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const raw = params.botTokenAndChatId.trim();
+  const pipeIdx = raw.indexOf("|");
+  const botToken = pipeIdx > 0 ? raw.slice(0, pipeIdx).trim() : raw;
+  const chatId = (pipeIdx > 0 ? raw.slice(pipeIdx + 1).trim() : "") || (params.chatIdFallback || "").trim();
+
+  if (!botToken || !chatId) {
+    return {
+      ok: false,
+      error: "Telegram 渠道需要配置 Bot Token 与频道/群组 Chat ID（凭据格式：BOT_TOKEN|@channel_username）",
+    };
+  }
+
+  const tags = extractCleanTags(params.article.targetKeyword, 3)
+    .map((t) => `#${t}`)
+    .join(" ");
+  const capsule = (params.article.directAnswerCapsule || params.article.summary || "").trim().slice(0, 360);
+  const text = [
+    `<b>${escapeHtml(params.article.title)}</b>`,
+    "",
+    escapeHtml(capsule),
+    "",
+    `🔗 <a href="${escapeHtml(params.canonicalUrl)}">${escapeHtml(params.canonicalUrl)}</a>`,
+    tags ? `\n${escapeHtml(tags)}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const endpoint = `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`;
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: false,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const json = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    description?: string;
+    result?: { message_id?: number; chat?: { username?: string } };
+  };
+
+  if (!res.ok || !json.ok) {
+    return {
+      ok: false,
+      error: `Telegram Bot API 失败 (HTTP ${res.status}): ${json.description || "发送失败"}`,
+    };
+  }
+
+  const msgId = json.result?.message_id;
+  const username = json.result?.chat?.username || (chatId.startsWith("@") ? chatId.slice(1) : "");
+  const publishedUrl =
+    username && msgId
+      ? `https://t.me/${encodeURIComponent(username)}/${msgId}`
+      : params.canonicalUrl;
+
+  return {
+    ok: true,
+    publishedUrl,
+    message: `已通过 Telegram Official Bot API 推送至 ${chatId}${msgId ? ` (msg #${msgId})` : ""}`,
+  };
+}

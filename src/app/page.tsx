@@ -106,14 +106,14 @@ export default async function LandingPage({
         <div className="bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200">
           <span>
             {isEn
-              ? "GeoPulse Studio v5.3: Free website crawler audit with tailored remediation snippets, audit history deltas, and Stripe billing."
+              ? "GeoPulse Studio v5.5: Free AI crawler audit, 3 free zero-token GEO drafts, live dogfooding proof, and X/Telegram distribution."
               : siteConfig.announcement}
           </span>
           <Link
-            href={isEn ? "/audit?lang=en" : "/audit"}
+            href={isEn ? "/audit?lang=en&mode=article" : "/audit?mode=article"}
             className="ml-2 font-bold text-emerald-400 underline hover:text-emerald-300"
           >
-            {isEn ? "Run free audit →" : "免费体检 →"}
+            {isEn ? "Try free now →" : "免费体验 →"}
           </Link>
         </div>
       )}
@@ -130,7 +130,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v5.4 · MIT
+                v5.5 · MIT
               </span>
             </div>
           </Link>
@@ -139,12 +139,12 @@ export default async function LandingPage({
             <a href="#free-audit" className="hover:text-indigo-600">
               {isEn ? "Free Audit & 3x Trial" : "免费体检 & 3次试生文"}
             </a>
-            <a href="#weights" className="hover:text-indigo-600">
-              {isEn ? "Scoring Profiles" : "AI 权重矩阵"}
-            </a>
             <a href="#pricing" className="hover:text-indigo-600">
               {isEn ? "Pricing" : "商用定价"}
             </a>
+            <Link href={isEn ? "/proof?lang=en" : "/proof"} className="hover:text-indigo-600">
+              {isEn ? "Live Proof" : "真实实证"}
+            </Link>
             <Link href={isEn ? "/hub?lang=en" : "/hub"} className="hover:text-indigo-600">
               {isEn ? "Guides Hub" : "公开专栏"}
             </Link>

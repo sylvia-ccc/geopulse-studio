@@ -29,6 +29,7 @@ import {
   publishToGitHubPages,
   publishToHashnode,
   publishToQiita,
+  publishToTelegram,
   publishToTelegraph,
 } from "./global-publishers";
 
@@ -661,6 +662,15 @@ export async function dispatchAutoApiOrder(params: {
         article,
         identifierAndAppPassword: account.credential,
         handleFallback: account.handleOrDomain,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "telegram") {
+      return await publishToTelegram({
+        article,
+        botTokenAndChatId: account.credential,
+        chatIdFallback: account.handleOrDomain || account.endpointUrl,
         canonicalUrl,
       });
     }
