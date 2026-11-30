@@ -15,7 +15,14 @@ export async function GET() {
 }
 
 const checkoutSchema = z.object({
-  sku: z.enum(["pro_monthly", "enterprise_monthly", "credits_100", "credits_300", "credits_1000"]),
+  sku: z.enum([
+    "pro_monthly",
+    "enterprise_monthly",
+    "credits_10",
+    "credits_100",
+    "credits_300",
+    "credits_1000",
+  ]),
   locale: z.enum(["en", "zh"]).optional(),
 });
 

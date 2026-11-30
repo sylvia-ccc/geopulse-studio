@@ -35,6 +35,7 @@ const patchSchema = z.object({
     .object({
       pro_monthly: z.string().max(120).optional(),
       enterprise_monthly: z.string().max(120).optional(),
+      credits_10: z.string().max(120).optional(),
       credits_100: z.string().max(120).optional(),
       credits_300: z.string().max(120).optional(),
       credits_1000: z.string().max(120).optional(),
@@ -45,6 +46,7 @@ const patchSchema = z.object({
     .object({
       pro_monthly: z.string().max(300).optional(),
       enterprise_monthly: z.string().max(300).optional(),
+      credits_10: z.string().max(300).optional(),
       credits_100: z.string().max(300).optional(),
       credits_300: z.string().max(300).optional(),
       credits_1000: z.string().max(300).optional(),

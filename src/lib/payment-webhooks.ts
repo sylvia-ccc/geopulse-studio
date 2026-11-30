@@ -7,7 +7,13 @@ export interface NormalizedPaymentEvent {
   provider: "lemonsqueezy" | "stripe" | "generic";
   buyerEmail: string;
   buyerUserId?: string;
-  sku: "pro_monthly" | "enterprise_monthly" | "credits_100" | "credits_300" | "credits_1000";
+  sku:
+    | "pro_monthly"
+    | "enterprise_monthly"
+    | "credits_10"
+    | "credits_100"
+    | "credits_300"
+    | "credits_1000";
 }
 
 export function verifyLemonSqueezySignature(
@@ -84,6 +90,7 @@ export function verifyGenericWebhookSecret(headerVal: string, secret: string): b
 const PAYMENT_SKUS = new Set<NormalizedPaymentEvent["sku"]>([
   "pro_monthly",
   "enterprise_monthly",
+  "credits_10",
   "credits_100",
   "credits_300",
   "credits_1000",
@@ -414,7 +421,14 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
     let generatedCode: string | undefined;
 
     if (event.sku.startsWith("credits_")) {
-      const amount = event.sku === "credits_1000" ? 1000 : event.sku === "credits_300" ? 300 : 100;
+      const creditAmounts: Record<string, number> = {
+        credits_10: 10,
+        credits_100: 100,
+        credits_300: 300,
+        credits_1000: 1000,
+      };
+      const amount = creditAmounts[event.sku];
+      if (!amount) throw new Error(`Unsupported credit SKU: ${event.sku}`);
       if (user) {
         const creditResult = adjustUserCredits({
           userId: user.id,

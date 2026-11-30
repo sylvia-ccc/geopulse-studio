@@ -30,9 +30,10 @@ interface Props {
 const SKU_ROWS: Array<{ sku: StripeSku; label: string; defaultHint: string }> = [
   { sku: "pro_monthly", label: "Pro 月订阅", defaultHint: "$39/mo · +50 积分" },
   { sku: "enterprise_monthly", label: "Enterprise 机构白标月订阅", defaultHint: "$149/mo · +300 积分" },
+  { sku: "credits_10", label: "10 积分小额体验/验链包", defaultHint: "$1 一次性" },
   { sku: "credits_100", label: "100 积分充值包", defaultHint: "$29 一次性" },
-  { sku: "credits_300", label: "300 积分充值包", defaultHint: "$69 一次性" },
-  { sku: "credits_1000", label: "1,000 积分机构充值包", defaultHint: "$199 一次性" },
+  { sku: "credits_300", label: "300 积分充值包", defaultHint: "$79 一次性" },
+  { sku: "credits_1000", label: "1,000 积分机构充值包", defaultHint: "$249 一次性" },
 ];
 
 export function StripeAdminPanel({ onNotify, onSaved }: Props) {

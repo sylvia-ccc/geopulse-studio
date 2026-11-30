@@ -1304,7 +1304,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                   除上方原生 Stripe 收款外，同一 Webhook 端点也支持 LemonSqueezy (`x-signature` + `PAYMENT_LEMONSQUEEZY_VARIANT_SKUS`) 与通用受信任桥接 (`x-geopulse-webhook-secret`)。未知商品与测试订单默认拒绝发货。
                 </p>
                 <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
-                  支持的规范 SKU：`pro_monthly`（+30 天 Pro 与 50 积分）、`enterprise_monthly`（+30 天旗舰版与 300 积分）、`credits_100`、`credits_300`、`credits_1000`。订阅续费会自动在当前有效到期日基础上顺延 30 天。
+                  支持的规范 SKU：`pro_monthly`（+30 天 Pro 与 50 积分）、`enterprise_monthly`（+30 天旗舰版与 300 积分）、`credits_10`（+10 积分）、`credits_100`、`credits_300`、`credits_1000`。订阅续费会自动在当前有效到期日基础上顺延 30 天。
                 </div>
               </div>
 

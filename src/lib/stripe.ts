@@ -31,6 +31,13 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
     defaultAmountUsdCents: 14900,
     interval: "month",
   },
+  credits_10: {
+    sku: "credits_10",
+    mode: "payment",
+    name: "GeoPulse Publishing Credits — 10 Credits (Starter Pack)",
+    description: "One-time micro pack of 10 publishing credits for live billing verification and starter syndication.",
+    defaultAmountUsdCents: 100,
+  },
   credits_100: {
     sku: "credits_100",
     mode: "payment",
@@ -128,6 +135,7 @@ export function getStripeConfig(): StripeRuntimeConfig {
   const envIndividualPrices: Array<[string | undefined, StripeSku]> = [
     [process.env.STRIPE_PRICE_PRO_MONTHLY, "pro_monthly"],
     [process.env.STRIPE_PRICE_ENTERPRISE_MONTHLY, "enterprise_monthly"],
+    [process.env.STRIPE_PRICE_CREDITS_10, "credits_10"],
     [process.env.STRIPE_PRICE_CREDITS_100, "credits_100"],
     [process.env.STRIPE_PRICE_CREDITS_300, "credits_300"],
     [process.env.STRIPE_PRICE_CREDITS_1000, "credits_1000"],
@@ -185,6 +193,7 @@ export interface SanitizedStripeConfig {
   paymentLinkUrls: {
     pro_monthly: string;
     enterprise_monthly: string;
+    credits_10: string;
     credits_100: string;
     credits_300: string;
     credits_1000: string;
@@ -197,6 +206,7 @@ function getStoredPaymentLinkUrls(): Record<StripeSku, string> {
   return {
     pro_monthly: extra.pro_monthly || site.checkoutProUrl || "",
     enterprise_monthly: extra.enterprise_monthly || site.checkoutEnterpriseUrl || "",
+    credits_10: extra.credits_10 || "",
     credits_100: extra.credits_100 || site.checkoutCreditsUrl || "",
     credits_300: extra.credits_300 || "",
     credits_1000: extra.credits_1000 || "",
