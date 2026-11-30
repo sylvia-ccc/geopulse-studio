@@ -22,6 +22,7 @@ import {
 import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
 import type { ZeroTokenTrialResult } from "@/lib/geo/public-trial";
 import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
+import { buildBadgeEmbedSnippets } from "@/lib/geo/badge";
 import { buildAuditSocialPack } from "@/lib/geo/social-pack";
 import { extractReferrerHost } from "@/lib/attribution";
 
@@ -857,30 +858,84 @@ export function PublicAuditWidget({
                   : "https://geo.workagentpro.com/audit",
               language: locale,
             });
+            const badgePack = buildBadgeEmbedSnippets({
+              origin: siteReport.origin,
+              score: siteReport.overallScore,
+              grade: siteReport.grade,
+            });
             return (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-100 bg-white px-4 py-2.5 text-xs">
-                <span className="font-semibold text-slate-700">
-                  {locale === "en"
-                    ? "Share this audit insight on X or Telegram:"
-                    : "一键将体检结果分享至 X 或 Telegram 社群："}
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={sharePack.xIntentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 font-bold text-white hover:bg-slate-800"
-                  >
-                    {locale === "en" ? "Share on X" : "分享到 X"}
-                  </a>
-                  <a
-                    href={sharePack.telegramShareUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1 font-bold text-white hover:bg-sky-500"
-                  >
-                    {locale === "en" ? "Share on Telegram" : "转发到 Telegram"}
-                  </a>
+              <div className="space-y-2.5 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-700">
+                    {locale === "en"
+                      ? "Share this audit insight on X or Telegram:"
+                      : "一键将体检结果分享至 X 或 Telegram 社群："}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <a
+                      href={sharePack.xIntentUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 font-bold text-white hover:bg-slate-800"
+                    >
+                      {locale === "en" ? "Share on X" : "分享到 X"}
+                    </a>
+                    <a
+                      href={sharePack.telegramShareUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1 font-bold text-white hover:bg-sky-500"
+                    >
+                      {locale === "en" ? "Share on Telegram" : "转发到 Telegram"}
+                    </a>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-700">
+                      {locale === "en" ? "Embed Live GEO Badge (README / Footer):" : "嵌入动态 GEO 评分徽章（GitHub / 官网页脚）："}
+                    </span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={`/api/badge?score=${siteReport.overallScore}&grade=${encodeURIComponent(siteReport.grade)}&label=GEO+Readiness`}
+                      alt={`GEO Readiness ${siteReport.overallScore}/100`}
+                      className="h-[22px]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(badgePack.markdown);
+                        setCopiedTrialKey("badge_md");
+                        setTimeout(() => setCopiedTrialKey(null), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+                    >
+                      {copiedTrialKey === "badge_md" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                      {copiedTrialKey === "badge_md"
+                        ? locale === "en"
+                          ? "Copied MD"
+                          : "已复制 MD"
+                        : "Markdown Badge"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(badgePack.html);
+                        setCopiedTrialKey("badge_html");
+                        setTimeout(() => setCopiedTrialKey(null), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+                    >
+                      {copiedTrialKey === "badge_html" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                      {copiedTrialKey === "badge_html"
+                        ? locale === "en"
+                          ? "Copied HTML"
+                          : "已复制 HTML"
+                        : "HTML Badge"}
+                    </button>
+                  </div>
                 </div>
               </div>
             );

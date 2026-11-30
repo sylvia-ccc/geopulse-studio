@@ -130,21 +130,24 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v5.7 · MIT
+                v5.8 · MIT
               </span>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 md:flex">
+          <nav className="hidden items-center gap-5 text-sm font-medium text-slate-600 md:flex">
             <a href="#free-audit" className="hover:text-indigo-600">
               {isEn ? "Free Audit & 3x Trial" : "免费体检 & 3次试生文"}
             </a>
-            <a href="#pricing" className="hover:text-indigo-600">
-              {isEn ? "Pricing" : "商用定价"}
-            </a>
+            <Link href={isEn ? "/benchmarks" : "/benchmarks?lang=zh"} className="hover:text-indigo-600">
+              {isEn ? "30-Site Benchmark" : "30站实测榜"}
+            </Link>
             <Link href={isEn ? "/proof?lang=en" : "/proof"} className="hover:text-indigo-600">
               {isEn ? "Live Proof" : "真实实证"}
             </Link>
+            <a href="#pricing" className="hover:text-indigo-600">
+              {isEn ? "Pricing" : "商用定价"}
+            </a>
             <Link href={isEn ? "/hub?lang=en" : "/hub"} className="hover:text-indigo-600">
               {isEn ? "Guides Hub" : "公开专栏"}
             </Link>

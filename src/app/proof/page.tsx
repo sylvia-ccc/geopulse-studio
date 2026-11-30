@@ -325,6 +325,57 @@ export default async function PublicProofPage({
           </div>
         </section>
 
+        {/* Public 4-Week Growth Challenge Tracker */}
+        <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-6 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                {isEn
+                  ? "Public 4-Week Organic GEO Challenge (Zero Paid Ads)"
+                  : "公开 4 周自然流 GEO 实战挑战赛（0 广告费实时追踪）"}
+              </h2>
+              <p className="mt-1 text-xs text-slate-600">
+                {isEn
+                  ? "Focused niche targets: “open source llms.txt checker” (EN) and “免费 AI 爬虫体检” (ZH). Every milestone below reflects live verifiable shipments and telemetry."
+                  : "聚焦攻坚 2 个高意向细分词条：「open source llms.txt checker」（英文）与「免费 AI 爬虫体检」（中文）。所有进展按真实上线与真实遥测如实记录。"}
+              </p>
+            </div>
+            <Link
+              href={isEn ? "/benchmarks" : "/benchmarks?lang=zh"}
+              className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              {isEn ? "View 30-Site Benchmark Study →" : "查看 30 站实测基准报告 →"}
+            </Link>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {[
+              {
+                stage: isEn ? "Week 1 · Foundation (Done)" : "第 1 周 · 基础与首秀（已完成）",
+                detail: isEn
+                  ? "Brand indexed on Google AI Grounding, 100/100 self-audit, Bing/ChatGPT IndexNow HTTP 200, 3 focused /tools/* pages, 30-site benchmark study, and 2 Awesome-GEO GitHub PRs."
+                  : "品牌词已获 Google AI 收录引用、本站自测 100/100、Bing/IndexNow HTTP 200、上线 3 个垂直工具页与 30 站实测榜，并提交 2 个开源 GEO 目录 PR。",
+              },
+              {
+                stage: isEn ? "Week 2 · Off-Site Authority (In Progress)" : "第 2 周 · 站外权重与裂变（进行中）",
+                detail: isEn
+                  ? "Grow external backlinks via embeddable /api/badge SVG badges, Hacker News / Reddit / X benchmark distribution, AlternativeTo listing, and opted-in agency audit invites."
+                  : "通过动态 /api/badge 评分徽章换取外链、在 X/Reddit/HN/社区分发 30 站基准报告、提交 AlternativeTo 竞品替代目录并跟进意向机构。",
+              },
+              {
+                stage: isEn ? "Weeks 3–4 · Non-Brand Ranking & Revenue" : "第 3–4 周 · 非品牌词命中与首批付费",
+                detail: isEn
+                  ? "Re-test non-brand commercial queries, publish updated crawler growth curves here, and validate first external Stripe Pro/Agency subscribers."
+                  : "复测非品牌大词收录变化，在本页公开真实爬虫与体检增长曲线，验证首批外部 Stripe Pro/机构订阅转化。",
+              },
+            ].map((m) => (
+              <div key={m.stage} className="rounded-xl border border-emerald-200/70 bg-white p-4">
+                <div className="text-xs font-extrabold text-emerald-800">{m.stage}</div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600">{m.detail}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {/* Bottom Conversion CTA */}
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-6">
           <div>

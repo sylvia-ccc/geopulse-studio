@@ -1,8 +1,10 @@
-# GeoPulse Studio 5.5.0
+# GeoPulse Studio 5.8.0
 
-GeoPulse Studio is an MIT-licensed bilingual (EN/ZH) workspace for website crawler-access audits with tailored remediation snippets, zero-token structured GEO article drafting (3 free no-login trials + 60-second quick start), live dogfooding telemetry & search visibility proof (`/proof`), Bing/ChatGPT IndexNow pings, Stripe billing, and configured official API publishing (including DEV.to, Bluesky, Telegram Bot API, GitHub Pages, Qiita, Telegraph, Ghost, Hashnode, and WordPress). It uses Next.js 15, React 19, TypeScript, and Node's embedded SQLite.
+[![GEO Readiness 100/100 (S)](https://geo.workagentpro.com/api/badge?score=100&grade=S&label=GEO+Readiness)](https://geo.workagentpro.com/audit?url=https%3A%2F%2Fgeo.workagentpro.com&auto=1&lang=en&utm_source=github&utm_medium=badge)
 
-[English App](https://geo.workagentpro.com/?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Free Audit & 3x Zero-Token Trial](https://geo.workagentpro.com/audit?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo) · [Live GEO Proof](/proof) (`https://geo.workagentpro.com/proof?lang=en`) · [Source](https://github.com/sylvia-ccc/geopulse-studio) · [Commercial information](./COMMERCIAL_AND_ACQUISITION.md)
+GeoPulse Studio is an MIT-licensed bilingual (EN/ZH) workspace for website crawler-access audits with tailored remediation snippets, embeddable dynamic GEO SVG badges (`/api/badge`), a live reproducible 30-site AI SaaS & SEO agency benchmark study (`/benchmarks`), zero-token structured GEO article drafting (3 free no-login trials + 60-second quick start), live dogfooding telemetry & search visibility proof (`/proof`), Bing/ChatGPT IndexNow pings, Stripe billing, and configured official API publishing (including DEV.to, Bluesky, Telegram Bot API, X API v2, GitHub Pages, Qiita, Telegraph, Ghost, Hashnode, and WordPress). It uses Next.js 15, React 19, TypeScript, and Node's embedded SQLite.
+
+[2026 30-Site GEO Benchmark](https://geo.workagentpro.com/benchmarks?utm_source=github&utm_medium=readme&utm_campaign=repo) · [Free /llms.txt Checker](https://geo.workagentpro.com/tools/llms-txt-checker?utm_source=github&utm_medium=readme&utm_campaign=repo) · [AI Crawler Audit](https://geo.workagentpro.com/tools/ai-crawler-audit?utm_source=github&utm_medium=readme&utm_campaign=repo) · [3 Free Zero-Token Drafts](https://geo.workagentpro.com/tools/free-geo-writer?utm_source=github&utm_medium=readme&utm_campaign=repo) · [Live GEO Proof](https://geo.workagentpro.com/proof?lang=en&utm_source=github&utm_medium=readme&utm_campaign=repo)
 
 ## Capabilities and limits
 

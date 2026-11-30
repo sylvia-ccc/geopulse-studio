@@ -1,0 +1,459 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  CheckCircle2,
+  ExternalLink,
+  Send,
+  Share2,
+  Sparkles,
+  XCircle,
+} from "lucide-react";
+import {
+  BENCHMARK_OBSERVATIONS,
+  BENCHMARK_SNAPSHOT_DATE,
+  SELF_BENCHMARK_REFERENCE,
+  computeBenchmarkSummary,
+  type BenchmarkCategory,
+} from "@/lib/geo/benchmarks-dataset";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/benchmarks" },
+  title: "2026 AI Crawler & /llms.txt Benchmark: 30 Top AI SaaS & SEO Agencies Audited — GeoPulse Studio",
+  description:
+    "Live reproducible audit of 30 major AI platforms, SaaS tools, and SEO agencies for /llms.txt, Schema.org JSON-LD, GPTBot, OAI-SearchBot, PerplexityBot, and ClaudeBot permissions.",
+  keywords: [
+    "llms.txt adoption rate 2026",
+    "AI crawler benchmark 2026",
+    "GPTBot robots.txt study",
+    "SaaS GEO benchmark",
+    "AI search readiness dataset",
+  ],
+};
+
+const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
+  ai_dev: { en: "AI & Dev Platform", zh: "AI 与开发平台" },
+  saas_seo: { en: "SaaS & SEO Tool", zh: "SaaS 与 SEO 工具" },
+  agency: { en: "SEO / GEO Agency", zh: "SEO / GEO 代理机构" },
+  self: { en: "Self-Audit Ref", zh: "本站自测参照" },
+};
+
+export default async function BenchmarksPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ lang?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const isEn = sp?.lang !== "zh";
+  const baseUrl = (process.env.APP_URL || "https://geo.workagentpro.com").replace(/\/$/, "");
+  const summary = computeBenchmarkSummary(BENCHMARK_OBSERVATIONS);
+  const sorted = [...BENCHMARK_OBSERVATIONS].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+  const pageUrl = `${baseUrl}/benchmarks${isEn ? "" : "?lang=zh"}`;
+  const shareText = isEn
+    ? `We ran a live AI crawler audit on 30 top AI SaaS & SEO agency websites (${BENCHMARK_SNAPSHOT_DATE}): ${summary.llmsTxtPercent}% serve /llms.txt, ${summary.jsonLdPercent}% embed JSON-LD. Supabase, Cloudflare, Resend, Mintlify & Cal.com hit 100/100 — while OpenAI (61), Anthropic (61) & Figma (48, blocks GPTBot/ClaudeBot) trail behind. Full dataset:`
+    : `我们用开源工具实测了全球 30 家知名 AI SaaS 与 SEO 机构官网（${BENCHMARK_SNAPSHOT_DATE}）：${summary.llmsTxtPercent}% 已部署 /llms.txt，${summary.jsonLdPercent}% 有 JSON-LD。Supabase/Cloudflare/Resend 拿满分 100，OpenAI 与 Anthropic 仅 61 分，Figma 拦截了 GPTBot 和 ClaudeBot。完整可复测榜单：`;
+
+  const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
+    `${shareText} ${pageUrl}?utm_source=x&utm_medium=benchmark_share #GEO #AISEO`
+  )}`;
+  const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(
+    `${pageUrl}?utm_source=telegram&utm_medium=benchmark_share`
+  )}&text=${encodeURIComponent(shareText)}`;
+
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Dataset",
+        name: "2026 AI Crawler Readiness & /llms.txt Adoption Benchmark (30 AI SaaS & SEO Agencies)",
+        description: `Reproducible live HTTP audit of ${summary.sampleSize} public AI, SaaS, and SEO agency websites conducted on ${BENCHMARK_SNAPSHOT_DATE}. Observed ${summary.llmsTxtPercent}% /llms.txt adoption, ${summary.jsonLdPercent}% Schema.org JSON-LD presence, and ${summary.averageScore}/100 average technical readiness score.`,
+        url: `${baseUrl}/benchmarks`,
+        datePublished: BENCHMARK_SNAPSHOT_DATE,
+        dateModified: BENCHMARK_SNAPSHOT_DATE,
+        license: "https://opensource.org/licenses/MIT",
+        creator: {
+          "@type": "Organization",
+          name: "GeoPulse Studio",
+          url: baseUrl,
+        },
+        distribution: [
+          {
+            "@type": "DataDownload",
+            encodingFormat: "application/json",
+            contentUrl: `${baseUrl}/api/public/benchmarks`,
+          },
+        ],
+      },
+      {
+        "@type": "FAQPage",
+        mainEntity: [
+          {
+            "@type": "Question",
+            name: "What percentage of top AI SaaS and SEO agency websites serve /llms.txt in 2026?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: `In GeoPulse Studio's ${BENCHMARK_SNAPSHOT_DATE} live audit of ${summary.sampleSize} public AI, SaaS, and SEO agency homepages, ${summary.llmsTxtCount} of ${summary.sampleSize} (${summary.llmsTxtPercent}%) served a valid /llms.txt file, while ${summary.sampleSize - summary.llmsTxtCount} (${100 - summary.llmsTxtPercent}%) did not.`,
+            },
+          },
+          {
+            "@type": "Question",
+            name: "How can I verify or reproduce a score in this GEO benchmark?",
+            acceptedAnswer: {
+              "@type": "Answer",
+              text: "Every row in the benchmark table includes a 1-click Re-Audit Live link that runs GeoPulse Studio's open-source HTTP checker against the live domain in real time, with zero login required.",
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <div className="flex items-center gap-3 text-sm">
+            <Link
+              href={isEn ? "/?lang=en" : "/"}
+              className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-600"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {isEn ? "GeoPulse Studio" : "返回首页"}
+            </Link>
+            <span className="text-slate-300">/</span>
+            <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+              <BarChart3 className="h-4 w-4 text-indigo-600" />
+              {isEn ? "2026 GEO Benchmark" : "2026 行业实测基准榜"}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-xs font-semibold">
+            <Link
+              href={isEn ? "/benchmarks?lang=zh" : "/benchmarks"}
+              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700 hover:border-indigo-300"
+            >
+              {isEn ? "中文" : "EN"}
+            </Link>
+            <Link
+              href={isEn ? "/proof?lang=en" : "/proof"}
+              className="hidden text-slate-600 hover:text-indigo-600 sm:inline"
+            >
+              {isEn ? "Live Proof" : "实时实证"}
+            </Link>
+            <Link
+              href={isEn ? "/tools/ai-crawler-audit" : "/tools/ai-crawler-audit?lang=zh"}
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {isEn ? "Test Your Site Free" : "免费测我的网站"}
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-8 px-6 py-10">
+        {/* Hero */}
+        <section className="rounded-3xl border border-slate-200 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 p-7 text-white shadow-sm sm:p-9">
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-300">
+            <BarChart3 className="h-3.5 w-3.5" />
+            {isEn
+              ? `Open Reproducible Research · Audited Live on ${BENCHMARK_SNAPSHOT_DATE} (n = ${summary.sampleSize})`
+              : `开源可复现一手实测研究 · ${BENCHMARK_SNAPSHOT_DATE} 实时抓取（样本 n = ${summary.sampleSize}）`}
+          </div>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-4xl">
+            {isEn
+              ? "2026 AI Crawler & /llms.txt Benchmark: 30 Top AI SaaS & SEO Agencies Audited"
+              : "2026 全球 30 家头部 AI SaaS 与 SEO 机构官网 AI 爬虫 & /llms.txt 实测基准榜"}
+          </h1>
+          <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-slate-300">
+            {isEn
+              ? "We ran GeoPulse Studio's open-source technical checker across 30 major AI developer platforms, SaaS/SEO leaders, and boutique GEO agencies. Every row is independently reproducible with a 1-click live re-audit and open JSON dataset."
+              : "我们使用 GeoPulse Studio 开源检测引擎对 30 家全球知名 AI 平台、SaaS/SEO 巨头与精品 GEO 机构官网进行了实时检测。每条记录均附「一键现场复测」链接与公开 JSON 数据集，绝无虚构分数。"}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3 text-xs">
+            <a
+              href={xShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-bold text-slate-900 hover:bg-slate-100"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {isEn ? "Share Findings on X" : "分享实测榜单到 X"}
+            </a>
+            <a
+              href={tgShareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 font-bold text-white hover:bg-sky-400"
+            >
+              <Send className="h-3.5 w-3.5" />
+              {isEn ? "Share on Telegram" : "转发到 Telegram"}
+            </a>
+            <a
+              href="/api/public/benchmarks"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 font-bold text-white hover:bg-white/20"
+            >
+              JSON Dataset <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </section>
+
+        {/* Headline KPI Cards */}
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              label: isEn ? "/llms.txt Adoption Rate" : "/llms.txt 官网覆盖率",
+              value: `${summary.llmsTxtPercent}%`,
+              sub: isEn
+                ? `${summary.llmsTxtCount} of ${summary.sampleSize} sites (${100 - summary.llmsTxtPercent}% still missing)`
+                : `${summary.llmsTxtCount}/${summary.sampleSize} 家已部署（仍有 ${100 - summary.llmsTxtPercent}% 缺失）`,
+            },
+            {
+              label: isEn ? "Schema.org JSON-LD Coverage" : "Schema.org JSON-LD 覆盖率",
+              value: `${summary.jsonLdPercent}%`,
+              sub: isEn
+                ? `${summary.jsonLdCount} of ${summary.sampleSize} root homepages include JSON-LD`
+                : `${summary.jsonLdCount}/${summary.sampleSize} 家首页嵌入结构化实体数据`,
+            },
+            {
+              label: isEn ? "Average Readiness Score" : "30 站平均技术就绪分",
+              value: `${summary.averageScore}/100`,
+              sub: isEn
+                ? `${summary.perfect100Count} sites achieved a perfect 100/100 (Grade S)`
+                : `共 ${summary.perfect100Count} 家拿到满分 100/100（S 级）`,
+            },
+            {
+              label: isEn ? "Explicit AI Bot Blocks" : "明确拦截 AI 训练爬虫",
+              value: `${summary.gptBotBlockedCount}/${summary.sampleSize}`,
+              sub: isEn
+                ? "Figma blocks GPTBot & ClaudeBot while allowing OAI-SearchBot"
+                : "Figma 拦截 GPTBot/ClaudeBot，但放行 OAI-SearchBot",
+            },
+          ].map((kpi) => (
+            <div key={kpi.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="text-xs font-semibold text-slate-500">{kpi.label}</div>
+              <div className="mt-2 text-3xl font-black text-slate-900">{kpi.value}</div>
+              <div className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{kpi.sub}</div>
+            </div>
+          ))}
+        </section>
+
+        {/* Key Observations */}
+        <section className="grid gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5">
+            <h2 className="text-sm font-extrabold text-emerald-950">
+              {isEn ? "1. Developer-First SaaS Leads at 100/100" : "1. 开发者优先 SaaS 领跑满分榜"}
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+              {isEn
+                ? "Supabase, Cloudflare, Resend, Mintlify, Cal.com, and LoudFace all scored 100/100 — combining /llms.txt, full JSON-LD, clean SSR HTML, and permissive AI search crawler rules."
+                : "Supabase、Cloudflare、Resend、Mintlify、Cal.com 与 LoudFace 全部拿到 100/100，完整配备 /llms.txt、JSON-LD 与清晰首屏 HTML。"}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-5">
+            <h2 className="text-sm font-extrabold text-amber-950">
+              {isEn ? "2. Surprising Gaps on Major AI Labs & Agencies" : "2. 头部 AI 实验室与部分 GEO 机构反差明显"}
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+              {isEn
+                ? "OpenAI (61), Anthropic (61), Perplexity (44), Ahrefs (73), First Page Sage (58), and Spicy Margarita (55) all lacked /llms.txt on their root homepage during our 2026-11-30 snapshot."
+                : "OpenAI（61）、Anthropic（61）、Perplexity（44）、Ahrefs（73）、First Page Sage（58）与 Spicy Margarita（55）在本次快照中首页均未检测到 /llms.txt。"}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5">
+            <h2 className="text-sm font-extrabold text-indigo-950">
+              {isEn ? "3. Training vs. Search Crawler Splitting" : "3. 训练爬虫与检索爬虫精细分流"}
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+              {isEn
+                ? "Figma (48/100) demonstrates a selective robots.txt policy: disallowing GPTBot and ClaudeBot while keeping OAI-SearchBot and PerplexityBot allowed."
+                : "Figma（48/100）采用典型精细化策略：在 robots.txt 中禁止 GPTBot 与 ClaudeBot 训练抓取，同时放行 OAI-SearchBot 与 PerplexityBot 搜索检索。"}
+            </p>
+          </div>
+        </section>
+
+        {/* Full 30-Domain Table */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                {isEn
+                  ? `Complete 30-Domain Live Audit Table (${BENCHMARK_SNAPSHOT_DATE})`
+                  : `完整 30 家官网实测明细表（${BENCHMARK_SNAPSHOT_DATE}）`}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {isEn
+                  ? "Scores measure technical crawler-readiness signals on public root URLs; they do not represent search rankings or AI citation volume."
+                  : "评分仅反映根域名公开页面的技术可抓取配置，不代表品牌搜索排名或 AI 实际引用量。点击右侧即可实时复测。"}
+              </p>
+            </div>
+            <Link
+              href={isEn ? "/audit?lang=en" : "/audit"}
+              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              {isEn ? "Benchmark Your Own Site →" : "测测你的网站排第几 →"}
+            </Link>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2.5 pr-3 font-bold">#</th>
+                  <th className="py-2.5 pr-3 font-bold">{isEn ? "Website" : "网站"}</th>
+                  <th className="py-2.5 pr-3 font-bold">{isEn ? "Segment" : "类别"}</th>
+                  <th className="py-2.5 pr-3 font-bold">{isEn ? "Score" : "得分"}</th>
+                  <th className="py-2.5 pr-3 text-center font-bold">/llms.txt</th>
+                  <th className="py-2.5 pr-3 text-center font-bold">JSON-LD</th>
+                  <th className="py-2.5 pr-3 text-center font-bold">GPTBot</th>
+                  <th className="py-2.5 pr-3 text-center font-bold">ClaudeBot</th>
+                  <th className="py-2.5 text-right font-bold">{isEn ? "Verify" : "现场复测"}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {sorted.map((row, idx) => (
+                  <tr key={row.domain} className="hover:bg-slate-50/80">
+                    <td className="py-3 pr-3 font-mono text-slate-400">{idx + 1}</td>
+                    <td className="py-3 pr-3">
+                      <div className="font-bold text-slate-900">{row.name}</div>
+                      <div className="font-mono text-[11px] text-slate-500">{row.domain}</div>
+                    </td>
+                    <td className="py-3 pr-3 text-slate-600">
+                      {isEn ? CATEGORY_LABELS[row.category].en : CATEGORY_LABELS[row.category].zh}
+                    </td>
+                    <td className="py-3 pr-3">
+                      <span
+                        className={`inline-flex items-center rounded-md px-2 py-0.5 font-extrabold ${
+                          row.score >= 90
+                            ? "bg-emerald-100 text-emerald-800"
+                            : row.score >= 75
+                              ? "bg-indigo-100 text-indigo-800"
+                              : row.score >= 60
+                                ? "bg-sky-100 text-sky-800"
+                                : "bg-rose-100 text-rose-800"
+                        }`}
+                      >
+                        {row.score}/100 ({row.grade})
+                      </span>
+                    </td>
+                    <td className="py-3 pr-3 text-center">
+                      {row.hasLlmsTxt ? (
+                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <XCircle className="mx-auto h-4 w-4 text-rose-400" />
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 text-center">
+                      {row.hasJsonLd ? (
+                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <XCircle className="mx-auto h-4 w-4 text-rose-400" />
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 text-center">
+                      {row.gptBotAllowed ? (
+                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <XCircle className="mx-auto h-4 w-4 text-rose-500" />
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 text-center">
+                      {row.claudeBotAllowed ? (
+                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                      ) : (
+                        <XCircle className="mx-auto h-4 w-4 text-rose-500" />
+                      )}
+                    </td>
+                    <td className="py-3 text-right">
+                      <Link
+                        href={`/audit?url=${encodeURIComponent(row.url)}&auto=1${isEn ? "&lang=en" : ""}&utm_source=benchmarks&utm_medium=table`}
+                        className="inline-flex items-center gap-1 font-bold text-indigo-600 hover:underline"
+                      >
+                        {isEn ? "Re-Audit" : "复测"} <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+                {/* Self-Audit Reference Row */}
+                <tr className="bg-indigo-50/60">
+                  <td className="py-3 pr-3 font-mono font-bold text-indigo-700">REF</td>
+                  <td className="py-3 pr-3">
+                    <div className="font-bold text-indigo-950">{SELF_BENCHMARK_REFERENCE.name}</div>
+                    <div className="font-mono text-[11px] text-indigo-700">
+                      {SELF_BENCHMARK_REFERENCE.domain}
+                    </div>
+                  </td>
+                  <td className="py-3 pr-3 font-semibold text-indigo-700">
+                    {isEn ? CATEGORY_LABELS.self.en : CATEGORY_LABELS.self.zh}
+                  </td>
+                  <td className="py-3 pr-3">
+                    <span className="inline-flex items-center rounded-md bg-emerald-600 px-2 py-0.5 font-extrabold text-white">
+                      {SELF_BENCHMARK_REFERENCE.score}/100 ({SELF_BENCHMARK_REFERENCE.grade})
+                    </span>
+                  </td>
+                  <td className="py-3 pr-3 text-center">
+                    <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                  </td>
+                  <td className="py-3 pr-3 text-center">
+                    <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                  </td>
+                  <td className="py-3 pr-3 text-center">
+                    <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                  </td>
+                  <td className="py-3 pr-3 text-center">
+                    <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                  </td>
+                  <td className="py-3 text-right">
+                    <Link
+                      href={`/audit?url=${encodeURIComponent(SELF_BENCHMARK_REFERENCE.url)}&auto=1${isEn ? "&lang=en" : ""}&utm_source=benchmarks&utm_medium=self_ref`}
+                      className="inline-flex items-center gap-1 font-bold text-indigo-700 hover:underline"
+                    >
+                      {isEn ? "Verify Us" : "验证本站"} <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Bottom CTA with Live Badge Pitch */}
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-6">
+          <div>
+            <h2 className="text-base font-extrabold text-slate-900">
+              {isEn
+                ? "Audit your website free & earn an embeddable GEO Readiness SVG badge"
+                : "免费给你的官网跑一次体检，并领取可嵌入 GitHub / 官网页脚的动态 GEO 徽章"}
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">
+              {isEn
+                ? "Zero login required: inspect your robots.txt, /llms.txt, and JSON-LD, copy tailored fix code, or try 3 free zero-token GEO drafts."
+                : "免登录即时出分，复制定制修复代码或动态 SVG 徽章，还可免费试生成 3 篇零 Token 推广初稿。"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <Link
+              href={isEn ? "/tools/ai-crawler-audit" : "/tools/ai-crawler-audit?lang=zh"}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              {isEn ? "Run Free Site Audit →" : "免费运行官网体检 →"}
+            </Link>
+            <Link
+              href={isEn ? "/tools/free-geo-writer" : "/tools/free-geo-writer?lang=zh"}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
+            >
+              {isEn ? "Try 3 Free Drafts" : "免费试生 3 篇推广稿"}
+            </Link>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

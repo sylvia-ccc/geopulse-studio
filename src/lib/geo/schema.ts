@@ -153,6 +153,7 @@ export function buildLlmsTxt(params: {
     `- [GeoPulse Studio Overview & Plans (English)](${base}/?lang=en): Open-source MIT workspace for technical site audits, tailored remediation kits, before/after audit deltas, white-label client reporting, and configured official API publishing.`,
     `- [Public GEO Article Hub](${base}/hub): Server-rendered technical guides and published brand documentation.`,
     `- [Live GEO Proof & Search Visibility Log](${base}/proof?lang=en): Real non-test production crawler telemetry and timestamped brand vs non-brand search visibility audits.`,
+    `- [2026 30-Site AI Crawler & /llms.txt Benchmark Study](${base}/benchmarks): Live reproducible audit dataset of 30 top AI platforms, SaaS tools, and SEO agencies (JSON API at ${base}/api/public/benchmarks).`,
     `- [Open-Source MIT Repository](https://github.com/sylvia-ccc/geopulse-studio): Next.js 15 + TypeScript + SQLite source code and Docker deployment instructions.`,
     "",
     "## Brand Entities",

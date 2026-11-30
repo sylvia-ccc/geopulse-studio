@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
       `${baseUrl}/tools/llms-txt-checker`,
       `${baseUrl}/tools/ai-crawler-audit`,
       `${baseUrl}/tools/free-geo-writer`,
+      `${baseUrl}/benchmarks`,
       `${baseUrl}/hub`,
       `${baseUrl}/proof`,
       `${baseUrl}/proof?lang=en`,
