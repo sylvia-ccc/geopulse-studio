@@ -22,6 +22,7 @@ import { buildGeoJsonLd } from "./geo/schema";
 import { auditGeoContent } from "./geo/scorer";
 import { blendEngineWeights } from "./geo/weights";
 import { markdownToCleanHtml } from "./geo/generator";
+import { formatArticleForWechatHtml } from "./geo/wechat-formatter";
 import {
   extractCleanTags,
   publishToBluesky,
@@ -31,6 +32,7 @@ import {
   publishToQiita,
   publishToTelegram,
   publishToTelegraph,
+  publishToWechatOfficial,
   publishToX,
 } from "./global-publishers";
 
@@ -685,6 +687,17 @@ export async function dispatchAutoApiOrder(params: {
       });
     }
 
+    if (account.platformType === "wechat_official") {
+      return await publishToWechatOfficial({
+        article,
+        brand,
+        credentials: account.credential,
+        authorFallback: account.handleOrDomain,
+        canonicalUrl,
+        baseUrl: cleanBase,
+      });
+    }
+
     if (account.platformType === "hashnode") {
       return await publishToHashnode({
         article,
@@ -793,8 +806,18 @@ export async function dispatchAutoApiOrder(params: {
         article: {
           title: article.title,
           slug: article.slug,
+          summary: article.summary,
           directAnswerCapsule: article.directAnswerCapsule,
           markdownContent: article.markdownContent,
+          htmlContent: markdownToCleanHtml(article.markdownContent),
+          wechatHtml: formatArticleForWechatHtml({
+            title: article.title,
+            directAnswerCapsule: article.directAnswerCapsule,
+            markdownContent: article.markdownContent,
+            faqs: article.faqs,
+            canonicalUrl: `${cleanBase}/p/${article.slug}`,
+            brandName: brand?.name,
+          }),
           faqs: article.faqs,
           jsonLd: article.jsonLd,
           geoScore: article.geoScore,

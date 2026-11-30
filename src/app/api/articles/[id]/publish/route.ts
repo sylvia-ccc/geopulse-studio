@@ -7,7 +7,8 @@ import {
   listPublishChannels,
   updateArticle,
 } from "@/lib/db";
-import { convertForChannel } from "@/lib/geo/generator";
+import { convertForChannel, markdownToCleanHtml } from "@/lib/geo/generator";
+import { formatArticleForWechatHtml } from "@/lib/geo/wechat-formatter";
 import { buildGeoJsonLd } from "@/lib/geo/schema";
 import { assertSafeExternalUrl } from "@/lib/ssrf";
 import type { PublishChannelType } from "@/types/geo";
@@ -101,6 +102,15 @@ export async function POST(
         summary: article.summary,
         directAnswerCapsule: article.directAnswerCapsule,
         markdownContent: article.markdownContent,
+        htmlContent: markdownToCleanHtml(article.markdownContent),
+        wechatHtml: formatArticleForWechatHtml({
+          title: article.title,
+          directAnswerCapsule: article.directAnswerCapsule,
+          markdownContent: article.markdownContent,
+          faqs: article.faqs,
+          canonicalUrl: `${baseUrl}/p/${article.slug}`,
+          brandName: brand?.name,
+        }),
         faqs: article.faqs,
         jsonLd: article.jsonLd,
         geoScore: article.geoScore,

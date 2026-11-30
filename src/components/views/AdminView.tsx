@@ -818,6 +818,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                     "bluesky",
                     "telegram",
                     "x_twitter",
+                    "wechat_official",
                     "telegraph",
                     "github_pages",
                     "hashnode",
@@ -847,6 +848,10 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                     setAccRegion("Global");
                     setAccUrl("https://api.x.com/2/tweets");
                     setAccHeader("API_KEY|API_SECRET|ACCESS_TOKEN|ACCESS_TOKEN_SECRET");
+                  } else if (t === "wechat_official") {
+                    setAccRegion("CN");
+                    setAccUrl("https://api.weixin.qq.com/cgi-bin/draft/add");
+                    setAccHeader("APP_ID|APP_SECRET|draft");
                   } else if (t === "telegraph") {
                     setAccRegion("Global");
                     setAccUrl("https://api.telegra.ph/createPage");
@@ -878,6 +883,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                 <option value="bluesky">⚡ Bluesky ATProto API（欧美免费）</option>
                 <option value="telegram">⚡ Telegram Bot API（全球频道/社群直推）</option>
                 <option value="x_twitter">⚡ X (Twitter) API v2（全球自动发推引流）</option>
+                <option value="wechat_official">⚡ 微信公众号认证企业号 API（自动排版推草稿/发布）</option>
                 <option value="github_pages">⚡ GitHub Pages API（全球 DA96）</option>
                 <option value="telegraph">⚡ Telegraph 官方 API（全球秒发）</option>
                 <option value="ghost">⚡ Ghost CMS Admin JWT（欧美专栏）</option>

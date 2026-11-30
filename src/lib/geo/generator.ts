@@ -12,6 +12,7 @@ import type {
 import { AI_ENGINES, ARTICLE_ARCHETYPES, getTopWeightedDimensions, normalizeWeights } from "./weights";
 import { buildGeoJsonLd, slugify } from "./schema";
 import { auditGeoContent } from "./scorer";
+import { formatArticleForWechatHtml } from "./wechat-formatter";
 
 export interface TopicBlueprint {
   archetype: ArticleArchetype;
@@ -705,26 +706,22 @@ export function convertForChannel(params: {
     }
 
     case "wechat": {
-      const htmlBody = markdownToCleanHtml(article.markdownContent);
-      const html = `<section style="font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#1e293b;line-height:1.8;font-size:15px;">
-  <h1 style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:16px;">${escapeHtml(article.title)}</h1>
-  <section style="background:#f1f5f9;border-left:4px solid #4f46e5;padding:14px 16px;border-radius:6px;margin-bottom:20px;">
-    <p style="margin:0;font-weight:600;color:#312e81;font-size:14px;">核心结论速览（AI 摘要）</p>
-    <p style="margin:6px 0 0;color:#334155;font-size:14px;">${escapeHtml(article.directAnswerCapsule)}</p>
-  </section>
-  ${htmlBody}
-  <section style="margin-top:24px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:13px;color:#64748b;">
-    <p>本文由 ${escapeHtml(brandName)} 基于 2026 实测口径整理。阅读原文可查看完整对比与持续更新数据。</p>
-  </section>
-</section>`;
+      const html = formatArticleForWechatHtml({
+        title: article.title,
+        directAnswerCapsule: article.directAnswerCapsule,
+        markdownContent: article.markdownContent,
+        faqs: article.faqs,
+        canonicalUrl,
+        brandName,
+      });
       return {
-        channelLabel: "微信公众号富文本 HTML 版",
+        channelLabel: "微信公众号精美图文 HTML 版（100% 内联样式）",
         format: "html",
         filename: `${article.slug}-wechat.html`,
         tips: [
           "微信公众号是腾讯元宝、微信 AI 搜索和搜狗体系的核心高权源",
-          "已自动转为内联样式安全 HTML，可直接粘贴或导入公众号编辑器",
-          "建议在公众号“阅读原文”填入托管专栏地址，形成实体闭环",
+          "已自动转为 100% 内联 CSS 卡片排版（含核心结论卡、表格样式、FAQ 折叠块与原文溯源），点击「复制富文本粘贴微信」可直接带样式粘入公众号编辑器",
+          "已认证企业号也可在管理员后台接入「微信公众号企业认证号 API」，实现自动上传封面并一键推送至公众号草稿箱或直接发布",
         ],
         output: html,
       };

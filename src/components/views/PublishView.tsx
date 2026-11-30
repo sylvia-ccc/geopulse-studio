@@ -140,6 +140,31 @@ export function PublishView({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCopyRichWechat = async () => {
+    if (!adaptedOutput) return;
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        const htmlBlob = new Blob([adaptedOutput.output], { type: "text/html" });
+        const textBlob = new Blob([adaptedOutput.output.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()], {
+          type: "text/plain",
+        });
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": htmlBlob,
+            "text/plain": textBlob,
+          }),
+        ]);
+        setCopied(true);
+        onNotify("已复制公众号精美富文本，直接 Ctrl/Cmd+V 粘贴到微信公众号编辑器即可保留完整排版！");
+        setTimeout(() => setCopied(false), 2500);
+        return;
+      }
+    } catch {
+      // Fallback to plain HTML copy
+    }
+    await handleCopyOutput();
+  };
+
   const handleDownloadOutput = () => {
     if (!adaptedOutput) return;
     const blob = new Blob([adaptedOutput.output], { type: "text/plain;charset=utf-8" });
@@ -383,14 +408,24 @@ export function PublishView({
                 <div className="text-xs font-bold text-slate-800">
                   {adaptedOutput.channelLabel}（{adaptedOutput.filename}）
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {activePlatform === "wechat" && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyRichWechat()}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      复制富文本粘贴微信
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleCopyOutput}
                     className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
                   >
                     {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? "已复制" : "一键复制全文"}
+                    {copied ? "已复制" : activePlatform === "wechat" ? "复制 HTML 源码" : "一键复制全文"}
                   </button>
                   <button
                     type="button"
@@ -411,6 +446,16 @@ export function PublishView({
                   ))}
                 </ul>
               </div>
+
+              {activePlatform === "wechat" && (
+                <div className="max-h-96 overflow-y-auto rounded-xl border border-emerald-200 bg-white p-5 shadow-2xs">
+                  <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2 text-[11px] font-bold text-emerald-700">
+                    <span>微信公众号排版实时预览（100% 内联 CSS）</span>
+                    <span>支持上方「复制富文本粘贴微信」一键带样式粘贴</span>
+                  </div>
+                  <div dangerouslySetInnerHTML={{ __html: adaptedOutput.output }} />
+                </div>
+              )}
 
               <textarea
                 readOnly

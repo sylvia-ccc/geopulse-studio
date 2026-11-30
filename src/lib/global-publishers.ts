@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import type { BrandProfile, GeoArticle } from "@/types/geo";
 import { markdownToCleanHtml } from "./geo/generator";
+import { formatArticleForWechatHtml } from "./geo/wechat-formatter";
 import { assertSafeExternalUrl } from "./ssrf";
 
 export interface GlobalPublishResult {
@@ -924,5 +925,194 @@ export async function publishToX(params: {
     ok: true,
     publishedUrl,
     message: `已通过 X Official API v2 自动发布推文 (id: ${tweetId})`,
+  };
+}
+
+// ---------------- 9. WeChat Official Account (Certified Enterprise MP API) ----------------
+
+function trimWechatAuthor(raw: string): string {
+  const clean = raw.trim().replace(/\s+/g, " ");
+  if (!clean) return "GeoPulse";
+  // WeChat MP author field limit is strictly 8 Chinese chars or 16 ASCII bytes
+  const hasCjk = /[\u4e00-\u9fff]/.test(clean);
+  return hasCjk ? clean.slice(0, 8) : clean.slice(0, 16);
+}
+
+export async function publishToWechatOfficial(params: {
+  article: GeoArticle;
+  brand: BrandProfile | null;
+  credentials: string;
+  authorFallback?: string;
+  canonicalUrl: string;
+  baseUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  // Credential format: "APP_ID|APP_SECRET" or "APP_ID|APP_SECRET|draft|optional_thumb_media_id" or "APP_ID|APP_SECRET|publish|optional_thumb_media_id"
+  const parts = params.credentials
+    .trim()
+    .split("|")
+    .map((p) => p.trim());
+  const appId = parts[0] || "";
+  const appSecret = parts[1] || "";
+  const mode = parts[2]?.toLowerCase() === "publish" ? "publish" : "draft";
+  let thumbMediaId = parts[3] || "";
+
+  if (!appId || !appSecret) {
+    return {
+      ok: false,
+      error:
+        "微信公众号认证号凭据格式无效：请填写 APP_ID|APP_SECRET（可选追加 |draft 或 |publish，以及可选永久封面 |thumb_media_id）",
+    };
+  }
+
+  // Step 1: Acquire stable access_token (WeChat official recommended endpoint)
+  const tokenRes = await fetch("https://api.weixin.qq.com/cgi-bin/stable_token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      grant_type: "client_credential",
+      appid: appId,
+      secret: appSecret,
+      force_refresh: false,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
+    access_token?: string;
+    errcode?: number;
+    errmsg?: string;
+  };
+  if (!tokenRes.ok || !tokenJson.access_token) {
+    if (tokenJson.errcode === 40164) {
+      return {
+        ok: false,
+        error: `微信公众平台 IP 白名单拦截 (40164)：请将服务器出口 IP（43.162.105.20）加入公众号后台「设置与开发 → 基本配置 → IP白名单」。详情：${tokenJson.errmsg || ""}`,
+      };
+    }
+    return {
+      ok: false,
+      error: `微信获取 access_token 失败 (${tokenJson.errcode ?? `HTTP ${tokenRes.status}`}): ${tokenJson.errmsg || "请检查 AppID 与 AppSecret"}`,
+    };
+  }
+  const accessToken = tokenJson.access_token;
+
+  // Step 2: Upload auto-generated OG PNG cover if no permanent thumb_media_id was supplied
+  if (!thumbMediaId) {
+    const cleanBase = params.baseUrl.replace(/\/$/, "");
+    const ogUrl = `${cleanBase}/api/og?title=${encodeURIComponent(params.article.title.slice(0, 64))}`;
+    const ogRes = await fetch(ogUrl, { signal: AbortSignal.timeout(15000) });
+    if (!ogRes.ok) {
+      return {
+        ok: false,
+        error: `自动生成封面图失败 (HTTP ${ogRes.status})，可在凭据第 4 段指定已有永久封面 media_id`,
+      };
+    }
+    const imgBytes = await ogRes.arrayBuffer();
+    const form = new FormData();
+    form.append("media", new Blob([imgBytes], { type: "image/png" }), "cover.png");
+
+    const uploadRes = await fetch(
+      `https://api.weixin.qq.com/cgi-bin/material/add_material?access_token=${encodeURIComponent(accessToken)}&type=image`,
+      {
+        method: "POST",
+        body: form,
+        signal: AbortSignal.timeout(20000),
+      }
+    );
+    const uploadJson = (await uploadRes.json().catch(() => ({}))) as {
+      media_id?: string;
+      errcode?: number;
+      errmsg?: string;
+    };
+    if (!uploadRes.ok || !uploadJson.media_id) {
+      return {
+        ok: false,
+        error: `微信上传图文封面失败 (${uploadJson.errcode ?? `HTTP ${uploadRes.status}`}): ${uploadJson.errmsg || "请确认企业号已认证并拥有素材管理权限"}`,
+      };
+    }
+    thumbMediaId = uploadJson.media_id;
+  }
+
+  // Step 3: Format inline-CSS rich HTML and push to WeChat Draft Box (draft/add)
+  const htmlContent = formatArticleForWechatHtml({
+    title: params.article.title,
+    directAnswerCapsule: params.article.directAnswerCapsule,
+    markdownContent: params.article.markdownContent,
+    faqs: params.article.faqs,
+    canonicalUrl: params.canonicalUrl,
+    brandName: params.brand?.name || "GeoPulse Studio",
+  });
+
+  const digest = (params.article.summary || params.article.directAnswerCapsule || params.article.title)
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 118);
+
+  const draftRes = await fetch(
+    `https://api.weixin.qq.com/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        articles: [
+          {
+            title: params.article.title.trim().slice(0, 64),
+            author: trimWechatAuthor(params.authorFallback || params.brand?.name || "GeoPulse"),
+            digest,
+            content: htmlContent,
+            content_source_url: params.canonicalUrl,
+            thumb_media_id: thumbMediaId,
+            need_open_comment: 1,
+            only_fans_can_comment: 0,
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(20000),
+    }
+  );
+  const draftJson = (await draftRes.json().catch(() => ({}))) as {
+    media_id?: string;
+    errcode?: number;
+    errmsg?: string;
+  };
+  if (!draftRes.ok || !draftJson.media_id) {
+    return {
+      ok: false,
+      error: `微信推送草稿箱失败 (${draftJson.errcode ?? `HTTP ${draftRes.status}`}): ${draftJson.errmsg || "请检查正文长度与企业号草稿接口权限"}`,
+    };
+  }
+
+  // Step 4 (Optional): Trigger freepublish/submit when credential mode === "publish"
+  if (mode === "publish") {
+    const pubRes = await fetch(
+      `https://api.weixin.qq.com/cgi-bin/freepublish/submit?access_token=${encodeURIComponent(accessToken)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ media_id: draftJson.media_id }),
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    const pubJson = (await pubRes.json().catch(() => ({}))) as {
+      publish_id?: string | number;
+      errcode?: number;
+      errmsg?: string;
+    };
+    if (!pubRes.ok || (pubJson.errcode && pubJson.errcode !== 0)) {
+      return {
+        ok: false,
+        error: `草稿已入箱 (media_id: ${draftJson.media_id})，但自动发布失败 (${pubJson.errcode ?? `HTTP ${pubRes.status}`}): ${pubJson.errmsg || "请在公众号后台手动发布"}`,
+      };
+    }
+    return {
+      ok: true,
+      publishedUrl: params.canonicalUrl,
+      message: `已通过微信公众号企业认证 API 自动排版并提交发布（draft: ${draftJson.media_id}, publish_id: ${pubJson.publish_id ?? "ok"}）`,
+    };
+  }
+
+  return {
+    ok: true,
+    publishedUrl: params.canonicalUrl,
+    message: `已通过微信公众号企业认证 API 自动排版并推送至「草稿箱」（media_id: ${draftJson.media_id}），可在微信后台预览或一键群发`,
   };
 }
