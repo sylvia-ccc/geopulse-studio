@@ -184,6 +184,7 @@ export function buildLlmsTxt(params: {
   lines.push("", "## Crawling & Citation Policy", "");
   lines.push("- Published pages under `/p/` are intended for public reading. Consult the current robots.txt for crawl preferences. Access permission does not demonstrate retrieval, indexing, or citation by a provider.");
   lines.push(`- Sitemap: ${base}/sitemap.xml`);
+  lines.push(`- RSS 2.0 Feed: ${base}/rss.xml`);
   lines.push("");
 
   return lines.join("\n");

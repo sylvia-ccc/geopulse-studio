@@ -5,6 +5,11 @@ const APP_URL = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
+  alternates: {
+    types: {
+      "application/rss+xml": `${APP_URL.replace(/\/$/, "")}/rss.xml`,
+    },
+  },
   title: {
     default: "GeoPulse Studio — Open-Source GEO & Global AI Search Publishing Engine",
     template: "%s | GeoPulse Studio",
