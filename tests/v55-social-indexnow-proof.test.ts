@@ -1,12 +1,19 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { NextRequest } from "next/server";
-import { buildArticleSocialPack, buildAuditSocialPack } from "@/lib/geo/social-pack";
-import { getIndexNowKey, submitUrlsToIndexNow, INDEXNOW_KEY_PATH } from "@/lib/indexnow";
-import { publishToTelegram } from "@/lib/global-publishers";
-import { GET as getIndexNowKeyRoute } from "@/app/geopulse-indexnow.txt/route";
-import { GET as getPublicProofRoute } from "@/app/api/public/proof/route";
-import { GET as getSitemapRoute } from "@/app/sitemap.xml/route";
 import type { GeoArticle } from "@/types/geo";
+
+const testDir = fs.mkdtempSync(path.join(os.tmpdir(), "geopulse-v55-test-"));
+process.env.GEOPULSE_DB_PATH = path.join(testDir, "v55.sqlite");
+
+const { buildArticleSocialPack, buildAuditSocialPack } = await import("@/lib/geo/social-pack");
+const { getIndexNowKey, submitUrlsToIndexNow, INDEXNOW_KEY_PATH } = await import("@/lib/indexnow");
+const { publishToTelegram } = await import("@/lib/global-publishers");
+const { GET: getIndexNowKeyRoute } = await import("@/app/geopulse-indexnow.txt/route");
+const { GET: getPublicProofRoute } = await import("@/app/api/public/proof/route");
+const { GET: getSitemapRoute } = await import("@/app/sitemap.xml/route");
 
 function makeArticle(overrides: Partial<GeoArticle> = {}): GeoArticle {
   return {

@@ -1,14 +1,21 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { buildOAuth1AuthorizationHeader, publishToX } from "@/lib/global-publishers";
-import {
+import type { GeoArticle } from "@/types/geo";
+
+const testDir = fs.mkdtempSync(path.join(os.tmpdir(), "geopulse-v56-test-"));
+process.env.GEOPULSE_DB_PATH = path.join(testDir, "v56.sqlite");
+
+const { buildOAuth1AuthorizationHeader, publishToX } = await import("@/lib/global-publishers");
+const {
   autoFulfillInboundAuditLead,
   buildPersonalizedAuditEmail,
   captureInboundAuditLead,
   createOutreachLead,
   updateOutreachEmailConfig,
-} from "@/lib/outreach";
-import { createUser, findUserByEmail, getDb } from "@/lib/db";
-import type { GeoArticle } from "@/types/geo";
+} = await import("@/lib/outreach");
+const { createUser, findUserByEmail, getDb } = await import("@/lib/db");
 
 function makeArticle(): GeoArticle {
   return {
@@ -134,7 +141,6 @@ describe("v5.6 X API v2 Official Publisher & Mode A Opt-In Auto-Fulfill", () => 
       dailyLimit: 100,
     });
 
-    // 1. Unconsented manual lead must NEVER be auto-sent
     const manualLead = createOutreachLead(owner.id, {
       companyName: "Cold Target Co",
       email: `cold-${Date.now()}@example.com`,
@@ -149,7 +155,6 @@ describe("v5.6 X API v2 Official Publisher & Mode A Opt-In Auto-Fulfill", () => 
     expect(coldRes.sent).toBe(false);
     expect(coldRes.reason).toBe("not_inbound_audit");
 
-    // 2. Consented inbound audit lead auto-delivers via Resend
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ id: "re_msg_v56_auto_001" }), {
         status: 200,
@@ -158,8 +163,9 @@ describe("v5.6 X API v2 Official Publisher & Mode A Opt-In Auto-Fulfill", () => 
     );
     vi.stubGlobal("fetch", mockFetch);
 
-    // Clear recent attempt timing if any
-    getDb().prepare("DELETE FROM email_send_attempts WHERE created_at > ?").run(new Date(Date.now() - 5000).toISOString());
+    getDb()
+      .prepare("DELETE FROM email_send_attempts WHERE created_at > ?")
+      .run(new Date(Date.now() - 5000).toISOString());
 
     const optedLead = captureInboundAuditLead({
       email: `opted-${Date.now()}@example.com`,
@@ -185,7 +191,6 @@ describe("v5.6 X API v2 Official Publisher & Mode A Opt-In Auto-Fulfill", () => 
     });
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    // Reset provider to none so subsequent tests stay isolated
     updateOutreachEmailConfig({ provider: "none" });
   });
 });
