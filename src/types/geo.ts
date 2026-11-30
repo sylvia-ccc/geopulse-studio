@@ -231,6 +231,8 @@ export type PlatformAccountType =
   | "telegram"
   | "x_twitter"
   | "wechat_official"
+  | "mastodon"
+  | "cnblogs"
   | "telegraph"
   | "github_pages"
   | "hashnode"

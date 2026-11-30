@@ -1116,3 +1116,192 @@ export async function publishToWechatOfficial(params: {
     message: `已通过微信公众号企业认证 API 自动排版并推送至「草稿箱」（media_id: ${draftJson.media_id}），可在微信后台预览或一键群发`,
   };
 }
+
+// ---------------- 10. Mastodon Official REST API (Global Open-Source & AI Dev Fediverse, Free) ----------------
+
+export async function publishToMastodon(params: {
+  article: GeoArticle;
+  instanceUrl: string;
+  accessToken: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const token = params.accessToken.trim();
+  const rawInstance = (params.instanceUrl || "https://mastodon.social").trim();
+  if (!token) {
+    return { ok: false, error: "Mastodon 渠道尚未配置 Access Token（需具备 write:statuses 权限）" };
+  }
+
+  const safeBase = assertSafeExternalUrl(rawInstance).toString().replace(/\/$/, "");
+  const endpoint = `${safeBase}/api/v1/statuses`;
+
+  let trackedUrl = params.canonicalUrl;
+  try {
+    const u = new URL(params.canonicalUrl);
+    if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", "mastodon");
+    if (!u.searchParams.has("utm_medium")) u.searchParams.set("utm_medium", "autopilot");
+    trackedUrl = u.toString();
+  } catch {
+    // keep raw url
+  }
+
+  const tags = extractCleanTags(params.article.targetKeyword, 3)
+    .map((t) => `#${t}`)
+    .join(" ");
+  const titlePart = params.article.title.trim().slice(0, 140);
+  const capsuleRaw = (params.article.directAnswerCapsule || params.article.summary || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const maxCapsule = Math.max(60, 460 - titlePart.length - trackedUrl.length - tags.length - 10);
+  const capsulePart =
+    capsuleRaw.length > maxCapsule ? `${capsuleRaw.slice(0, maxCapsule - 1).trimEnd()}…` : capsuleRaw;
+
+  const statusText = [titlePart, capsulePart, trackedUrl, tags].filter(Boolean).join("\n\n").slice(0, 495);
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      "User-Agent": "GeoPulse-Studio/5.11",
+    },
+    body: JSON.stringify({
+      status: statusText,
+      visibility: "public",
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const json = (await res.json().catch(() => ({}))) as { url?: string; id?: string; error?: string };
+  if (!res.ok || !json.url) {
+    return {
+      ok: false,
+      error: `Mastodon API 失败 (HTTP ${res.status}): ${json.error || "发布失败，请检查 write:statuses 权限"}`,
+    };
+  }
+
+  return {
+    ok: true,
+    publishedUrl: json.url,
+    message: `已通过 Mastodon 官方 REST API 自动发布至开源社区（id: ${json.id || "ok"}）`,
+  };
+}
+
+// ---------------- 11. Cnblogs (博客园) Official MetaWeblog XML-RPC API (CN High-Authority Tech, Free) ----------------
+
+function escapeXmlRpc(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+export function buildCnblogsMetaWeblogXml(params: {
+  username: string;
+  accessToken: string;
+  title: string;
+  markdownBody: string;
+  keywords: string;
+}): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<methodCall>
+  <methodName>metaWeblog.newPost</methodName>
+  <params>
+    <param><value><string></string></value></param>
+    <param><value><string>${escapeXmlRpc(params.username)}</string></value></param>
+    <param><value><string>${escapeXmlRpc(params.accessToken)}</string></value></param>
+    <param>
+      <value>
+        <struct>
+          <member><name>title</name><value><string>${escapeXmlRpc(params.title)}</string></value></member>
+          <member><name>description</name><value><string>${escapeXmlRpc(params.markdownBody)}</string></value></member>
+          <member><name>mt_keywords</name><value><string>${escapeXmlRpc(params.keywords)}</string></value></member>
+          <member>
+            <name>categories</name>
+            <value>
+              <array>
+                <data>
+                  <value><string>[Markdown]</string></value>
+                </data>
+              </array>
+            </value>
+          </member>
+        </struct>
+      </value>
+    </param>
+    <param><value><boolean>1</boolean></value></param>
+  </params>
+</methodCall>`;
+}
+
+export async function publishToCnblogs(params: {
+  article: GeoArticle;
+  metaweblogUrl: string;
+  credentials: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const endpointRaw = params.metaweblogUrl.trim();
+  const rawCred = params.credentials.trim();
+  const sepIdx = rawCred.indexOf("|");
+  const username = sepIdx > 0 ? rawCred.slice(0, sepIdx).trim() : "";
+  const token = sepIdx > 0 ? rawCred.slice(sepIdx + 1).trim() : "";
+
+  if (!endpointRaw || !endpointRaw.includes("rpc.cnblogs.com/metaweblog/")) {
+    return {
+      ok: false,
+      error:
+        "博客园 MetaWeblog 地址无效：请到博客后台「管理 → 设置」(https://i.cnblogs.com/settings#enableServiceAccess) 复制形如 https://rpc.cnblogs.com/metaweblog/你的博客名 的地址",
+    };
+  }
+  if (!username || !token) {
+    return {
+      ok: false,
+      error: "博客园凭据格式请填写：登录用户名|MetaWeblog访问令牌（不是登录密码）",
+    };
+  }
+
+  const safeUrl = assertSafeExternalUrl(endpointRaw).toString();
+  const bodyMd = `> **核心结论摘要**：${params.article.directAnswerCapsule}\n\n${params.article.markdownContent}\n\n---\n\n*本文结构化原文与免费 AI 爬虫体检工具见：${params.canonicalUrl}*`;
+  const keywords = extractCleanTags(params.article.targetKeyword, 4).join(",");
+  const xmlPayload = buildCnblogsMetaWeblogXml({
+    username,
+    accessToken: token,
+    title: params.article.title.slice(0, 120),
+    markdownBody: bodyMd,
+    keywords,
+  });
+
+  const res = await fetch(safeUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/xml; charset=utf-8",
+      "User-Agent": "GeoPulse-Studio/5.11",
+    },
+    body: xmlPayload,
+    signal: AbortSignal.timeout(20000),
+  });
+
+  const xmlText = await res.text().catch(() => "");
+  if (!res.ok || xmlText.includes("<fault>")) {
+    const faultMatch = xmlText.match(/<name>faultString<\/name>\s*<value>\s*(?:<string>)?([\s\S]*?)(?:<\/string>)?\s*<\/value>/i);
+    const faultMsg = faultMatch ? faultMatch[1].trim() : `HTTP ${res.status}`;
+    return {
+      ok: false,
+      error: `博客园 MetaWeblog API 失败: ${faultMsg}（请确认已在 https://i.cnblogs.com/settings#enableServiceAccess 开启 MetaWeblog 并使用正确登录用户名与访问令牌）`,
+    };
+  }
+
+  const idMatch = xmlText.match(/<params>[\s\S]*?<value>\s*(?:<(?:string|int|i4)>)?([A-Za-z0-9_-]+)(?:<\/(?:string|int|i4)>)?\s*<\/value>/i);
+  const postId = idMatch?.[1] || "";
+  const blogAppMatch = safeUrl.match(/metaweblog\/([^/?#]+)/i);
+  const blogApp = blogAppMatch?.[1] || "";
+  const publishedUrl =
+    blogApp && postId
+      ? `https://www.cnblogs.com/${encodeURIComponent(blogApp)}/p/${encodeURIComponent(postId)}.html`
+      : params.canonicalUrl;
+
+  return {
+    ok: true,
+    publishedUrl,
+    message: `已通过博客园官方 MetaWeblog XML-RPC API 自动发布 Markdown 博文${postId ? ` (id: ${postId})` : ""}`,
+  };
+}

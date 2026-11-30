@@ -26,9 +26,11 @@ import { formatArticleForWechatHtml } from "./geo/wechat-formatter";
 import {
   extractCleanTags,
   publishToBluesky,
+  publishToCnblogs,
   publishToGhost,
   publishToGitHubPages,
   publishToHashnode,
+  publishToMastodon,
   publishToQiita,
   publishToTelegram,
   publishToTelegraph,
@@ -695,6 +697,24 @@ export async function dispatchAutoApiOrder(params: {
         authorFallback: account.handleOrDomain,
         canonicalUrl,
         baseUrl: cleanBase,
+      });
+    }
+
+    if (account.platformType === "mastodon") {
+      return await publishToMastodon({
+        article,
+        instanceUrl: account.endpointUrl || "https://mastodon.social",
+        accessToken: account.credential,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "cnblogs") {
+      return await publishToCnblogs({
+        article,
+        metaweblogUrl: account.endpointUrl,
+        credentials: account.credential,
+        canonicalUrl,
       });
     }
 
