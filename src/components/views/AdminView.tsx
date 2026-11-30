@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { TelemetryView } from "./TelemetryView";
 import { StripeAdminPanel } from "./StripeAdminPanel";
+import { ExecutiveAnalyticsView } from "./ExecutiveAnalyticsView";
 import {
   Ban,
   Check,
@@ -62,7 +63,9 @@ interface Props {
 }
 
 export function AdminView({ onRefreshGlobal, onNotify }: Props) {
-  const [subTab, setSubTab] = useState<"billing" | "accounts" | "orders" | "autopilot" | "telemetry">("billing");
+  const [subTab, setSubTab] = useState<
+    "executive" | "billing" | "accounts" | "orders" | "autopilot" | "telemetry"
+  >("executive");
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -366,6 +369,16 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
         <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1 text-xs font-bold shadow-2xs">
           <button
             type="button"
+            onClick={() => setSubTab("executive")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+              subTab === "executive" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            <Rocket className="h-3.5 w-3.5" />
+            全站数据大盘
+          </button>
+          <button
+            type="button"
             onClick={() => setSubTab("billing")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
               subTab === "billing" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
@@ -414,6 +427,8 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
           <button type="button" onClick={() => setSubTab("telemetry")} className={`rounded-lg px-3 py-2 ${subTab === "telemetry" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>真实访问与爬虫遥测</button>
         </div>
       </div>
+
+      {subTab === "executive" && <ExecutiveAnalyticsView onNotify={onNotify} />}
 
       {subTab === "telemetry" && <TelemetryView />}
 

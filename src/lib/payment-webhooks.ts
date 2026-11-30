@@ -453,7 +453,7 @@ export function claimPendingPaymentCodesForUser(
 
   for (const row of rows) {
     const action = String(row.action_taken || "");
-    const match = action.match(/GP-[A-Z]+-[A-F0-9]{4}-[A-F0-9]{4}/);
+    const match = action.match(/GP-[A-Z]+(?:-[A-F0-9]{4}){2,6}/);
     if (!match) continue;
     const code = match[0];
     const redeemed = redeemActivationCode(userId, code);

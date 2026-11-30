@@ -272,7 +272,7 @@ export function MarketplaceView({
             <input
               value={redeemCode}
               onChange={(e) => setRedeemCode(e.target.value)}
-              placeholder="积分码，如 GP-CRD-2026-100C"
+              placeholder="请输入官方发放的积分充值码"
               className="w-48 rounded-lg border border-white/20 bg-slate-900/70 px-2.5 py-1.5 font-mono text-[11px] uppercase text-white placeholder:text-slate-400 outline-none focus:border-emerald-400"
             />
             <button

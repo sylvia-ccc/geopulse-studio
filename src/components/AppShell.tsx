@@ -267,7 +267,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "GeoPulse Studio"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v6.2 · Global"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v6.3 · Global"}
               </div>
             </div>
           </Link>

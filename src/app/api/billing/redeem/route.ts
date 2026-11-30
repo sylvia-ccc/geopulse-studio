@@ -1,22 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
-import { PLAN_QUOTAS, sanitizeUser } from "@/lib/auth";
+import { isDemoUser, PLAN_QUOTAS, sanitizeUser } from "@/lib/auth";
 import { findUserById, redeemActivationCode } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const redeemSchema = z.object({
-  code: z.string().min(6, "请输入完整的商用激活码").max(64),
+  code: z.string().trim().min(6, "请输入完整的商用激活码").max(64),
 });
 
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
+  if (isDemoUser(user)) {
+    return NextResponse.json({ error: "演示账号不可使用激活码，请使用个人账号" }, { status: 403 });
+  }
 
-  const rl = checkRateLimit({ key: `redeem:${user.id}`, limit: 10, windowMs: 60_000 });
-  if (!rl.allowed) {
+  const ip = getClientIp(req.headers);
+  const userRl = checkRateLimit({ key: `redeem:user:${user.id}`, limit: 5, windowMs: 10 * 60_000 });
+  const ipRl = checkRateLimit({ key: `redeem:ip:${ip}`, limit: 10, windowMs: 10 * 60_000 });
+  if (!userRl.allowed || !ipRl.allowed) {
+    const retryAfter = Math.max(userRl.retryAfterSec, ipRl.retryAfterSec);
     return NextResponse.json(
-      { error: `尝试过于频繁，请 ${rl.retryAfterSec} 秒后再试` },
+      { error: `兑换尝试过于频繁，请 ${retryAfter} 秒后再试` },
       { status: 429 }
     );
   }

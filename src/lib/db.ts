@@ -1233,7 +1233,9 @@ export function createRedemptionCodes(params: {
     const id = newId("cd");
     const randA = crypto.randomBytes(2).toString("hex").toUpperCase();
     const randB = crypto.randomBytes(2).toString("hex").toUpperCase();
-    const code = `GP-${prefix}-${randA}-${randB}`;
+    const randC = crypto.randomBytes(2).toString("hex").toUpperCase();
+    const randD = crypto.randomBytes(2).toString("hex").toUpperCase();
+    const code = `GP-${prefix}-${randA}-${randB}-${randC}-${randD}`;
     getDb()
       .prepare(
         `INSERT INTO redemption_codes (id, code, code_type, plan, duration_days, credits_amount, status, note, created_at)
@@ -1293,63 +1295,86 @@ export function redeemActivationCode(
   const now = new Date();
   const db = getDb();
 
-  db.prepare(
-    `UPDATE redemption_codes SET status = 'redeemed', redeemed_by_user_id = ?, redeemed_by_email = ?, redeemed_at = ?
-     WHERE id = ? AND status = 'active'`
-  ).run(user.id, user.email, now.toISOString(), rec.id);
+  // Atomic single-use redemption guard: claim row ONLY if still active inside a SAVEPOINT,
+  // preventing concurrent double-redemption or partial credit writes.
+  db.exec("SAVEPOINT redeem_code_tx");
+  try {
+    const upd = db
+      .prepare(
+        `UPDATE redemption_codes SET status = 'redeemed', redeemed_by_user_id = ?, redeemed_by_email = ?, redeemed_at = ?
+         WHERE id = ? AND status = 'active'`
+      )
+      .run(user.id, user.email, now.toISOString(), rec.id);
+    if (upd.changes !== 1) {
+      db.exec("ROLLBACK TO SAVEPOINT redeem_code_tx");
+      db.exec("RELEASE SAVEPOINT redeem_code_tx");
+      return { ok: false, error: "该激活码已被使用或已失效" };
+    }
 
-  let nextBalance = user.creditsBalance ?? 0;
-  if (rec.creditsAmount > 0) {
-    nextBalance += rec.creditsAmount;
-    db.prepare("UPDATE users SET credits_balance = ? WHERE id = ?").run(nextBalance, user.id);
-    db.prepare(
-      `INSERT INTO credit_transactions (id, user_id, delta, balance_after, reason, ref_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      newId("ctx"),
-      user.id,
-      rec.creditsAmount,
-      nextBalance,
-      rec.codeType === "credits" ? `积分卡密充值（${rec.code}）` : `套餐激活赠送发布积分（${rec.code}）`,
-      rec.id,
-      now.toISOString()
+    let nextBalance = user.creditsBalance ?? 0;
+    if (rec.creditsAmount > 0) {
+      db.prepare("UPDATE users SET credits_balance = credits_balance + ? WHERE id = ?").run(
+        rec.creditsAmount,
+        user.id
+      );
+      const balRow = db.prepare("SELECT credits_balance FROM users WHERE id = ?").get(user.id);
+      nextBalance = Number(balRow?.credits_balance ?? nextBalance + rec.creditsAmount);
+      db.prepare(
+        `INSERT INTO credit_transactions (id, user_id, delta, balance_after, reason, ref_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        newId("ctx"),
+        user.id,
+        rec.creditsAmount,
+        nextBalance,
+        rec.codeType === "credits" ? `积分卡密充值（${rec.code}）` : `套餐激活赠送发布积分（${rec.code}）`,
+        rec.id,
+        now.toISOString()
+      );
+    }
+
+    if (rec.codeType === "credits") {
+      db.exec("RELEASE SAVEPOINT redeem_code_tx");
+      return {
+        ok: true,
+        codeType: "credits",
+        plan: user.plan,
+        expiresAt: user.planExpiresAt,
+        durationDays: 0,
+        creditsAdded: rec.creditsAmount,
+        creditsBalance: nextBalance,
+      };
+    }
+
+    const baseDate =
+      user.planExpiresAt && new Date(user.planExpiresAt).getTime() > now.getTime()
+        ? new Date(user.planExpiresAt)
+        : now;
+    const expiresAt = new Date(
+      baseDate.getTime() + rec.durationDays * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    db.prepare("UPDATE users SET plan = ?, plan_expires_at = ? WHERE id = ?").run(
+      rec.plan,
+      expiresAt,
+      user.id
     );
-  }
 
-  if (rec.codeType === "credits") {
+    db.exec("RELEASE SAVEPOINT redeem_code_tx");
     return {
       ok: true,
-      codeType: "credits",
-      plan: user.plan,
-      expiresAt: user.planExpiresAt,
-      durationDays: 0,
+      codeType: "plan",
+      plan: rec.plan,
+      expiresAt,
+      durationDays: rec.durationDays,
       creditsAdded: rec.creditsAmount,
       creditsBalance: nextBalance,
     };
+  } catch (err) {
+    db.exec("ROLLBACK TO SAVEPOINT redeem_code_tx");
+    db.exec("RELEASE SAVEPOINT redeem_code_tx");
+    throw err;
   }
-
-  const baseDate =
-    user.planExpiresAt && new Date(user.planExpiresAt).getTime() > now.getTime()
-      ? new Date(user.planExpiresAt)
-      : now;
-  const expiresAt = new Date(
-    baseDate.getTime() + rec.durationDays * 24 * 60 * 60 * 1000
-  ).toISOString();
-
-  updateUserSettings(user.id, {
-    plan: rec.plan,
-    planExpiresAt: expiresAt,
-  });
-
-  return {
-    ok: true,
-    codeType: "plan",
-    plan: rec.plan,
-    expiresAt,
-    durationDays: rec.durationDays,
-    creditsAdded: rec.creditsAmount,
-    creditsBalance: nextBalance,
-  };
 }
 
 function seedDefaultPlatformAccountsIfEmpty(db: SqliteDatabase) {
@@ -1440,14 +1465,13 @@ function seedDefaultPlatformAccountsIfEmpty(db: SqliteDatabase) {
     );
   }
 
-  // Also ensure a sample credit top-up code exists for testing
-  const hasCrd = db.prepare("SELECT id FROM redemption_codes WHERE code = 'GP-CRD-2026-100C'").get();
-  if (!hasCrd) {
-    db.prepare(
-      `INSERT INTO redemption_codes (id, code, code_type, plan, duration_days, credits_amount, status, note, created_at)
-       VALUES (?, 'GP-CRD-2026-100C', 'credits', 'free', 0, 100, 'active', '100 积分托管代发体验充值码', ?)`
-    ).run(newId("cd"), now);
-  }
+  // Security invariant: never auto-seed predictable demo redemption codes; revoke any legacy copies.
+  db.prepare(
+    `UPDATE redemption_codes
+     SET status = 'revoked'
+     WHERE code IN ('GP-CRD-2026-100C', 'GP-PRO-2026-DEMO', 'GP-ENT-2026-VIP1')
+       AND status = 'active'`
+  ).run();
 }
 
 export function listAllUsersForAdmin() {
@@ -1871,13 +1895,5 @@ function seedDemoDataIfEmpty(db: SqliteDatabase) {
     );
   }
 
-  // Seed 2 sample commercial activation codes for testing the licensing workflow
-  db.prepare(
-    `INSERT INTO redemption_codes (id, code, plan, duration_days, status, note, created_at)
-     VALUES (?, 'GP-PRO-2026-DEMO', 'pro', 30, 'active', '商用演示月卡激活码', ?)`
-  ).run(newId("cd"), now);
-  db.prepare(
-    `INSERT INTO redemption_codes (id, code, plan, duration_days, status, note, created_at)
-     VALUES (?, 'GP-ENT-2026-VIP1', 'enterprise', 365, 'active', '机构旗舰年卡示例', ?)`
-  ).run(newId("cd"), now);
+  // Security invariant: never auto-seed hardcoded activation codes in fresh databases.
 }

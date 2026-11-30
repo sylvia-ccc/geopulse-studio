@@ -459,7 +459,7 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
             <input
               value={redeemCode}
               onChange={(e) => setRedeemCode(e.target.value)}
-              placeholder="输入激活码，如 GP-PRO-2026-DEMO"
+              placeholder="请输入官方发放的套餐激活码"
               className="w-56 rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs uppercase outline-none focus:border-indigo-500"
             />
             <button

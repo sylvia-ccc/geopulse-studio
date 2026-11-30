@@ -9,7 +9,7 @@ export async function GET() {
     {
       status: dbOk ? "ok" : "degraded",
       service: "geopulse-studio",
-      version: "6.2.0",
+      version: "6.3.0",
       database: dbOk ? "connected" : "error",
       uptimeSec: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
