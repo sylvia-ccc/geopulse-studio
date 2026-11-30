@@ -71,8 +71,9 @@ export function formatArticleForWechatHtml(params: {
   if (params.directAnswerCapsule?.trim()) {
     blocks.push(
       `<section style="margin:0 0 20px 0;padding:16px 18px;background:#eef2ff;border-left:4px solid #4f46e5;border-radius:8px;">
-        <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#3730a3;letter-spacing:0.5px;">核心结论摘要</p>
-        <p style="margin:0;font-size:14px;line-height:1.75;color:#1e293b;">${formatInlineMarkdown(params.directAnswerCapsule.trim())}</p>
+        <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#3730a3;letter-spacing:0.5px;">核心结论摘要（10 秒速览）</p>
+        <p style="margin:0 0 8px 0;font-size:14px;line-height:1.75;color:#1e293b;">${formatInlineMarkdown(params.directAnswerCapsule.trim())}</p>
+        <p style="margin:0;font-size:12px;line-height:1.6;color:#4338ca;font-weight:600;">👉 想知道你的官网在 ChatGPT / DeepSeek / 腾讯元宝眼里的真实得分？文末附「3 秒免费 AI 爬虫体检工具 + 可复制修复代码」。</p>
       </section>`
     );
   }
@@ -202,11 +203,29 @@ export function formatArticleForWechatHtml(params: {
 
   if (params.canonicalUrl) {
     const brand = escapeHtml(params.brandName || "GeoPulse Studio");
-    const urlEsc = escapeHtml(params.canonicalUrl);
+    let trackedCanonical = params.canonicalUrl;
+    let auditUrl = "https://geo.workagentpro.com/audit?lang=zh&utm_source=wechat&utm_medium=article";
+    let benchmarkUrl = "https://geo.workagentpro.com/benchmarks?lang=zh&utm_source=wechat&utm_medium=article";
+    try {
+      const u = new URL(params.canonicalUrl);
+      if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", "wechat");
+      if (!u.searchParams.has("utm_medium")) u.searchParams.set("utm_medium", "article");
+      trackedCanonical = u.toString();
+      auditUrl = `${u.origin}/audit?lang=zh&utm_source=wechat&utm_medium=article`;
+      benchmarkUrl = `${u.origin}/benchmarks?lang=zh&utm_source=wechat&utm_medium=article`;
+    } catch {
+      // keep fallback URLs
+    }
+    const urlEsc = escapeHtml(trackedCanonical);
+    const auditEsc = escapeHtml(auditUrl);
+    const benchEsc = escapeHtml(benchmarkUrl);
     blocks.push(
-      `<section style="margin:24px 0 0 0;padding:14px 16px;background:#0f172a;border-radius:10px;color:#f8fafc;">
-        <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#34d399;">${brand} · 免费工具与原文溯源</p>
-        <p style="margin:0;font-size:13px;line-height:1.7;color:#cbd5e1;">点击底部「阅读原文」或复制下方链接到浏览器打开完整实测页面与免费 AI 爬虫体检工具：<br/>${urlEsc}</p>
+      `<section style="margin:26px 0 0 0;padding:18px 18px;background:#0f172a;border-radius:12px;color:#f8fafc;">
+        <p style="margin:0 0 10px 0;font-size:14px;font-weight:700;color:#34d399;letter-spacing:0.3px;">🎁 ${brand} · 读者专属免费工具与落地福利</p>
+        <p style="margin:0 0 8px 0;font-size:13px;line-height:1.75;color:#e2e8f0;"><strong style="color:#ffffff;">① 3 秒免费网站 AI 爬虫体检（免注册）：</strong>复制下方链接到浏览器，输入你的公司官网，当场查看 robots.txt / llms.txt / JSON-LD 得分并一键生成修复代码：<br/><span style="color:#93c5fd;">${auditEsc}</span></p>
+        <p style="margin:0 0 8px 0;font-size:13px;line-height:1.75;color:#e2e8f0;"><strong style="color:#ffffff;">② 2026 全球 30 家头部 AI 官网实测榜：</strong>看看 OpenAI、Supabase、Cloudflare 如何配置爬虫策略：<br/><span style="color:#93c5fd;">${benchEsc}</span></p>
+        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.75;color:#fde68a;"><strong style="color:#fef08a;">③ 领《企业官网 15 分钟 GEO 改造清单》：</strong>在公众号后台直接回复关键词 <strong>「体检」</strong> 或 <strong>「GEO」</strong>，即可获取完整配置模板；如需企业级定制智能体与整站 GEO 落地陪跑，也可直接留言沟通。</p>
+        <p style="margin:0;padding-top:8px;border-top:1px solid #334155;font-size:12px;line-height:1.65;color:#94a3b8;">完整实测原文与结构化数据溯源（点击左下角「阅读原文」直达）：<br/>${urlEsc}</p>
       </section>`
     );
   }
