@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import type { BrandProfile, GeoArticle } from "@/types/geo";
 import { markdownToCleanHtml } from "./geo/generator";
-import { formatArticleForWechatHtml } from "./geo/wechat-formatter";
+import { formatArticleForWechatHtml, isArticleSuitableForWechat } from "./geo/wechat-formatter";
 import { assertSafeExternalUrl } from "./ssrf";
 
 export interface GlobalPublishResult {
@@ -1055,6 +1055,15 @@ export async function publishToWechatOfficial(params: {
     };
   }
 
+  // Language guard: prevent pure-English articles from being auto-pushed to a Chinese WeChat Official Account
+  if (!isArticleSuitableForWechat(params.article.title, params.article.markdownContent)) {
+    return {
+      ok: false,
+      error:
+        "公众号中文渠道门禁：检测到当前文章为纯英文或中文占比过低，已自动拦截避免推送到中文公众号（请使用中文标题与中文正文）。",
+    };
+  }
+
   // Step 1: Acquire stable access_token (WeChat official recommended endpoint)
   const tokenRes = await fetch("https://api.weixin.qq.com/cgi-bin/stable_token", {
     method: "POST",
@@ -1138,6 +1147,16 @@ export async function publishToWechatOfficial(params: {
     .trim()
     .slice(0, 118);
 
+  let wechatSourceUrl = params.canonicalUrl;
+  try {
+    const u = new URL(params.canonicalUrl);
+    if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", "wechat");
+    if (!u.searchParams.has("utm_medium")) u.searchParams.set("utm_medium", "read_more");
+    wechatSourceUrl = u.toString();
+  } catch {
+    // keep raw canonicalUrl
+  }
+
   const draftRes = await fetch(
     `https://api.weixin.qq.com/cgi-bin/draft/add?access_token=${encodeURIComponent(accessToken)}`,
     {
@@ -1150,7 +1169,7 @@ export async function publishToWechatOfficial(params: {
             author: trimWechatAuthor(params.authorFallback || params.brand?.name || "WorkAgent GEO"),
             digest,
             content: htmlContent,
-            content_source_url: params.canonicalUrl,
+            content_source_url: wechatSourceUrl,
             thumb_media_id: thumbMediaId,
             need_open_comment: 1,
             only_fans_can_comment: 0,

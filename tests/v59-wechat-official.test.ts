@@ -137,7 +137,7 @@ describe("v5.9.0 WeChat Official Account formatter, API publisher, and rich-HTML
       if (url.includes("/cgi-bin/draft/add")) {
         const body = JSON.parse(String(init?.body || "{}"));
         expect(["thumb_perm_999", "existing_thumb_1"]).toContain(body.articles[0].thumb_media_id);
-        expect(body.articles[0].content_source_url).toBe("https://geo.workagentpro.com/p/geo-wechat-guide");
+        expect(body.articles[0].content_source_url).toBe("https://geo.workagentpro.com/p/geo-wechat-guide?utm_source=wechat&utm_medium=read_more");
         expect(body.articles[0].content).toContain("<table style=");
         return new Response(JSON.stringify({ media_id: "draft_media_777" }), {
           status: 200,

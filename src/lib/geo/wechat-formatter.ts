@@ -9,20 +9,48 @@ function escapeHtml(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
-function formatInlineMarkdown(raw: string): string {
+/**
+ * Prevents pure-English articles from being auto-pushed to a Chinese WeChat Official Account.
+ * Requires Chinese presence in the title and meaningful Chinese body copy.
+ */
+export function isArticleSuitableForWechat(title: string, markdownContent: string): boolean {
+  const titleCjk = (title.match(/[\u4e00-\u9fff]/g) || []).length;
+  const bodyCjk = (markdownContent.match(/[\u4e00-\u9fff]/g) || []).length;
+  const totalCjk = titleCjk + bodyCjk;
+  const latinWords = ((`${title} ${markdownContent}`).match(/[A-Za-z]{2,}/g) || []).length;
+  if (titleCjk < 2) return false;
+  if (totalCjk < 40) return false;
+  // Reject English-dominant posts that only have a tiny Chinese subtitle
+  if (latinWords > 120 && totalCjk < latinWords * 0.6) return false;
+  return true;
+}
+
+function formatInlineMarkdown(raw: string, opts?: { compactLinks?: boolean }): string {
   let out = escapeHtml(raw);
   // Inline code
   out = out.replace(
     /`([^`]+)`/g,
-    '<code style="background:#f1f5f9;color:#4338ca;padding:2px 6px;border-radius:4px;font-size:13px;font-family:Menlo,Consolas,monospace;">$1</code>'
+    '<code style="background:#f1f5f9;color:#4338ca;padding:1px 5px;border-radius:4px;font-size:12px;font-family:Menlo,Consolas,monospace;">$1</code>'
   );
   // Bold
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:#0f172a;font-weight:700;">$1</strong>');
-  // Markdown links -> WeChat strips external links in body, so render clean readable label + URL note
-  out = out.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    '<span style="color:#4338ca;font-weight:600;">$1</span><span style="color:#64748b;font-size:12px;">（$2）</span>'
-  );
+  // Italic (single asterisk, excluding bold)
+  out = out.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em style="color:#334155;font-style:italic;">$1</em>');
+  // Markdown links -> WeChat strips external links in body; keep table cells compact so mobile tables never break
+  if (opts?.compactLinks) {
+    out = out.replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<span style="color:#4338ca;font-weight:600;">$1</span>'
+    );
+  } else {
+    out = out.replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      (_m, label: string, url: string) => {
+        const shortUrl = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+        return `<span style="color:#4338ca;font-weight:600;">${label}</span><span style="color:#64748b;font-size:12px;">（${shortUrl}）</span>`;
+      }
+    );
+  }
   return out;
 }
 
@@ -36,7 +64,7 @@ function renderMarkdownTable(lines: string[]): string {
   const thHtml = header
     .map(
       (c) =>
-        `<th style="border:1px solid #cbd5e1;background:#eef2ff;color:#1e1b4b;padding:8px 10px;text-align:left;font-size:13px;font-weight:700;">${formatInlineMarkdown(c)}</th>`
+        `<th style="border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a;padding:7px 8px;text-align:left;font-size:12px;font-weight:700;word-break:break-word;">${formatInlineMarkdown(c, { compactLinks: true })}</th>`
     )
     .join("");
   const trHtml = bodyRows
@@ -45,13 +73,13 @@ function renderMarkdownTable(lines: string[]): string {
         `<tr style="background:${rIdx % 2 === 0 ? "#ffffff" : "#f8fafc"};">${cells
           .map(
             (c) =>
-              `<td style="border:1px solid #e2e8f0;padding:8px 10px;font-size:13px;color:#334155;line-height:1.55;">${formatInlineMarkdown(c)}</td>`
+              `<td style="border:1px solid #e2e8f0;padding:7px 8px;font-size:12px;color:#334155;line-height:1.5;word-break:break-word;">${formatInlineMarkdown(c, { compactLinks: true })}</td>`
           )
           .join("")}</tr>`
     )
     .join("");
 
-  return `<section style="margin:18px 0;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table></section>`;
+  return `<section style="margin:18px 0;overflow-x:auto;-webkit-overflow-scrolling:touch;"><table style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;table-layout:auto;"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table></section>`;
 }
 
 /**
@@ -140,17 +168,22 @@ export function formatArticleForWechatHtml(params: {
     }
     flushTable();
 
+    if (trimmed === "---" || trimmed === "***") {
+      flushList();
+      blocks.push('<section style="margin:20px 0;border-top:1px solid #e2e8f0;"></section>');
+      continue;
+    }
     if (trimmed.startsWith("## ")) {
       flushList();
       blocks.push(
-        `<h2 style="margin:24px 0 12px 0;padding-left:12px;border-left:4px solid #4f46e5;font-size:18px;font-weight:700;color:#0f172a;line-height:1.4;">${formatInlineMarkdown(trimmed.slice(3))}</h2>`
+        `<h2 style="margin:26px 0 12px 0;padding:2px 0 2px 12px;border-left:4px solid #4f46e5;font-size:17px;font-weight:700;color:#0f172a;line-height:1.45;letter-spacing:0.3px;">${formatInlineMarkdown(trimmed.slice(3))}</h2>`
       );
       continue;
     }
     if (trimmed.startsWith("### ")) {
       flushList();
       blocks.push(
-        `<h3 style="margin:18px 0 8px 0;font-size:16px;font-weight:700;color:#1e293b;line-height:1.45;">${formatInlineMarkdown(trimmed.slice(4))}</h3>`
+        `<h3 style="margin:18px 0 8px 0;font-size:15px;font-weight:700;color:#1e293b;line-height:1.5;">${formatInlineMarkdown(trimmed.slice(4))}</h3>`
       );
       continue;
     }
@@ -161,18 +194,18 @@ export function formatArticleForWechatHtml(params: {
     if (trimmed.startsWith("> ")) {
       flushList();
       blocks.push(
-        `<blockquote style="margin:14px 0;padding:12px 16px;background:#f8fafc;border-left:3px solid #94a3b8;color:#475569;font-size:14px;line-height:1.75;">${formatInlineMarkdown(trimmed.slice(2))}</blockquote>`
+        `<blockquote style="margin:16px 0;padding:12px 16px;background:#f8fafc;border-left:3px solid #94a3b8;border-radius:6px;color:#475569;font-size:14px;line-height:1.8;">${formatInlineMarkdown(trimmed.slice(2))}</blockquote>`
       );
       continue;
     }
     const bulletMatch = trimmed.match(/^(?:[-*]|\d+\.)\s+(.+)$/);
     if (bulletMatch) {
-      listBuf.push(`<li style="margin:6px 0;">${formatInlineMarkdown(bulletMatch[1])}</li>`);
+      listBuf.push(`<li style="margin:7px 0;color:#262626;">${formatInlineMarkdown(bulletMatch[1])}</li>`);
       continue;
     }
     flushList();
     blocks.push(
-      `<p style="margin:0 0 14px 0;font-size:15px;line-height:1.85;color:#1e293b;letter-spacing:0.2px;">${formatInlineMarkdown(trimmed)}</p>`
+      `<p style="margin:0 0 15px 0;font-size:15px;line-height:1.85;color:#262626;letter-spacing:0.4px;text-align:justify;">${formatInlineMarkdown(trimmed)}</p>`
     );
   }
 
@@ -219,12 +252,14 @@ export function formatArticleForWechatHtml(params: {
     const urlEsc = escapeHtml(trackedCanonical);
     const auditEsc = escapeHtml(auditUrl);
     const benchEsc = escapeHtml(benchmarkUrl);
+    const brandDisplay =
+      brand === "WorkAgent GEO" ? "WorkAgent GEO（原 GeoPulse Studio）" : brand;
     blocks.push(
-      `<section style="margin:26px 0 0 0;padding:18px 18px;background:#0f172a;border-radius:12px;color:#f8fafc;">
-        <p style="margin:0 0 10px 0;font-size:14px;font-weight:700;color:#34d399;letter-spacing:0.3px;">🎁 ${brand} · 读者专属免费工具与落地福利</p>
-        <p style="margin:0 0 8px 0;font-size:13px;line-height:1.75;color:#e2e8f0;"><strong style="color:#ffffff;">① 30 秒免费测一测：你的网站会不会被 AI 收录（免注册）：</strong>复制下方链接到浏览器，输入你的公司官网，当场查看 ChatGPT / DeepSeek / 元宝抓取放行情况与得分，并一键生成修复代码：<br/><span style="color:#93c5fd;">${auditEsc}</span></p>
-        <p style="margin:0 0 8px 0;font-size:13px;line-height:1.75;color:#e2e8f0;"><strong style="color:#ffffff;">② 2026 全球 30 家头部 AI 官网实测榜：</strong>看看 OpenAI、Supabase、Cloudflare 如何配置爬虫策略：<br/><span style="color:#93c5fd;">${benchEsc}</span></p>
-        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.75;color:#fde68a;"><strong style="color:#fef08a;">③ 领《企业官网 15 分钟 GEO 改造清单》：</strong>在公众号后台直接回复关键词 <strong>「体检」</strong> 或 <strong>「GEO」</strong>，即可获取完整配置模板；如需企业级定制智能体与整站 GEO 落地陪跑，也可直接留言沟通。</p>
+      `<section style="margin:28px 0 0 0;padding:18px 18px;background:#0f172a;border-radius:12px;color:#f8fafc;">
+        <p style="margin:0 0 10px 0;font-size:14px;font-weight:700;color:#34d399;letter-spacing:0.3px;">📌 ${brandDisplay} · 读者专属免费工具</p>
+        <p style="margin:0 0 9px 0;font-size:13px;line-height:1.8;color:#e2e8f0;"><strong style="color:#ffffff;">① 30 秒免费测一测：你的网站会不会被 AI 收录（免注册）：</strong>点击文末左下角 <strong>「阅读原文」</strong>，或复制下方链接到浏览器打开，输入域名当场查看 DeepSeek / 豆包 / ChatGPT 抓取放行状态并解锁专属修复代码：<br/><span style="color:#93c5fd;">${auditEsc}</span></p>
+        <p style="margin:0 0 9px 0;font-size:13px;line-height:1.8;color:#e2e8f0;"><strong style="color:#ffffff;">② 2026 跨行业 80 家头部企业 AI 收录实测总榜：</strong>查看安克创新（95）、西门子（89）、泡泡玛特（49）、特斯拉（40）等 10 大行业完整实测：<br/><span style="color:#93c5fd;">${benchEsc}</span></p>
+        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.8;color:#fde68a;"><strong style="color:#fef08a;">③ 领《企业官网 15 分钟 GEO 改造清单》：</strong>在公众号后台直接回复关键词 <strong>「体检」</strong> 或 <strong>「GEO」</strong> 获取完整配置模板；免费注册账号即送 6 积分体验全行业精准写文。</p>
         <p style="margin:0;padding-top:8px;border-top:1px solid #334155;font-size:12px;line-height:1.65;color:#94a3b8;">完整实测原文与结构化数据溯源（点击左下角「阅读原文」直达）：<br/>${urlEsc}</p>
       </section>`
     );

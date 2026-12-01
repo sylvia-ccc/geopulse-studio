@@ -14,6 +14,7 @@ import { buildGeoJsonLd } from "./geo/schema";
 import { buildVerifiedAutopilotContent } from "./autopilot-content";
 import { submitUrlsToIndexNow } from "./indexnow";
 import { BENCHMARK_OBSERVATIONS, BENCHMARK_SNAPSHOT_DATE, type BenchmarkSiteObservation } from "./geo/benchmarks-dataset";
+import { isArticleSuitableForWechat } from "./geo/wechat-formatter";
 import { evaluateChannelPacing } from "./geo/channel-weights";
 import { inspectGeoArticleSafety } from "./content-safety";
 
@@ -407,10 +408,15 @@ export async function runNextAutopilotJob(params: {
         targetIds = selectAntiBanPacedAccounts(candidates, topic.language).eligible.map((a) => a.id);
       }
       const accounts: PlatformAccountWithSecret[] = [];
+      const wechatSafe = topic.language === "zh" && isArticleSuitableForWechat(article.title, article.markdownContent);
       for (const id of targetIds) {
         const account = getPlatformAccountWithSecret(id);
         if (!account || !account.enabled || account.deliveryMode !== "auto_api") {
           throw new Error(`目标渠道不可用：${id}`);
+        }
+        // Automatically skip Chinese-only channels for English / non-Chinese articles
+        if (!wechatSafe && (account.platformType === "wechat_official" || account.platformType === "cnblogs")) {
+          continue;
         }
         accounts.push(account);
       }
@@ -650,6 +656,60 @@ const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
     title: "Render（92 分）vs Datadog（69 分）：为什么有 /llms.txt 却少了 JSON-LD 依然丢 20 多分？",
     keyword: "Render Datadog 官网 JSON-LD llms.txt AI 收录 2026",
   },
+  {
+    slug: "cn-hardware-audit-anker-vs-dji-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "anker.com",
+    challengerDomain: "dji.com",
+    sectorLabel: "出海消费硬件与智能设备",
+    title: "安克创新（95 分）vs 大疆（61 分）：2026 出海硬件龙头官网 AI 搜索就绪度深度拆解",
+    keyword: "安克创新 大疆 官网 GEO llms.txt 实测对比 2026",
+  },
+  {
+    slug: "cn-ev-audit-siemens-vs-tesla-byd-2026",
+    language: "zh",
+    leaderDomain: "siemens.com",
+    challengerDomain: "tesla.com",
+    sectorLabel: "新能源车与工业智能制造",
+    title: "西门子（89 分）vs 特斯拉（40 分）与比亚迪（53 分）：制造业官网如何被 AI 优先推荐？",
+    keyword: "西门子 特斯拉 比亚迪 制造业官网 GEO 实测 2026",
+  },
+  {
+    slug: "cn-cultural-audit-popmart-vs-lego-moma-2026",
+    language: "zh",
+    leaderDomain: "popmart.com",
+    challengerDomain: "lego.com",
+    sectorLabel: "文创潮玩与博物馆 IP",
+    title: "泡泡玛特（49 分）vs 乐高（34 分）与 MoMA（26 分）：文创潮玩官网的 AI 收录盲区与 3 步修复",
+    keyword: "泡泡玛特 乐高 文创潮玩官网 GEO AI 收录 2026",
+  },
+  {
+    slug: "cn-edtech-audit-coursera-vs-duolingo-mayo-2026",
+    language: "zh",
+    leaderDomain: "coursera.org",
+    challengerDomain: "duolingo.com",
+    sectorLabel: "国际教育、医疗与专业咨询",
+    title: "Coursera（76 分）vs 多邻国（36 分）与梅奥诊所（40 分）：知识服务型官网 GEO 实测启示",
+    keyword: "Coursera 多邻国 教育医疗官网 GEO llms.txt 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-anker-vs-patagonia-2026",
+    language: "en",
+    leaderDomain: "anker.com",
+    challengerDomain: "patagonia.com",
+    sectorLabel: "Global Consumer Hardware & DTC",
+    title: "Anker (95/100) vs Patagonia (40/100): What DTC Brands Can Copy to Win AI Search in 2026",
+    keyword: "anker vs patagonia dtc ecommerce llms.txt ai search 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-siemens-vs-tesla-2026",
+    language: "en",
+    leaderDomain: "siemens.com",
+    challengerDomain: "tesla.com",
+    sectorLabel: "EV & Industrial Manufacturing",
+    title: "Siemens (89/100) vs Tesla (40/100): 2026 Industrial & EV AI Search Readiness Audit",
+    keyword: "siemens vs tesla ai crawler readiness llms.txt benchmark 2026",
+  },
 ];
 
 function formatObsRow(obs: BenchmarkSiteObservation, base: string, zh: boolean): string {
@@ -734,8 +794,8 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   const tableRows = [leader, challenger, ...peerRows].map((o) => formatObsRow(o, cleanBase, zh));
 
   const capsule = zh
-    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 60 家真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
-    : `In WorkAgent GEO's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across 60 websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
+    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 80 家 10 大行业真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
+    : `In WorkAgent GEO's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across 80 flagship websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
 
   const auditLink = `${cleanBase}/audit?${zh ? "" : "lang=en&"}utm_source=zero_token_spotlight&utm_campaign=${encodeURIComponent(nextSpec.slug)}`;
   const benchLink = `${cleanBase}/benchmarks${zh ? "?lang=zh" : ""}`;
