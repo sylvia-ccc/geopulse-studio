@@ -188,4 +188,23 @@ describe("v6.9.0 Fix-Kit Email Lead Magnet & High-Intent Demand Radar", () => {
     expect(delRes.status).toBe(200);
     expect((await delRes.json()).ok).toBe(true);
   });
+
+  it("splits multi-clause OR queries for Algolia/GitHub and rejects off-topic noise threads", () => {
+    expect(
+      radarLib.splitRadarTerms('llms.txt OR GPTBot OR "AI search" OR "extra"', 3)
+    ).toEqual(["llms.txt", "GPTBot", "AI search"]);
+
+    expect(
+      radarLib.isRelevantGeoThread("How to Get Your Product Cited by ChatGPT and Perplexity")
+    ).toBe(true);
+    expect(
+      radarLib.isRelevantGeoThread("独立站怎么让 DeepSeek 和豆包搜到官网？GEO 怎么优化？")
+    ).toBe(true);
+    expect(
+      radarLib.isRelevantGeoThread("由于所有国外 AI 都拒绝帮我处理 GTA6 文件，我被迫使用豆包")
+    ).toBe(false);
+    expect(
+      radarLib.isRelevantGeoThread("地图：面向外国人的中国古诗词学习站（诗韵 / Shiyun）")
+    ).toBe(false);
+  });
 });

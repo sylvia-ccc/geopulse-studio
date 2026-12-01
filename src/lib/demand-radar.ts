@@ -199,6 +199,36 @@ Once crawlability + JSON-LD + comparison tables are solid, tracking citations ma
 (Full disclosure: I built an MIT open-source 30s technical AI crawler checker — free, no signup, exports tailored robots.txt & /llms.txt fixes: ${auditUrl} | 60-site open benchmark: ${benchUrl})`;
 }
 
+export function splitRadarTerms(query: string, maxTerms = 3): string[] {
+  const parts = query
+    .split(/\s+OR\s+/i)
+    .map((p) => p.replace(/^["']+|["']+$/g, "").trim())
+    .filter((p) => p.length >= 2);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of parts) {
+    const key = p.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(p);
+    }
+    if (out.length >= maxTerms) break;
+  }
+  return out.length > 0 ? out : ["llms.txt", "GPTBot", "generative engine optimization"];
+}
+
+export function isRelevantGeoThread(title: string, snippet = ""): boolean {
+  const titleText = title.trim();
+  const combined = `${titleText} ${snippet}`.trim();
+  if (!titleText) return false;
+
+  // High-confidence GEO / AI crawler / AI visibility signals in title or combined text
+  const strongRx =
+    /llms\.txt|oai-searchbot|gptbot|perplexitybot|claudebot|generative engine optimi[sz]ation|ai search visibility|ai visibility|profound|otterly|peec ai|athenahq|scrunch|\bgeo\b.{0,28}(seo|ai|search|citation|visibility|tool|optimi[sz]|优化|收录|权重|工具)|(seo|geo|cite|cited|citation|rank|ranking|visibility|appear|recommend|crawl|crawler|index|indexed|收录|排名|爬虫|robots\.txt|json-ld|schema\.org|canonical|sitemap|搜不到).{0,48}(ai|llm|chatgpt|perplexity|claude|deepseek|豆包|元宝|kimi|geo)|(ai|llm|chatgpt|perplexity|claude|deepseek|豆包|元宝|kimi).{0,48}(seo|geo|cite|cited|citation|rank|ranking|visibility|crawl|crawler|index|indexed|robots\.txt|llms\.txt|收录|排名|推荐.*(官网|产品|公司|品牌)|官网.*推荐|搜不到)/i;
+
+  return strongRx.test(combined);
+}
+
 interface RawCandidate {
   externalId: string;
   platform: RadarPlatform;
@@ -209,9 +239,9 @@ interface RawCandidate {
   publishedAt: string;
 }
 
-async function fetchHackerNews(query: string): Promise<RawCandidate[]> {
+async function fetchHackerNewsSingle(term: string): Promise<RawCandidate[]> {
   try {
-    const url = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(query)}&tags=(story,ask_hn)&hitsPerPage=12`;
+    const url = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(term)}&tags=(story,ask_hn)&hitsPerPage=6`;
     const res = await fetch(url, {
       headers: { "User-Agent": "GeoPulse-DemandRadar/6.9" },
       signal: AbortSignal.timeout(8000),
@@ -244,10 +274,26 @@ async function fetchHackerNews(query: string): Promise<RawCandidate[]> {
   }
 }
 
-async function fetchGitHubIssues(query: string): Promise<RawCandidate[]> {
+async function fetchHackerNews(query: string): Promise<RawCandidate[]> {
+  const terms = splitRadarTerms(query, 3);
+  const batches = await Promise.all(terms.map((t) => fetchHackerNewsSingle(t)));
+  const seen = new Set<string>();
+  const out: RawCandidate[] = [];
+  for (const batch of batches) {
+    for (const item of batch) {
+      if (seen.has(item.externalId)) continue;
+      if (!isRelevantGeoThread(item.title, item.snippet)) continue;
+      seen.add(item.externalId);
+      out.push(item);
+    }
+  }
+  return out.slice(0, 12);
+}
+
+async function fetchGitHubIssuesSingle(term: string): Promise<RawCandidate[]> {
   try {
-    const q = `${query} is:issue state:open`;
-    const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=10`;
+    const q = `"${term.replace(/"/g, "")}" in:title is:issue state:open`;
+    const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=6`;
     const res = await fetch(url, {
       headers: {
         "User-Agent": "GeoPulse-DemandRadar/6.9",
@@ -283,6 +329,22 @@ async function fetchGitHubIssues(query: string): Promise<RawCandidate[]> {
   }
 }
 
+async function fetchGitHubIssues(query: string): Promise<RawCandidate[]> {
+  const terms = splitRadarTerms(query, 2);
+  const batches = await Promise.all(terms.map((t) => fetchGitHubIssuesSingle(t)));
+  const seen = new Set<string>();
+  const out: RawCandidate[] = [];
+  for (const batch of batches) {
+    for (const item of batch) {
+      if (seen.has(item.externalId)) continue;
+      if (!isRelevantGeoThread(item.title, item.snippet)) continue;
+      seen.add(item.externalId);
+      out.push(item);
+    }
+  }
+  return out.slice(0, 10);
+}
+
 async function fetchRedditSearch(query: string): Promise<RawCandidate[]> {
   try {
     const url = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&sort=new&t=month&limit=10`;
@@ -308,7 +370,11 @@ async function fetchRedditSearch(query: string): Promise<RawCandidate[]> {
     };
     return (data.data?.children || [])
       .map((c) => c.data)
-      .filter((d): d is NonNullable<typeof d> => Boolean(d?.title && d?.permalink))
+      .filter(
+        (d): d is NonNullable<typeof d> =>
+          Boolean(d?.title && d?.permalink) &&
+          isRelevantGeoThread(String(d?.title || ""), String(d?.selftext || ""))
+      )
       .map((d) => ({
         externalId: `reddit:${d.id}`,
         platform: "reddit" as const,
@@ -327,32 +393,47 @@ async function fetchRedditSearch(query: string): Promise<RawCandidate[]> {
 
 async function fetchDevToDiscussions(): Promise<RawCandidate[]> {
   try {
-    const res = await fetch("https://dev.to/api/articles?tag=seo&per_page=20", {
-      headers: { "User-Agent": "GeoPulse-DemandRadar/6.9" },
-      signal: AbortSignal.timeout(7000),
-    });
-    if (!res.ok) return [];
-    const rows = (await res.json()) as Array<{
-      id?: number;
-      title?: string;
-      url?: string;
-      description?: string;
-      published_at?: string;
-      user?: { username?: string };
-    }>;
-    const rx = /llms\.txt|geo|ai search|chatgpt|perplexity|gptbot|crawler|generative engine/i;
-    return rows
-      .filter((r) => r.user?.username !== "geopulse_research" && rx.test(`${r.title || ""} ${r.description || ""}`))
-      .slice(0, 8)
-      .map((r) => ({
-        externalId: `devto:${r.id}`,
-        platform: "devto" as const,
-        title: String(r.title || "").trim(),
-        url: String(r.url || ""),
-        author: String(r.user?.username || ""),
-        snippet: String(r.description || "").slice(0, 260),
-        publishedAt: String(r.published_at || new Date().toISOString()),
-      }));
+    const urls = [
+      "https://dev.to/api/articles?tag=seo&per_page=20",
+      "https://dev.to/api/articles?tag=ai&per_page=25",
+    ];
+    const batches = await Promise.all(
+      urls.map(async (u) => {
+        const res = await fetch(u, {
+          headers: { "User-Agent": "GeoPulse-DemandRadar/6.9" },
+          signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) return [];
+        return (await res.json()) as Array<{
+          id?: number;
+          title?: string;
+          url?: string;
+          description?: string;
+          published_at?: string;
+          user?: { username?: string };
+        }>;
+      })
+    );
+    const seen = new Set<number>();
+    const out: RawCandidate[] = [];
+    for (const rows of batches) {
+      for (const r of rows) {
+        if (!r.id || seen.has(r.id)) continue;
+        if (r.user?.username === "geopulse_research") continue;
+        if (!isRelevantGeoThread(String(r.title || ""), String(r.description || ""))) continue;
+        seen.add(r.id);
+        out.push({
+          externalId: `devto:${r.id}`,
+          platform: "devto" as const,
+          title: String(r.title || "").trim(),
+          url: String(r.url || ""),
+          author: String(r.user?.username || ""),
+          snippet: String(r.description || "").slice(0, 260),
+          publishedAt: String(r.published_at || new Date().toISOString()),
+        });
+      }
+    }
+    return out.slice(0, 10);
   } catch {
     return [];
   }
@@ -373,9 +454,8 @@ async function fetchV2exTopics(): Promise<RawCandidate[]> {
       created?: number;
       member?: { username?: string };
     }>;
-    const rx = /geo|seo|llms\.txt|deepseek|豆包|元宝|收录|爬虫|chatgpt|perplexity|推广|引流|官网/i;
     return rows
-      .filter((r) => rx.test(`${r.title || ""} ${r.content || ""}`))
+      .filter((r) => isRelevantGeoThread(String(r.title || ""), String(r.content || "")))
       .slice(0, 8)
       .map((r) => ({
         externalId: `v2ex:${r.id}`,
@@ -428,7 +508,7 @@ export async function runLiveDemandRadarScan(params: {
   const preset =
     RADAR_PRESETS.find((p) => p.id === params.presetId) || RADAR_PRESETS[0];
   const queryEn = (params.customQuery || "").trim() || preset.queryEn;
-  const ghQuery = (params.customQuery || "").trim() || "llms.txt OR GPTBot";
+  const ghQuery = (params.customQuery || "").trim() || preset.queryEn;
 
   const [hn, gh, reddit, devto, v2ex] = await Promise.all([
     fetchHackerNews(queryEn),
