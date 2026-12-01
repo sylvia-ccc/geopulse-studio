@@ -18,12 +18,18 @@ import {
 } from "./db";
 import { decryptSecret, encryptSecret } from "./crypto-vault";
 import { assertSafeExternalUrl } from "./ssrf";
+import {
+  formatSafetyBlockMessage,
+  inspectGeoArticleSafety,
+  requiresAdminReviewForChannel,
+} from "./content-safety";
 import { buildGeoJsonLd } from "./geo/schema";
 import { auditGeoContent } from "./geo/scorer";
 import { blendEngineWeights } from "./geo/weights";
 import { markdownToCleanHtml } from "./geo/generator";
 import { formatArticleForWechatHtml } from "./geo/wechat-formatter";
 import {
+  buildGeoAuditCtaMarkdown,
   extractCleanTags,
   publishToBluesky,
   publishToCnblogs,
@@ -316,6 +322,22 @@ export async function submitDistributionOrder(params: {
   | { ok: true; order: DistributionOrder; balanceAfter: number }
   | { ok: false; error: string }
 > {
+  const actor = findUserById(params.userId);
+  if (!actor) return { ok: false, error: "用户不存在" };
+  const brand = getBrandById(params.article.brandId);
+  const isAdmin = actor.role === "admin";
+
+  // 0. Mandatory pre-dispatch content safety check (BEFORE charging credits)
+  const safety = inspectGeoArticleSafety(params.article, {
+    brand,
+    mode: "external_dispatch",
+    isAdmin,
+  });
+  if (!safety.passed) {
+    return { ok: false, error: formatSafetyBlockMessage(safety) };
+  }
+
+  const forceAdminReview = requiresAdminReviewForChannel(actor.role, params.account.platformType);
   const orderId = newId("ord");
   const now = new Date().toISOString();
 
@@ -330,12 +352,16 @@ export async function submitDistributionOrder(params: {
     return { ok: false, error: charge.error };
   }
 
+  const initialAdminNote = forceAdminReview
+    ? "合规安全复核中：该平台官方自有渠道对非管理员账号开启人工审核，通过后发出，驳回自动全额退还积分"
+    : "";
+
   getDb()
     .prepare(
       `INSERT INTO distribution_orders (
         id, user_id, article_id, platform_account_id, platform_name, platform_type,
         delivery_mode, credits_charged, status, published_url, customer_note, admin_note, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', '', ?, '', ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending_review', '', ?, ?, ?, ?)`
     )
     .run(
       orderId,
@@ -344,16 +370,16 @@ export async function submitDistributionOrder(params: {
       params.account.id,
       params.account.name,
       params.account.platformType,
-      params.account.deliveryMode,
+      forceAdminReview ? "managed_review" : params.account.deliveryMode,
       params.account.creditCost,
       (params.customerNote || "").trim(),
+      initialAdminNote,
       now,
       now
     );
 
-  // 2. If auto_api, dispatch immediately!
-  if (params.account.deliveryMode === "auto_api") {
-    const brand = getBrandById(params.article.brandId);
+  // 2. If auto_api and NOT gated by regulated-channel review, dispatch immediately!
+  if (params.account.deliveryMode === "auto_api" && !forceAdminReview) {
     const dispatch = await dispatchAutoApiOrder({
       article: params.article,
       brand,
@@ -448,6 +474,32 @@ export async function submitGlobalBlastOrder(params: {
     return { ok: false, error: "请至少选择 1 个已上架的官方 API 自动直发渠道" };
   }
 
+  const actor = findUserById(params.userId);
+  if (!actor) return { ok: false, error: "用户不存在" };
+  const isAdmin = actor.role === "admin";
+  const brand = getBrandById(params.article.brandId);
+
+  // Mandatory pre-dispatch content safety check BEFORE charging credits
+  const safety = inspectGeoArticleSafety(params.article, {
+    brand,
+    mode: "external_dispatch",
+    isAdmin,
+  });
+  if (!safety.passed) {
+    return { ok: false, error: formatSafetyBlockMessage(safety) };
+  }
+
+  // Non-admin accounts cannot blindly auto-blast regulated brand-owned official accounts
+  const regulatedSelected = autoAccounts.filter((a) =>
+    requiresAdminReviewForChannel(actor.role, a.platformType)
+  );
+  if (regulatedSelected.length > 0) {
+    return {
+      ok: false,
+      error: `合规安全限制：${regulatedSelected.map((a) => a.name).join("、")} 属于平台高权重合规渠道，非管理员账号需在下方单渠道提交人工复核后发出，不可直接批量盲发。`,
+    };
+  }
+
   const originalCost = autoAccounts.reduce((acc, a) => acc + a.creditCost, 0);
   const discountFactor = autoAccounts.length >= 2 ? 0.8 : 1;
   const discountPercent = autoAccounts.length >= 2 ? 20 : 0;
@@ -467,7 +519,6 @@ export async function submitGlobalBlastOrder(params: {
     return { ok: false, error: charge.error };
   }
 
-  const brand = getBrandById(params.article.brandId);
   const now = new Date().toISOString();
   let totalRefunded = 0;
   let latestBalance = charge.balanceAfter;
@@ -752,7 +803,12 @@ export async function dispatchAutoApiOrder(params: {
           article: {
             title: article.title,
             published: true,
-            body_markdown: `> ${article.directAnswerCapsule}\n\n${article.markdownContent}`,
+            body_markdown: `> ${article.directAnswerCapsule}\n\n${article.markdownContent}${buildGeoAuditCtaMarkdown({
+              canonicalUrl,
+              title: article.title,
+              content: article.markdownContent,
+              source: "devto",
+            })}`,
             canonical_url: canonicalUrl,
             tags: extractCleanTags(article.targetKeyword, 4),
           },

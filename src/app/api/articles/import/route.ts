@@ -6,6 +6,8 @@ import { auditGeoContent } from "@/lib/geo/scorer";
 import { buildGeoJsonLd, buildSemanticArticleSlug } from "@/lib/geo/schema";
 import { blendEngineWeights } from "@/lib/geo/weights";
 import { parseExternalAiMarkdown } from "@/lib/geo/prompt-pack";
+import { formatSafetyBlockMessage, inspectArticleContentSafety } from "@/lib/content-safety";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { AIEngineId, ArticleArchetype } from "@/types/geo";
 
 const importSchema = z.object({
@@ -43,6 +45,16 @@ export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
 
+  if (user.role !== "admin") {
+    const rl = checkRateLimit({ key: `import:${user.id}`, limit: 10, windowMs: 60 * 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `导入频率超出安全限制，请 ${rl.retryAfterSec} 秒后再试` },
+        { status: 429 }
+      );
+    }
+  }
+
   try {
     const body = await req.json();
     const parsed = importSchema.safeParse(body);
@@ -75,6 +87,23 @@ export async function POST(req: NextRequest) {
     const finalMarkdown = extracted.markdownContent;
     const finalFaqs =
       parsed.data.faqs && parsed.data.faqs.length > 0 ? parsed.data.faqs : extracted.faqs;
+
+    const safety = inspectArticleContentSafety({
+      title: finalTitle,
+      summary: parsed.data.summary,
+      directAnswerCapsule: finalCapsule,
+      markdownContent: finalMarkdown,
+      faqs: finalFaqs,
+      brand,
+      mode: parsed.data.status === "published" ? "publish" : "draft",
+      isAdmin: user.role === "admin",
+    });
+    if (!safety.passed) {
+      return NextResponse.json(
+        { error: formatSafetyBlockMessage(safety), safety },
+        { status: 422 }
+      );
+    }
 
     const slug = buildSemanticArticleSlug({
       explicitSlug: parsed.data.slug,

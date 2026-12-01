@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { isDemoUser } from "@/lib/auth";
 import { getArticleById } from "@/lib/db";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   getPlatformAccountWithSecret,
   submitGlobalBlastOrder,
@@ -17,6 +19,18 @@ const blastSchema = z.object({
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
+  if (isDemoUser(user)) {
+    return NextResponse.json({ error: "演示账号不可使用全网一键联发" }, { status: 403 });
+  }
+  if (user.role !== "admin") {
+    const rl = checkRateLimit({ key: `blast:${user.id}`, limit: 4, windowMs: 60 * 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `批量联发频率超出平台防滥用限制，请 ${rl.retryAfterSec} 秒后再试` },
+        { status: 429 }
+      );
+    }
+  }
 
   const body = await req.json();
   const parsed = blastSchema.safeParse(body);

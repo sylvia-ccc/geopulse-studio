@@ -98,7 +98,7 @@ describe("v5.9.0 WeChat Official Account formatter, API publisher, and rich-HTML
 
     expect(html).not.toContain("<script>");
     expect(html).toContain("核心结论摘要");
-    expect(html).toContain("3 秒免费网站 AI 爬虫体检");
+    expect(html).toContain("30 秒免费测一测：你的网站会不会被 AI 收录");
     expect(html).toContain("utm_source=wechat");
     expect(html).toContain("「体检」");
     expect(html).toContain("<table style=");

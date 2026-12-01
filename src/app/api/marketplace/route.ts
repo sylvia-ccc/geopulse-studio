@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { isDemoUser } from "@/lib/auth";
 import { getArticleById } from "@/lib/db";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   getPlatformAccountWithSecret,
   listCreditTransactions,
@@ -31,6 +33,18 @@ const orderSchema = z.object({
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
+  if (isDemoUser(user)) {
+    return NextResponse.json({ error: "演示账号不可提交外部代发订单" }, { status: 403 });
+  }
+  if (user.role !== "admin") {
+    const rl = checkRateLimit({ key: `mkt:${user.id}`, limit: 6, windowMs: 60 * 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: `外部代发提交频率超出防滥用限制，请 ${rl.retryAfterSec} 秒后再试` },
+        { status: 429 }
+      );
+    }
+  }
 
   try {
     const body = await req.json();

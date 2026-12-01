@@ -17,6 +17,66 @@ export interface GlobalPublishError {
 
 export type GlobalPublishOutcome = GlobalPublishResult | GlobalPublishError;
 
+export function isMostlyChinese(text: string): boolean {
+  const cjk = (text.match(/[\u4e00-\u9fff]/g) || []).length;
+  return cjk >= 6;
+}
+
+export function buildTrackedAuditUrl(canonicalUrl: string, source: string, isZh: boolean): string {
+  try {
+    const origin = new URL(canonicalUrl).origin;
+    const lang = isZh ? "zh" : "en";
+    return `${origin}/audit?lang=${lang}&utm_source=${encodeURIComponent(source)}&utm_medium=article_footer&utm_campaign=30s_ai_audit`;
+  } catch {
+    return `https://geo.workagentpro.com/audit?lang=${isZh ? "zh" : "en"}&utm_source=${encodeURIComponent(source)}&utm_medium=article_footer&utm_campaign=30s_ai_audit`;
+  }
+}
+
+export function buildGeoAuditCtaMarkdown(params: {
+  canonicalUrl: string;
+  title: string;
+  content?: string;
+  source: string;
+}): string {
+  const isZh = isMostlyChinese(`${params.title} ${(params.content || "").slice(0, 300)}`);
+  const auditUrl = buildTrackedAuditUrl(params.canonicalUrl, params.source, isZh);
+  let benchUrl = `https://geo.workagentpro.com/benchmarks?lang=${isZh ? "zh" : "en"}&utm_source=${encodeURIComponent(params.source)}&utm_medium=article_footer`;
+  try {
+    const origin = new URL(params.canonicalUrl).origin;
+    benchUrl = `${origin}/benchmarks?lang=${isZh ? "zh" : "en"}&utm_source=${encodeURIComponent(params.source)}&utm_medium=article_footer`;
+  } catch {
+    // fallback
+  }
+
+  if (isZh) {
+    return [
+      "",
+      "---",
+      "",
+      "### 🔍 30 秒免费测一测：你的网站会被 ChatGPT / DeepSeek / 腾讯元宝收录吗？",
+      "",
+      "想知道你的官网有没有不小心屏蔽 AI 爬虫、缺少 `/llms.txt` 或结构化 `JSON-LD`？",
+      `👉 **[点击免费检测（30 秒出分 · 免注册 · 附可复制修复代码）](${auditUrl})**`,
+      "",
+      `- 📊 2026 全球 30 家头部 AI 官网实测榜：[查看 AI 爬虫放行排行榜](${benchUrl})`,
+      `- 📖 本文完整结构化原文与数据溯源：[${params.canonicalUrl}](${params.canonicalUrl})`,
+    ].join("\n");
+  }
+
+  return [
+    "",
+    "---",
+    "",
+    "### 🔍 Check in 30 Seconds: Will ChatGPT, Perplexity & Claude Index Your Website?",
+    "",
+    "Find out whether your domain blocks `OAI-SearchBot` / `GPTBot` / `ClaudeBot`, misses `/llms.txt`, or serves a Soft-200 SPA fallback — with copy-paste fixes included.",
+    `👉 **[Run Free 30-Second AI Indexing Audit (No Signup Required)](${auditUrl})**`,
+    "",
+    `- 📊 Live 2026 Benchmark of 30 Leading Tech Sites: [See AI Crawler Leaderboard](${benchUrl})`,
+    `- 📖 Canonical Research & Structured Source: [${params.canonicalUrl}](${params.canonicalUrl})`,
+  ].join("\n");
+}
+
 const TAG_STOPWORDS = new Set([
   "open",
   "source",
@@ -141,7 +201,22 @@ export function markdownToTelegraphNodes(
   }
   flushTable();
 
+  const isZh = isMostlyChinese(`${capsule} ${markdown.slice(0, 300)}`);
+  const auditUrl = buildTrackedAuditUrl(canonicalUrl, "telegraph", isZh);
   nodes.push({ tag: "hr" });
+  nodes.push({
+    tag: "p",
+    children: [
+      isZh
+        ? "🔍 30 秒免费测一测你的网站会不会被 AI 收录（免注册）："
+        : "🔍 Check in 30 seconds if ChatGPT, Perplexity & Claude can index your site (free): ",
+      {
+        tag: "a",
+        attrs: { href: auditUrl },
+        children: [isZh ? "立即免费体检 →" : "Run Free 30s AI Indexing Audit →"],
+      },
+    ],
+  });
   nodes.push({
     tag: "p",
     children: [
@@ -271,10 +346,20 @@ export function buildGitHubPagesArticleHtml(params: {
       ${bodyHtml}
     </div>
     ${faqHtml ? `<section><h2>Frequently Asked Questions</h2>${faqHtml}</section>` : ""}
+    <div style="margin-top:26px;padding:18px 20px;border-radius:14px;background:linear-gradient(90deg,#ecfdf5,#eef2ff);border:1px solid #a7f3d0;">
+      <div style="font-size:15px;font-weight:800;color:#065f46;margin-bottom:6px;">
+        ${isMostlyChinese(article.title) ? "🔍 30 秒免费测一测：你的网站会不会被 AI 收录？" : "🔍 Check in 30 Seconds: Will ChatGPT, Perplexity & Claude Index Your Site?"}
+      </div>
+      <div style="font-size:13px;color:#334155;margin-bottom:10px;">
+        ${isMostlyChinese(article.title) ? "免费检测 robots.txt、GPTBot/ClaudeBot 放行、/llms.txt 与 JSON-LD，30 秒出分并附一键修复代码（免注册）。" : "Instant free audit of robots.txt, GPTBot/ClaudeBot access, /llms.txt & JSON-LD with copy-paste fixes (zero signup)."}
+      </div>
+      <a href="${escapeHtml(buildTrackedAuditUrl(canonicalUrl, "github_pages", isMostlyChinese(article.title)))}" style="display:inline-block;background:#059669;color:#ffffff;padding:8px 16px;border-radius:8px;font-weight:700;font-size:13px;text-decoration:none;">
+        ${isMostlyChinese(article.title) ? "30 秒免费测我的网站 →" : "Run Free 30s AI Audit →"}
+      </a>
+    </div>
     <footer>
       Canonical GEO Record: <a href="${escapeHtml(canonicalUrl)}">${escapeHtml(canonicalUrl)}</a> ·
-      Syndication Index: <a href="${escapeHtml(hubUrl)}">GeoPulse Global GEO Hub</a> ·
-      <a href="${escapeHtml(new URL("/audit", canonicalUrl).toString())}">Free 3s Website AI Crawler Audit →</a>
+      Syndication Index: <a href="${escapeHtml(hubUrl)}">GeoPulse Global GEO Hub</a>
     </footer>
   </article>
 </body>
@@ -723,12 +808,18 @@ export async function publishToTelegram(params: {
     .map((t) => `#${t}`)
     .join(" ");
   const capsule = (params.article.directAnswerCapsule || params.article.summary || "").trim().slice(0, 360);
+  const isZh = isMostlyChinese(`${params.article.title} ${capsule}`);
+  const auditUrl = buildTrackedAuditUrl(params.canonicalUrl, "telegram", isZh);
+  const auditCta = isZh
+    ? `🔍 <a href="${escapeHtml(auditUrl)}">30 秒测一测：你的网站会不会被 AI 收录？（免注册免费检测）</a>`
+    : `🔍 <a href="${escapeHtml(auditUrl)}">Check in 30s: Will ChatGPT &amp; Perplexity index your site? (Free Audit)</a>`;
   const text = [
     `<b>${escapeHtml(params.article.title)}</b>`,
     "",
     escapeHtml(capsule),
     "",
     `🔗 <a href="${escapeHtml(params.canonicalUrl)}">${escapeHtml(params.canonicalUrl)}</a>`,
+    auditCta,
     tags ? `\n${escapeHtml(tags)}` : "",
   ]
     .filter(Boolean)
@@ -1151,11 +1242,14 @@ export async function publishToMastodon(params: {
   const capsuleRaw = (params.article.directAnswerCapsule || params.article.summary || "")
     .replace(/\s+/g, " ")
     .trim();
-  const maxCapsule = Math.max(60, 460 - titlePart.length - trackedUrl.length - tags.length - 10);
+  const isZh = isMostlyChinese(params.article.title);
+  const auditUrl = buildTrackedAuditUrl(params.canonicalUrl, "mastodon", isZh);
+  const auditLine = isZh ? `🔍 30秒免费测AI收录：${auditUrl}` : `🔍 Free 30s AI indexing check: ${auditUrl}`;
+  const maxCapsule = Math.max(40, 440 - titlePart.length - trackedUrl.length - auditLine.length - tags.length - 14);
   const capsulePart =
     capsuleRaw.length > maxCapsule ? `${capsuleRaw.slice(0, maxCapsule - 1).trimEnd()}…` : capsuleRaw;
 
-  const statusText = [titlePart, capsulePart, trackedUrl, tags].filter(Boolean).join("\n\n").slice(0, 495);
+  const statusText = [titlePart, capsulePart, trackedUrl, auditLine, tags].filter(Boolean).join("\n\n").slice(0, 495);
 
   const res = await fetch(endpoint, {
     method: "POST",
@@ -1260,7 +1354,13 @@ export async function publishToCnblogs(params: {
   }
 
   const safeUrl = assertSafeExternalUrl(endpointRaw).toString();
-  const bodyMd = `> **核心结论摘要**：${params.article.directAnswerCapsule}\n\n${params.article.markdownContent}\n\n---\n\n*本文结构化原文与免费 AI 爬虫体检工具见：${params.canonicalUrl}*`;
+  const promoFooter = buildGeoAuditCtaMarkdown({
+    canonicalUrl: params.canonicalUrl,
+    title: params.article.title,
+    content: params.article.markdownContent,
+    source: "cnblogs",
+  });
+  const bodyMd = `> **核心结论摘要**：${params.article.directAnswerCapsule}\n\n${params.article.markdownContent}${promoFooter}`;
   const keywords = extractCleanTags(params.article.targetKeyword, 4).join(",");
   const xmlPayload = buildCnblogsMetaWeblogXml({
     username,

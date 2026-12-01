@@ -69,13 +69,13 @@ export function InlineQuickAuditBar({ locale, campaignSlug, variant = "light" }:
         >
           <Sparkles className="h-3.5 w-3.5" />
           {isEn
-            ? "Test your own website live (3s, zero signup)"
-            : "顺手 3 秒免费测一下你自己的官网（免登录）"}
+            ? "Check in 30s: Will ChatGPT, Perplexity & Claude index your site? (Free)"
+            : "30 秒免费测一测：你的网站会不会被 AI 收录？（免登录）"}
         </div>
         <span className={`text-[11px] ${isDark ? "text-slate-300" : "text-slate-500"}`}>
           {isEn
             ? "Checks robots.txt, OAI-SearchBot, /llms.txt & JSON-LD"
-            : "实时检测 robots.txt、AI 爬虫放行、/llms.txt 与 JSON-LD"}
+            : "实时检测 robots.txt、DeepSeek / GPTBot 放行、/llms.txt 与 JSON-LD"}
         </span>
       </div>
 
@@ -107,10 +107,29 @@ export function InlineQuickAuditBar({ locale, campaignSlug, variant = "light" }:
           type="submit"
           className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-emerald-500"
         >
-          {isEn ? "Run Free 3s Audit" : "3 秒免费测分"}
+          {isEn ? "Check My Site (Free)" : "30 秒免费测收录"}
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </form>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className={isDark ? "text-slate-400" : "text-slate-500"}>
+          {isEn ? "Or compare live:" : "或一键查看头部官网实测："}
+        </span>
+        {["openai.com", "supabase.com", "stripe.com"].map((demoDomain) => (
+          <button
+            key={demoDomain}
+            type="button"
+            onClick={() => router.push(`/check/${demoDomain}`)}
+            className={
+              isDark
+                ? "rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 font-mono text-[10px] text-slate-200 hover:bg-white/15"
+                : "rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[10px] text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+            }
+          >
+            {demoDomain}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

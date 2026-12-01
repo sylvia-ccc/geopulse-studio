@@ -22,6 +22,7 @@ import type {
   PublishChannelType,
   PublishLog,
 } from "@/types/geo";
+import { ContentSafetyCheckCard } from "../ContentSafetyCheckCard";
 
 interface Props {
   brands: BrandProfile[];
@@ -267,6 +268,10 @@ export function PublishView({
           </a>
         </div>
       </div>
+
+      {selectedArticle && (
+        <ContentSafetyCheckCard articleId={selectedArticle.id} mode="publish" />
+      )}
 
       {/* Articles Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">

@@ -26,6 +26,7 @@ import type {
   PlatformAccount,
 } from "@/types/geo";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
+import { ContentSafetyCheckCard } from "@/components/ContentSafetyCheckCard";
 
 interface Props {
   brands: BrandProfile[];
@@ -388,6 +389,12 @@ export function MarketplaceView({
               placeholder="代发备注（选填，例如：希望重点带官网链接 / 指定话题标签）"
               className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs outline-none focus:border-indigo-500 md:col-span-5"
             />
+          </div>
+        )}
+
+        {selectedArticle && (
+          <div className="mt-3">
+            <ContentSafetyCheckCard articleId={selectedArticle.id} mode="external_dispatch" />
           </div>
         )}
       </div>

@@ -4,6 +4,7 @@ import { deleteArticle, getArticleById, getBrandById, updateArticle } from "@/li
 import { auditGeoContent } from "@/lib/geo/scorer";
 import { buildGeoJsonLd } from "@/lib/geo/schema";
 import { normalizeWeights } from "@/lib/geo/weights";
+import { formatSafetyBlockMessage, inspectArticleContentSafety } from "@/lib/content-safety";
 import type { AIEngineId, FAQItem, PublishChannelType, WeightVector } from "@/types/geo";
 
 export async function GET(
@@ -74,6 +75,24 @@ export async function PATCH(
   const nextWeights = body.customWeights
     ? normalizeWeights(body.customWeights)
     : current.customWeights;
+
+  const nextStatus = body.status ?? current.status;
+  const safety = inspectArticleContentSafety({
+    title: nextTitle,
+    summary: nextSummary,
+    directAnswerCapsule: nextCapsule,
+    markdownContent: nextMarkdown,
+    faqs: nextFaqs,
+    brand,
+    mode: nextStatus === "published" ? "publish" : "draft",
+    isAdmin: user.role === "admin",
+  });
+  if (!safety.passed) {
+    return NextResponse.json(
+      { error: formatSafetyBlockMessage(safety), safety },
+      { status: 422 }
+    );
+  }
 
   const nextJsonLd =
     body.regenerateSchema || (!body.jsonLd && !current.jsonLd)

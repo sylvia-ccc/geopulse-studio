@@ -11,6 +11,9 @@ import { convertForChannel, markdownToCleanHtml } from "@/lib/geo/generator";
 import { formatArticleForWechatHtml } from "@/lib/geo/wechat-formatter";
 import { buildGeoJsonLd } from "@/lib/geo/schema";
 import { assertSafeExternalUrl } from "@/lib/ssrf";
+import { isDemoUser } from "@/lib/auth";
+import { formatSafetyBlockMessage, inspectGeoArticleSafety } from "@/lib/content-safety";
+import { checkRateLimit } from "@/lib/rate-limit";
 import type { PublishChannelType } from "@/types/geo";
 
 export async function POST(
@@ -42,6 +45,30 @@ export async function POST(
   }
 
   if (action === "publish_hub") {
+    if (isDemoUser(user)) {
+      return NextResponse.json({ error: "演示账号不可向全站公开发布文章" }, { status: 403 });
+    }
+    if (user.role !== "admin") {
+      const rl = checkRateLimit({ key: `pub:${user.id}`, limit: 10, windowMs: 60 * 60_000 });
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: `发布频率超出平台防滥用限制，请 ${rl.retryAfterSec} 秒后再试` },
+          { status: 429 }
+        );
+      }
+    }
+    const safety = inspectGeoArticleSafety(article, {
+      brand,
+      mode: "publish",
+      isAdmin: user.role === "admin",
+    });
+    if (!safety.passed) {
+      return NextResponse.json(
+        { error: formatSafetyBlockMessage(safety), safety },
+        { status: 422 }
+      );
+    }
+
     const freshJsonLd = buildGeoJsonLd({
       title: article.title,
       slug: article.slug,
@@ -77,6 +104,20 @@ export async function POST(
   }
 
   if (action === "push_webhook") {
+    if (isDemoUser(user)) {
+      return NextResponse.json({ error: "演示账号不可触发外部 Webhook 推送" }, { status: 403 });
+    }
+    const safety = inspectGeoArticleSafety(article, {
+      brand,
+      mode: "external_dispatch",
+      isAdmin: user.role === "admin",
+    });
+    if (!safety.passed) {
+      return NextResponse.json(
+        { error: formatSafetyBlockMessage(safety), safety },
+        { status: 422 }
+      );
+    }
     const channels = listPublishChannels(user.id);
     const target = channels.find((c) => c.id === body.channelConfigId);
     if (!target) {
