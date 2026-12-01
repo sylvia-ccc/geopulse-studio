@@ -368,6 +368,25 @@ function openDatabase(): SqliteDatabase {
       FOREIGN KEY (referred_user_id) REFERENCES users(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS user_referrals_referrer ON user_referrals(referrer_user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS demand_radar_items (
+      id TEXT PRIMARY KEY,
+      external_id TEXT UNIQUE NOT NULL,
+      platform TEXT NOT NULL,
+      title TEXT NOT NULL,
+      url TEXT NOT NULL,
+      author TEXT NOT NULL DEFAULT '',
+      snippet TEXT NOT NULL DEFAULT '',
+      matched_keyword TEXT NOT NULL DEFAULT '',
+      intent_score INTEGER NOT NULL DEFAULT 50,
+      language TEXT NOT NULL DEFAULT 'en',
+      reply_draft TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'new',
+      published_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS demand_radar_status_score ON demand_radar_items(status, intent_score DESC, published_at DESC);
   `);
 
   // Safe forward migrations for existing production SQLite databases

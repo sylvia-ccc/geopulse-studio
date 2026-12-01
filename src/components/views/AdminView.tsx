@@ -8,6 +8,7 @@ import { AdminTeamPanel } from "./AdminTeamPanel";
 import { AdminUsersPanel } from "./AdminUsersPanel";
 import { AdminArticlesPanel } from "./AdminArticlesPanel";
 import { AdminLeadsPanel } from "./AdminLeadsPanel";
+import { AdminDemandRadarPanel } from "./AdminDemandRadarPanel";
 import {
   Ban,
   Check,
@@ -23,6 +24,7 @@ import {
   Loader2,
   Mail,
   Plus,
+  Radar,
   Rocket,
   Save,
   Shield,
@@ -82,6 +84,7 @@ interface Props {
 
 type AdminSubTab =
   | "executive"
+  | "radar"
   | "users"
   | "articles"
   | "orders"
@@ -535,6 +538,18 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               数据与选题
             </button>
           )}
+          {(canAnalytics || canUsers || canOrders) && (
+            <button
+              type="button"
+              onClick={() => setSubTab("radar")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "radar" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Radar className="h-3.5 w-3.5" />
+              全网提问雷达
+            </button>
+          )}
           {(canUsers || canCreditsGrant || canTeamManage) && (
             <button
               type="button"
@@ -656,6 +671,10 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
           canQueueTopics={canAutopilot}
           onTopicQueued={loadData}
         />
+      )}
+
+      {subTab === "radar" && (canAnalytics || canUsers || canOrders) && (
+        <AdminDemandRadarPanel onNotify={onNotify} />
       )}
 
       {subTab === "users" && (canUsers || canCreditsGrant || canTeamManage) && (

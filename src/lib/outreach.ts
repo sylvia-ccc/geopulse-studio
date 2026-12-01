@@ -437,24 +437,67 @@ export function buildPersonalizedAuditEmail(params: {
         ? "- 本次基础技术检查未发现明显缺失项"
         : "- No missing checks identified in this limited technical audit";
 
+  const starterFixKit = isZh
+    ? `--- 复制即用修复模板 1：/robots.txt（放行 AI 检索爬虫） ---
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: GPTBot
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+Sitemap: https://${domain}/sitemap.xml
+
+--- 复制即用修复模板 2：/llms.txt（放在网站根目录） ---
+# ${params.companyName || domain}
+> 一句话清晰描述你们的核心产品、服务对象与核心优势。
+
+## 核心页面
+- 官网首页：https://${domain}/
+- 产品与价格：https://${domain}/pricing
+- 常见问题与指南：https://${domain}/docs`
+    : `--- Copy-Paste Fix 1: /robots.txt (Allow Live AI Search Crawlers) ---
+User-agent: OAI-SearchBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: GPTBot
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+Sitemap: https://${domain}/sitemap.xml
+
+--- Copy-Paste Fix 2: /llms.txt (Place at site root) ---
+# ${params.companyName || domain}
+> Concise 1-sentence factual description of what you offer and who you serve.
+
+## Key Pages
+- Home: https://${domain}/
+- Pricing & Plans: https://${domain}/pricing
+- Docs & FAQs: https://${domain}/docs`;
+
   if (isZh) {
-    const trialUrl = `${cleanBase}/audit?mode=article&utm_source=outreach&utm_medium=email`;
+    const trialUrl = `${cleanBase}/audit?mode=article&utm_source=email_report&utm_medium=email`;
+    const starterUrl = `${cleanBase}/?utm_source=email_report&utm_medium=email#pricing`;
     return {
-      subject: `${domain} 官网 AI 搜索技术体检报告（${params.auditScore}/100 · ${params.auditGrade} 级）`,
+      subject: `【专属修复包】${domain} AI 收录体检报告（${params.auditScore}/100 · 附 robots.txt 与 llms.txt 代码）`,
       body: `${greeting}
 
-感谢你在 ${params.senderBrand} 提交官网体检并同意接收跟进报告。以下是针对 ${domain} 的公开技术抓取配置实测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；该评分仅反映公开页面技术配置，不代表 AI 引用或排名保证）：
+感谢你在 ${params.senderBrand} 完成官网 AI 收录体检并同意接收专属修复报告。以下是针对 ${domain} 的实时公开检测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；评分反映公开页面技术可读性配置，不代表排名或引用保证）：
 
-待优先核查与修复项：
+【本次检测出的待优先修复项】
 ${gapsList}
 
-你可以在下方链接免费查看完整实时体检并复制对应修复代码（robots.txt / llms.txt / JSON-LD，无需登录）：
+【直接可复制上线的定制修复代码包（3 分钟提分）】
+${starterFixKit}
+
+修复上线后，点击下方链接即可免费一键复测最新得分：
 ${liveAuditLink}
 
-同时，你也可以直接免费试生成 3 篇零 Token 结构化 GEO 推广初稿（不消耗任何 API 额度）：
-${trialUrl}
-
-如需多站点历史对比、白标客户报告或官方 API 多平台联发，可随时在 ${cleanBase} 免费注册体验。
+下一步加速（告别手动发帖引流）：
+1. 免费试生成 3 篇零 Token 结构化 GEO 推广稿：${trialUrl}
+2. 仅需 $1 体验新手包（+10 积分，限新账号 1 次），一键同步至全球高权重官方渠道：${starterUrl}
 
 此致，
 ${params.senderBrand} 团队`,
@@ -484,18 +527,21 @@ GitHub: https://github.com/sylvia-ccc/geopulse-studio`,
 
   if (params.segment === "saas_growth") {
     return {
-      subject: `${domain} scored ${params.auditScore}/100 on technical AI Search readiness`,
+      subject: `[Free Fix Kit] ${domain} scored ${params.auditScore}/100 on AI Search readiness`,
       body: `${greeting}
 
-I ran a live AI Search crawl check on ${domain} to inspect publicly served crawl settings and structured content. This does not measure actual AI citations. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}).
+Thanks for running an AI Search crawl check on ${domain} via ${params.senderBrand}. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}; reflects public technical readiness signals, not guaranteed rankings or citations).
 
 Technical findings to review:
 ${gapsList}
 
-You can inspect the full live report and copy-paste the robots.txt / llms.txt fixes free here (no login required):
+Ready-to-paste starter fix templates:
+${starterFixKit}
+
+Re-test your domain live anytime free (no login required):
 ${liveAuditLink}
 
-If you'd like to streamline structured documentation pages and canonical syndication via configured official APIs, our workspace is live at ${cleanBase}.
+Want to stop manually syndicating posts? Test our 9-channel official API publishing workflow with the $1 Starter Pack (+10 credits, 1x per new account): ${cleanBase}/?lang=en&utm_source=email_report&utm_medium=email#pricing
 
 Best,
 ${params.senderBrand} Team`,

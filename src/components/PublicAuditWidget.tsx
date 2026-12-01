@@ -1019,12 +1019,37 @@ export function PublicAuditWidget({
       {auditToken && (siteReport || contentAudit) && (
         <form
           onSubmit={handleCapture}
-          className="mt-5 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4"
+          className="mt-5 space-y-3 rounded-2xl border-2 border-indigo-300 bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/60 p-5 shadow-sm"
         >
-          <h3 className="text-sm font-bold text-slate-900">{copy.contactTitle}</h3>
-          <p className="text-xs text-slate-600">{copy.contactIntro}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
+              <Sparkles className="h-3.5 w-3.5" />
+              {locale === "en"
+                ? "Instant Email Delivery · Tailored Fix Kit"
+                : "免费秒发到邮箱 · 含可复制修复代码包"}
+            </span>
+            {siteReport && (
+              <span className="font-mono text-xs font-bold text-slate-600">
+                {siteReport.origin} · {siteReport.overallScore}/100
+              </span>
+            )}
+          </div>
+          <h3 className="text-base font-black text-slate-900">
+            {siteReport
+              ? locale === "en"
+                ? `Email me the full ${siteReport.overallScore}/100 → 90+ copy-paste fix kit (robots.txt + /llms.txt)`
+                : `你的官网当前 ${siteReport.overallScore}/100 分：免费把《专属修复代码包 + 完整诊断报告》发到我邮箱`
+              : copy.contactTitle}
+          </h3>
+          <p className="text-xs leading-relaxed text-slate-600">
+            {siteReport
+              ? locale === "en"
+                ? "Enter your email to receive the tailored robots.txt, /llms.txt starter template, full gap checklist, and 1-click re-audit link directly in your inbox."
+                : "填写接收邮箱，系统将通过官方邮件服务秒发针对你官网的 robots.txt + /llms.txt 修复模板、逐条丢分清单与修复后一键复测链接，方便直接发给技术/建站人员照做。"
+              : copy.contactIntro}
+          </p>
           {captureMessage ? (
-            <p role="status" className="text-sm font-medium text-emerald-700">
+            <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-800">
               {captureMessage}
             </p>
           ) : (
@@ -1038,7 +1063,7 @@ export function PublicAuditWidget({
                     maxLength={254}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
                     placeholder="you@company.com"
                   />
                 </label>
@@ -1049,8 +1074,8 @@ export function PublicAuditWidget({
                     maxLength={120}
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-                    placeholder={locale === "en" ? "Acme Digital Agency" : "公司或机构名称"}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none"
+                    placeholder={locale === "en" ? "Your Company / Brand (optional)" : "公司或品牌名（选填）"}
                   />
                 </label>
               </div>
@@ -1061,7 +1086,7 @@ export function PublicAuditWidget({
                   onChange={(e) =>
                     setContactIntent(e.target.value as "audit_followup" | "agency_pilot")
                   }
-                  className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
                   <option value="audit_followup">{copy.followup}</option>
                   <option value="agency_pilot">{copy.pilot}</option>
@@ -1085,9 +1110,13 @@ export function PublicAuditWidget({
               <button
                 type="submit"
                 disabled={!consent || captureBusy || loading}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-50"
               >
-                {captureBusy ? copy.saving : copy.capture}
+                {captureBusy
+                  ? copy.saving
+                  : locale === "en"
+                    ? "Send Free Fix Kit to My Email →"
+                    : "免费秒发专属修复报告到我邮箱 →"}
               </button>
             </>
           )}

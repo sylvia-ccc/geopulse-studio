@@ -130,7 +130,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v6.8 · MIT
+                v6.9 · MIT
               </span>
             </div>
           </Link>
