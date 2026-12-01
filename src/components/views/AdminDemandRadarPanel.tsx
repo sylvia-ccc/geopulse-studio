@@ -39,7 +39,7 @@ interface RadarItem {
   snippet: string;
   matchedKeyword: string;
   intentScore: number;
-  language: "en" | "zh";
+  language: "en" | "zh" | "ja";
   replyDraft: string;
   status: "new" | "replied" | "skipped";
   publishedAt: string;
@@ -75,6 +75,7 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
   const [customQuery, setCustomQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("new");
   const [platformFilter, setPlatformFilter] = useState("");
+  const [languageFilter, setLanguageFilter] = useState("");
   const [lastScanStats, setLastScanStats] = useState<Record<string, number> | null>(null);
 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -87,6 +88,7 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
       const qs = new URLSearchParams();
       if (statusFilter) qs.set("status", statusFilter);
       if (platformFilter) qs.set("platform", platformFilter);
+      if (languageFilter) qs.set("language", languageFilter);
       const res = await fetch(`/api/admin/demand-radar?${qs.toString()}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "加载全网提问雷达失败");
@@ -102,14 +104,13 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [onNotify, platformFilter, statusFilter]);
+  }, [languageFilter, onNotify, platformFilter, statusFilter]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const handleScan = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runScan = async (scanAllPresets: boolean) => {
     setScanning(true);
     try {
       const res = await fetch("/api/admin/demand-radar", {
@@ -117,7 +118,8 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           presetId,
-          customQuery: customQuery.trim() || undefined,
+          customQuery: scanAllPresets ? undefined : customQuery.trim() || undefined,
+          scanAllPresets,
         }),
       });
       const json = await res.json();
@@ -130,6 +132,11 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
     } finally {
       setScanning(false);
     }
+  };
+
+  const handleScan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runScan(false);
   };
 
   const handleUpdate = async (
@@ -224,14 +231,26 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
             placeholder="或输入自定义搜索词（留空则用左侧预设，如：PerplexityBot OR DeepSeek SEO）"
             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500 lg:col-span-5"
           />
-          <button
-            type="submit"
-            disabled={scanning}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-60 lg:col-span-3"
-          >
-            {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Radar className="h-4 w-4" />}
-            {scanning ? "正在扫描 5 大社区..." : "一键实时扫描全网提问"}
-          </button>
+          <div className="flex flex-wrap gap-2 lg:col-span-3">
+            <button
+              type="submit"
+              disabled={scanning}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-3 py-2 text-xs font-extrabold text-white shadow-sm hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-60"
+            >
+              {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Radar className="h-4 w-4" />}
+              {scanning ? "扫描中..." : "扫当前词"}
+            </button>
+            <button
+              type="button"
+              disabled={scanning}
+              onClick={() => void runScan(true)}
+              className="inline-flex items-center justify-center gap-1 rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs font-extrabold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+              title="一次并发扫描全部 4 套高意向关键词预设并自动校正日语草稿"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              全扫 4 套
+            </button>
+          </div>
         </div>
 
         {lastScanStats && (
@@ -327,6 +346,17 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
               <option value="devto">DEV.to</option>
               <option value="v2ex">V2EX 中文</option>
             </select>
+            <select
+              aria-label="按语言筛选"
+              value={languageFilter}
+              onChange={(e) => setLanguageFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700"
+            >
+              <option value="">全部语言</option>
+              <option value="en">English (EN)</option>
+              <option value="zh">中文 (ZH)</option>
+              <option value="ja">日本語 (JA)</option>
+            </select>
             <button
               type="button"
               onClick={() => void load()}
@@ -372,6 +402,9 @@ export function AdminDemandRadarPanel({ onNotify }: Props) {
                       </span>
                       <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-slate-200">
                         {it.matchedKeyword}
+                      </span>
+                      <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                        {it.language === "ja" ? "日本語" : it.language === "zh" ? "中文" : "EN"}
                       </span>
                       {it.author && <span className="text-[11px] text-slate-500">@{it.author}</span>}
                     </div>

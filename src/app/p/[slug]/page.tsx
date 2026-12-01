@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { getBrandById, getPublishedArticleBySlug, incrementArticleViews } from "@/lib/db";
 import { InlineQuickAuditBar } from "@/components/InlineQuickAuditBar";
+import { StickyArticleAuditBar } from "@/components/StickyArticleAuditBar";
 import { markdownToCleanHtml } from "@/lib/geo/generator";
 import { buildArticleSocialPack } from "@/lib/geo/social-pack";
 import { AI_ENGINES } from "@/lib/geo/weights";
@@ -366,6 +367,8 @@ export default async function PublicGeoArticlePage(context: {
           </div>
         </aside>
       </main>
+      <div className="h-20" aria-hidden="true" />
+      <StickyArticleAuditBar locale={isEnglish ? "en" : "zh"} campaignSlug={article.slug} />
     </div>
   );
 }

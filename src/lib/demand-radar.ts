@@ -13,7 +13,7 @@ export interface DemandRadarItem {
   snippet: string;
   matchedKeyword: string;
   intentScore: number;
-  language: "en" | "zh";
+  language: "en" | "zh" | "ja";
   replyDraft: string;
   status: RadarStatus;
   publishedAt: string;
@@ -98,7 +98,12 @@ function mapRadarRow(r: Record<string, unknown>): DemandRadarItem {
     snippet: String(r.snippet || ""),
     matchedKeyword: String(r.matched_keyword || ""),
     intentScore: Number(r.intent_score || 50),
-    language: String(r.language || "en") === "zh" ? "zh" : "en",
+    language:
+      String(r.language || "en") === "ja"
+        ? "ja"
+        : String(r.language || "en") === "zh"
+          ? "zh"
+          : "en",
     replyDraft: String(r.reply_draft || ""),
     status: String(r.status || "new") as RadarStatus,
     publishedAt: String(r.published_at || r.created_at),
@@ -111,11 +116,13 @@ export function scoreDemandIntent(params: {
   title: string;
   snippet: string;
   publishedAt?: string;
-}): { score: number; language: "en" | "zh"; matchedKeyword: string } {
+}): { score: number; language: "en" | "zh" | "ja"; matchedKeyword: string } {
   const text = `${params.title} ${params.snippet}`.trim();
   const lower = text.toLowerCase();
+  const kanaCount = (text.match(/[\u3040-\u30ff]/g) || []).length;
   const cjkCount = (text.match(/[\u4e00-\u9fff]/g) || []).length;
-  const language: "en" | "zh" = cjkCount >= 5 ? "zh" : "en";
+  const language: "en" | "zh" | "ja" =
+    kanaCount >= 2 ? "ja" : cjkCount >= 5 ? "zh" : "en";
 
   let score = 35;
   const matched: string[] = [];
@@ -156,13 +163,22 @@ export function buildValueFirstReplyDraft(params: {
   platform: RadarPlatform;
   title: string;
   snippet: string;
-  language: "en" | "zh";
+  language: "en" | "zh" | "ja";
   baseUrl?: string;
 }): string {
   const base = (params.baseUrl || "https://geo.workagentpro.com").replace(/\/$/, "");
-  const auditUrl = `${base}/audit?${params.language === "en" ? "lang=en&" : ""}utm_source=${params.platform}&utm_medium=demand_radar&utm_campaign=qa_reply`;
+  const auditUrl = `${base}/audit?${params.language === "zh" ? "" : "lang=en&"}utm_source=${params.platform}&utm_medium=demand_radar&utm_campaign=qa_reply`;
   const benchUrl = `${base}/benchmarks?${params.language === "zh" ? "lang=zh&" : ""}utm_source=${params.platform}&utm_medium=demand_radar`;
   const combined = `${params.title} ${params.snippet}`.toLowerCase();
+
+  if (params.language === "ja") {
+    return `実装・検証のご参考までに、主要60サイト（Zapier / Supabase / Cloudflare / Canva 等）を実測して見えてきた実務上のポイントを共有します：
+
+1. robots.txt では学習クローラ（GPTBot / ClaudeBot）と検索・ユーザー起動クローラ（OAI-SearchBot / PerplexityBot / ChatGPT-User）を明確に分けて設定するのが安全です。検索系まで誤ブロックしているサイトが意外と多く見られます。
+2. /llms.txt 単体で即引用が増えるわけではありませんが、実測60サイトのうち65%が既に導入しており、JSON-LD（Schema.org）と組み合わせて配置しているサイトは技術的なAI可読性スコアが平均90点超と非常に安定しています。
+
+（開示：登録不要・30秒で robots.txt / llms.txt / JSON-LD をチェックし、コピーして使える設定テンプレートを出力できる MIT オープンソースの検証ツールを運用しています：${auditUrl} ／ 60サイトの公開ベンチマーク：${benchUrl} ）`;
+  }
 
   if (params.language === "zh") {
     return `分享一个实测踩坑经验，供参考：
@@ -474,6 +490,7 @@ async function fetchV2exTopics(): Promise<RawCandidate[]> {
 export function listDemandRadarItems(params?: {
   status?: string;
   platform?: string;
+  language?: string;
   limit?: number;
 }): DemandRadarItem[] {
   const where: string[] = [];
@@ -489,34 +506,95 @@ export function listDemandRadarItems(params?: {
     where.push("platform = ?");
     args.push(params.platform);
   }
+  if (params?.language && ["en", "zh", "ja"].includes(params.language)) {
+    where.push("language = ?");
+    args.push(params.language);
+  }
   const limit = Math.max(1, Math.min(200, params?.limit || 80));
   const sql = `SELECT * FROM demand_radar_items ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY CASE WHEN status = 'new' THEN 0 WHEN status = 'replied' THEN 1 ELSE 2 END, intent_score DESC, published_at DESC LIMIT ?`;
   const rows = getDb().prepare(sql).all(...args, limit);
   return rows.map(mapRadarRow);
 }
 
+/**
+ * Repairs any historical Japanese threads (containing Hiragana/Katakana) that were
+ * previously tagged as 'zh' or 'en' and updates their untouched 'new' reply drafts.
+ */
+export function repairJapaneseRadarItems(baseUrl?: string): number {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT * FROM demand_radar_items WHERE language != 'ja'")
+    .all() as Array<Record<string, unknown>>;
+  let repaired = 0;
+  const now = new Date().toISOString();
+  const updateAll = db.prepare(
+    "UPDATE demand_radar_items SET language = 'ja', reply_draft = ?, updated_at = ? WHERE id = ?"
+  );
+  const updateLangOnly = db.prepare(
+    "UPDATE demand_radar_items SET language = 'ja', updated_at = ? WHERE id = ?"
+  );
+  for (const r of rows) {
+    const title = String(r.title || "");
+    const snippet = String(r.snippet || "");
+    if (!/[\u3040-\u30ff]{2,}/.test(`${title} ${snippet}`)) continue;
+    if (String(r.status) === "new") {
+      const jaDraft = buildValueFirstReplyDraft({
+        platform: String(r.platform) as RadarPlatform,
+        title,
+        snippet,
+        language: "ja",
+        baseUrl,
+      });
+      updateAll.run(jaDraft, now, String(r.id));
+    } else {
+      updateLangOnly.run(now, String(r.id));
+    }
+    repaired += 1;
+  }
+  return repaired;
+}
+
 export async function runLiveDemandRadarScan(params: {
   presetId?: string;
   customQuery?: string;
+  scanAllPresets?: boolean;
   baseUrl?: string;
 }): Promise<{
   scannedCount: number;
   addedCount: number;
+  repairedJapaneseCount: number;
   byPlatform: Record<string, number>;
   items: DemandRadarItem[];
 }> {
-  const preset =
-    RADAR_PRESETS.find((p) => p.id === params.presetId) || RADAR_PRESETS[0];
-  const queryEn = (params.customQuery || "").trim() || preset.queryEn;
-  const ghQuery = (params.customQuery || "").trim() || preset.queryEn;
+  const repairedJapaneseCount = repairJapaneseRadarItems(params.baseUrl);
 
-  const [hn, gh, reddit, devto, v2ex] = await Promise.all([
-    fetchHackerNews(queryEn),
-    fetchGitHubIssues(ghQuery),
-    fetchRedditSearch(queryEn),
+  const queries = params.scanAllPresets
+    ? RADAR_PRESETS.map((p) => p.queryEn)
+    : [
+        (params.customQuery || "").trim() ||
+          (RADAR_PRESETS.find((p) => p.id === params.presetId) || RADAR_PRESETS[0]).queryEn,
+      ];
+
+  const [hnBatches, ghBatches, redditBatches, devto, v2ex] = await Promise.all([
+    Promise.all(queries.map((q) => fetchHackerNews(q))),
+    Promise.all(queries.map((q) => fetchGitHubIssues(q))),
+    Promise.all(queries.map((q) => fetchRedditSearch(q))),
     fetchDevToDiscussions(),
     fetchV2exTopics(),
   ]);
+
+  const dedupe = (list: RawCandidate[]) => {
+    const seen = new Set<string>();
+    return list.filter((it) => {
+      if (seen.has(it.externalId)) return false;
+      seen.add(it.externalId);
+      return true;
+    });
+  };
+
+  const hn = dedupe(hnBatches.flat());
+  const gh = dedupe(ghBatches.flat());
+  const reddit = dedupe(redditBatches.flat());
 
   const all: RawCandidate[] = [...hn, ...gh, ...reddit, ...devto, ...v2ex];
   const byPlatform: Record<string, number> = {
@@ -573,6 +651,7 @@ export async function runLiveDemandRadarScan(params: {
   return {
     scannedCount: all.length,
     addedCount,
+    repairedJapaneseCount,
     byPlatform,
     items: listDemandRadarItems({ limit: 80 }),
   };

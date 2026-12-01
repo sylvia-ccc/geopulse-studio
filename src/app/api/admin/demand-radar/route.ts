@@ -25,8 +25,9 @@ export async function GET(req: NextRequest) {
 
   const status = req.nextUrl.searchParams.get("status") || undefined;
   const platform = req.nextUrl.searchParams.get("platform") || undefined;
+  const language = req.nextUrl.searchParams.get("language") || undefined;
   return NextResponse.json({
-    items: listDemandRadarItems({ status, platform, limit: 80 }),
+    items: listDemandRadarItems({ status, platform, language, limit: 80 }),
     presets: RADAR_PRESETS,
     chineseLaunchers: CHINESE_COMMUNITY_LAUNCHERS,
   });
@@ -35,6 +36,7 @@ export async function GET(req: NextRequest) {
 const scanSchema = z.object({
   presetId: z.string().max(60).optional(),
   customQuery: z.string().max(180).optional(),
+  scanAllPresets: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -53,13 +55,14 @@ export async function POST(req: NextRequest) {
   const result = await runLiveDemandRadarScan({
     presetId: parsed.data.presetId,
     customQuery: parsed.data.customQuery,
+    scanAllPresets: parsed.data.scanAllPresets,
     baseUrl: getBaseUrl(req),
   });
 
   return NextResponse.json({
     ok: true,
     ...result,
-    message: `全网雷达扫描完成：抓取 ${result.scannedCount} 条公开讨论，新增 ${result.addedCount} 条高意向待回复线索`,
+    message: `全网雷达扫描完成：抓取 ${result.scannedCount} 条公开讨论，新增 ${result.addedCount} 条高意向待回复线索${result.repairedJapaneseCount > 0 ? `（并已自动校正 ${result.repairedJapaneseCount} 条日语帖草稿）` : ""}`,
   });
 }
 

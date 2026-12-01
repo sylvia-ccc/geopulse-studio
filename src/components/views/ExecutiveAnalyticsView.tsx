@@ -5,7 +5,9 @@ import {
   Activity,
   Bot,
   Check,
+  Copy,
   CreditCard,
+  ExternalLink,
   Flame,
   Globe2,
   Lightbulb,
@@ -192,6 +194,7 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
   const [pushingIndexNow, setPushingIndexNow] = useState(false);
   const [queueingKey, setQueueingKey] = useState<string | null>(null);
   const [queuedKeys, setQueuedKeys] = useState<Record<string, boolean>>({});
+  const [copiedSiteDomain, setCopiedSiteDomain] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -653,6 +656,7 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
                       <th className="py-2 pr-2">被测官网域名</th>
                       <th className="py-2 pr-2 text-right">AI 收录分</th>
                       <th className="py-2 pr-2">引流来源</th>
+                      <th className="py-2 pr-2 text-right">合规跟进工具</th>
                       <th className="py-2 text-right">时间</th>
                     </tr>
                   </thead>
@@ -687,6 +691,44 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
                           )}
                         </td>
                         <td className="py-2 pr-2 text-[11px] text-slate-600">{site.source}</td>
+                        <td className="py-2 pr-2 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const reportUrl = `https://geo.workagentpro.com/audit?url=${encodeURIComponent(`https://${site.domain}`)}&auto=1&utm_source=audited_followup`;
+                                const scoreLabel = site.score !== null ? `${site.score}/100 分` : "待补测";
+                                const script =
+                                  site.locale === "en"
+                                    ? `Hi team at ${site.domain} — saw someone recently checked your site's AI search readiness (${scoreLabel}). Here's the live reproducible report + free copy-paste robots.txt & /llms.txt fix kit (no signup needed): ${reportUrl}`
+                                    : `您好，看到贵司官网 ${site.domain} 刚在 GeoPulse 测出 AI 搜索收录分 ${scoreLabel}，这里为您保留了在线复测报告与可直接复制粘贴的 robots.txt + /llms.txt 免费修复代码包（免注册查看，留邮箱还可自动发完整清单给技术同事）：${reportUrl}`;
+                                await navigator.clipboard.writeText(script);
+                                setCopiedSiteDomain(site.domain);
+                                onNotify(`已复制 ${site.domain} 的合规体检复盘话术与在线报告链！`);
+                                setTimeout(() => setCopiedSiteDomain(null), 2200);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                              title="复制给该官网的免费体检复盘话术（可发到对方官方客服/公众号/私信）"
+                            >
+                              {copiedSiteDomain === site.domain ? (
+                                <Check className="h-3 w-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                              {copiedSiteDomain === site.domain ? "已复制" : "复盘话术"}
+                            </button>
+                            <a
+                              href={`https://${site.domain}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                              title="打开对方官网查找官方公开联系渠道（客服/联系我们）"
+                            >
+                              官网
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            </a>
+                          </div>
+                        </td>
                         <td className="py-2 text-right text-[10px] text-slate-400">
                           {new Date(site.createdAt).toLocaleDateString("zh-CN")}
                         </td>

@@ -784,6 +784,97 @@ export function PublicAuditWidget({
             </div>
           </div>
 
+          {/* Above-the-Fold Instant Fix-Kit Email Lead Magnet (directly below score + bots for mobile/WeChat conversion) */}
+          {auditToken && (
+            <form
+              onSubmit={handleCapture}
+              className="space-y-3 rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-emerald-50/80 p-4 shadow-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {locale === "en"
+                    ? "Instant Email Delivery · Tailored Fix Kit"
+                    : "免费秒发到邮箱 · 含可复制修复代码包"}
+                </span>
+                <span className="font-mono text-xs font-bold text-slate-600">
+                  {siteReport.origin} · {siteReport.overallScore}/100
+                </span>
+              </div>
+              <h3 className="text-sm font-black text-slate-900 sm:text-base">
+                {locale === "en"
+                  ? `Email me the ${siteReport.overallScore}/100 → 90+ copy-paste fix kit (robots.txt + /llms.txt)`
+                  : `你的官网当前 ${siteReport.overallScore}/100 分：免费把《专属修复代码包 + 完整诊断报告》秒发到我邮箱`}
+              </h3>
+              <p className="text-xs leading-relaxed text-slate-600">
+                {locale === "en"
+                  ? "Receive tailored robots.txt, /llms.txt starter template, full gap checklist, and 1-click re-audit link in your inbox right away."
+                  : "填一下邮箱，系统立刻通过官方邮件通道发送针对你官网的 robots.txt + /llms.txt 复制即用修复模板与逐条丢分清单，方便直接转发技术/建站人员 3 分钟修好。"}
+              </p>
+              {captureMessage ? (
+                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-800">
+                  {captureMessage}
+                </p>
+              ) : (
+                <>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {copy.email}
+                      <input
+                        type="email"
+                        required
+                        maxLength={254}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                        placeholder="you@company.com"
+                      />
+                    </label>
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {copy.company}
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={companyName}
+                        onChange={(e) => setCompanyName(e.target.value)}
+                        className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                        placeholder={locale === "en" ? "Your Company / Brand (optional)" : "公司或品牌名（选填）"}
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <label className="flex max-w-md items-start gap-2 text-[11px] leading-snug text-slate-600">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={consent}
+                        onChange={(e) => setConsent(e.target.checked)}
+                        className="mt-0.5 shrink-0"
+                      />
+                      <span>{copy.consent}</span>
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={!consent || captureBusy || loading}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-50"
+                    >
+                      {captureBusy
+                        ? copy.saving
+                        : locale === "en"
+                          ? "Send Free Fix Kit →"
+                          : "免费秒发修复包到邮箱 →"}
+                    </button>
+                  </div>
+                </>
+              )}
+              {captureError && (
+                <p role="alert" className="text-xs font-semibold text-rose-700">
+                  {captureError}
+                </p>
+              )}
+            </form>
+          )}
+
           {siteReport.topRecommendations.length > 0 ? (
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-800">
@@ -1016,7 +1107,7 @@ export function PublicAuditWidget({
         </div>
       )}
 
-      {auditToken && (siteReport || contentAudit) && (
+      {auditToken && contentAudit && !siteReport && (
         <form
           onSubmit={handleCapture}
           className="mt-5 space-y-3 rounded-2xl border-2 border-indigo-300 bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/60 p-5 shadow-sm"
@@ -1025,29 +1116,12 @@ export function PublicAuditWidget({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
               <Sparkles className="h-3.5 w-3.5" />
               {locale === "en"
-                ? "Instant Email Delivery · Tailored Fix Kit"
-                : "免费秒发到邮箱 · 含可复制修复代码包"}
+                ? "Instant Email Delivery · Content GEO Checklist"
+                : "免费秒发到邮箱 · 含文章 GEO 优化清单"}
             </span>
-            {siteReport && (
-              <span className="font-mono text-xs font-bold text-slate-600">
-                {siteReport.origin} · {siteReport.overallScore}/100
-              </span>
-            )}
           </div>
-          <h3 className="text-base font-black text-slate-900">
-            {siteReport
-              ? locale === "en"
-                ? `Email me the full ${siteReport.overallScore}/100 → 90+ copy-paste fix kit (robots.txt + /llms.txt)`
-                : `你的官网当前 ${siteReport.overallScore}/100 分：免费把《专属修复代码包 + 完整诊断报告》发到我邮箱`
-              : copy.contactTitle}
-          </h3>
-          <p className="text-xs leading-relaxed text-slate-600">
-            {siteReport
-              ? locale === "en"
-                ? "Enter your email to receive the tailored robots.txt, /llms.txt starter template, full gap checklist, and 1-click re-audit link directly in your inbox."
-                : "填写接收邮箱，系统将通过官方邮件服务秒发针对你官网的 robots.txt + /llms.txt 修复模板、逐条丢分清单与修复后一键复测链接，方便直接发给技术/建站人员照做。"
-              : copy.contactIntro}
-          </p>
+          <h3 className="text-base font-black text-slate-900">{copy.contactTitle}</h3>
+          <p className="text-xs leading-relaxed text-slate-600">{copy.contactIntro}</p>
           {captureMessage ? (
             <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-800">
               {captureMessage}
