@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -19,26 +20,31 @@ import {
   computeBenchmarkSummary,
   type BenchmarkCategory,
 } from "@/lib/geo/benchmarks-dataset";
+import { recordTelemetryEvent } from "@/lib/telemetry";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 Cross-Industry AI Search Readiness Index: 122 Global Leaders Audited",
+  title: "2026 Cross-Industry AI Search Readiness Index: 156 Global Leaders Audited",
   description:
-    "Live reproducible 13-industry AI crawler & /llms.txt benchmark of 122 flagship websites across GEO Platforms (Otterly 100, Profound 71), China Outbound Brands (EcoFlow 100, Roborock 97, XPeng 94, SHEIN 78, Temu 17), Global Internet (Replit 95, Reddit 6), AI/SaaS, Cultural Creative, EV, and EdTech.",
+    "Live reproducible 16-industry AI crawler & /llms.txt benchmark of 156 flagship websites across Cross-Border SaaS/Payments (Airwallex 91, WorldFirst 91, Shoplazza 58), Beauty/F&B (Florasis 97, Judydoll 97, HEYTEA 32), Enterprise ERP/CRM (Kingdee 94, Salesforce 86, SAP 47), GEO Platforms, and China Outbound Brands.",
   keywords: [
     "WorkAgent GEO benchmark 2026",
     "GEO platform benchmark Otterly Profound Peec",
-    "China outbound brand GEO EcoFlow Roborock SHEIN Temu",
+    "China outbound brand GEO EcoFlow Roborock Florasis Kingdee",
+    "cross-border SaaS GEO Airwallex WorldFirst Shoplazza PingPong",
     "llms.txt adoption rate 2026",
-    "AI crawler benchmark 122 websites",
+    "AI crawler benchmark 156 websites",
     "中国出海品牌 GEO 排名 2026",
     "AI search readiness index",
   ],
 };
 
 const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
+  crossborder_saas: { en: "Cross-Border SaaS & Pay", zh: "跨境 SaaS 与支付" },
+  consumer_food_beauty: { en: "Beauty, Tea & Consumer", zh: "美妆 / 茶饮 / 新消费" },
+  enterprise_crm_erp: { en: "Enterprise CRM / ERP", zh: "企业级 CRM / ERP" },
   geo_platforms: { en: "GEO & AI Search Vendor", zh: "GEO / AI 搜索平台" },
   china_outbound: { en: "China Outbound Brand", zh: "中国出海标杆品牌" },
   global_internet: { en: "Global Internet & AI App", zh: "全球热门互联网" },
@@ -65,6 +71,19 @@ export default async function BenchmarksPage({
   const rawReport = (sp?.report || "all").trim().toLowerCase();
   const activeReport =
     BENCHMARK_REPORTS.find((r) => r.id === rawReport) || BENCHMARK_REPORTS[0];
+  try {
+    const hdrs = await headers();
+    recordTelemetryEvent({
+      headers: hdrs,
+      eventType: "article_view",
+      path: activeReport.id === "all" ? "/benchmarks" : `/benchmarks?report=${activeReport.id}`,
+      userAgent: hdrs.get("user-agent") || "",
+      referer: hdrs.get("referer") || "",
+      meta: `Benchmarks ${activeReport.id} (${isEn ? "en" : "zh"})`,
+    });
+  } catch {
+    // non-fatal telemetry fallback in unit test renders
+  }
   const filteredRows =
     activeReport.id === "all"
       ? BENCHMARK_OBSERVATIONS

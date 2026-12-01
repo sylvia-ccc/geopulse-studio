@@ -29,6 +29,12 @@ export async function GET(req: NextRequest) {
     { loc: `${baseUrl}/tools/free-geo-writer`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/benchmarks`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/benchmarks?lang=zh`, changefreq: "daily", priority: "0.9" },
+    { loc: `${baseUrl}/benchmarks?report=crossborder_saas&lang=zh`, changefreq: "daily", priority: "0.92" },
+    { loc: `${baseUrl}/benchmarks?report=crossborder_saas`, changefreq: "daily", priority: "0.92" },
+    { loc: `${baseUrl}/benchmarks?report=consumer_food_beauty&lang=zh`, changefreq: "daily", priority: "0.92" },
+    { loc: `${baseUrl}/benchmarks?report=consumer_food_beauty`, changefreq: "daily", priority: "0.92" },
+    { loc: `${baseUrl}/benchmarks?report=enterprise_crm_erp&lang=zh`, changefreq: "daily", priority: "0.92" },
+    { loc: `${baseUrl}/benchmarks?report=enterprise_crm_erp`, changefreq: "daily", priority: "0.92" },
     { loc: `${baseUrl}/benchmarks?report=geo_platforms&lang=zh`, changefreq: "daily", priority: "0.92" },
     { loc: `${baseUrl}/benchmarks?report=geo_platforms`, changefreq: "daily", priority: "0.92" },
     { loc: `${baseUrl}/benchmarks?report=china_outbound&lang=zh`, changefreq: "daily", priority: "0.92" },
@@ -69,14 +75,30 @@ export async function GET(req: NextRequest) {
     <priority>0.85</priority>
   </url>`
     ),
-    ...BENCHMARK_OBSERVATIONS.map(
-      (item) => `  <url>
+    ...BENCHMARK_OBSERVATIONS.flatMap((item) => {
+      const hasChineseFocus =
+        /[\u4e00-\u9fff]/.test(item.name) ||
+        ["china_outbound", "cn_ai", "cultural_creative", "crossborder_saas", "consumer_food_beauty"].includes(
+          item.category
+        );
+      const entries = [
+        `  <url>
     <loc>${xmlEscape(`${baseUrl}/check/${item.domain}`)}</loc>
     <lastmod>${item.auditedAt}T00:00:00.000Z</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
-  </url>`
-    ),
+  </url>`,
+      ];
+      if (hasChineseFocus) {
+        entries.push(`  <url>
+    <loc>${xmlEscape(`${baseUrl}/check/${item.domain}?lang=zh`)}</loc>
+    <lastmod>${item.auditedAt}T00:00:00.000Z</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.78</priority>
+  </url>`);
+      }
+      return entries;
+    }),
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
