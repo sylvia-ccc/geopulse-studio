@@ -17,6 +17,7 @@ import {
   ClipboardList,
   Coins,
   Copy,
+  Cpu,
   Crown,
   Edit3,
   FileText,
@@ -92,6 +93,7 @@ type AdminSubTab =
   | "leads"
   | "accounts"
   | "autopilot"
+  | "llm"
   | "billing"
   | "team"
   | "telemetry";
@@ -129,6 +131,28 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
                   : "executive";
 
   const [subTab, setSubTab] = useState<AdminSubTab>(defaultSubTab);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const raw = new URLSearchParams(window.location.search).get("subtab");
+    const valid: AdminSubTab[] = [
+      "executive",
+      "radar",
+      "users",
+      "articles",
+      "orders",
+      "leads",
+      "accounts",
+      "autopilot",
+      "llm",
+      "billing",
+      "team",
+      "telemetry",
+    ];
+    if (raw && (valid as string[]).includes(raw)) {
+      setSubTab(raw as AdminSubTab);
+    }
+  }, []);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -633,6 +657,18 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
           {canBilling && (
             <button
               type="button"
+              onClick={() => setSubTab("llm")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "llm" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              大模型 Key &amp; 账本
+            </button>
+          )}
+          {canBilling && (
+            <button
+              type="button"
               onClick={() => setSubTab("billing")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
                 subTab === "billing" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
@@ -739,9 +775,26 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
       </div>
       )}
 
+      {/* SUB-TAB: PLATFORM MANAGED LLM API KEY & TOKEN LEDGER */}
+      {subTab === "llm" && canBilling && (
+        <AdminManagedLlmCard onNotify={onNotify} onSaved={onRefreshGlobal} />
+      )}
+
       {/* SUB-TAB 1: BILLING, CODES & SITE CONFIG */}
       {subTab === "billing" && (canBilling || canUsers) && (
         <>
+          {canBilling && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-600">
+              <span>需要配置平台代充大模型 API Key 或查看 Token 消耗与毛利账本？</span>
+              <button
+                type="button"
+                onClick={() => setSubTab("llm")}
+                className="font-semibold text-indigo-700 hover:underline"
+              >
+                打开「大模型 Key &amp; 账本」→
+              </button>
+            </div>
+          )}
           <div className="grid gap-6 lg:grid-cols-12">
             <form
               onSubmit={handleGenerateCodes}
@@ -1084,6 +1137,78 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               </table>
             </div>
           </div>
+
+          {/* Payment Webhook & White-Label Settings */}
+          <StripeAdminPanel onNotify={onNotify} onSaved={loadData} />
+
+          {siteCfg && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+                <h2 className="text-sm font-bold text-slate-900">
+                  💳 兼容 LemonSqueezy 与通用支付桥接说明
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  除上方原生 Stripe 收款外，同一 Webhook 端点也支持 LemonSqueezy (`x-signature` + `PAYMENT_LEMONSQUEEZY_VARIANT_SKUS`) 与通用受信任桥接 (`x-geopulse-webhook-secret`)。未知商品与测试订单默认拒绝发货。
+                </p>
+                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
+                  支持的规范 SKU：`pro_monthly`（+30 天 Pro 与 50 积分）、`enterprise_monthly`（+30 天旗舰版与 300 积分）、`credits_10`（+10 积分）、`credits_100`、`credits_300`、`credits_1000`。订阅续费会自动在当前有效到期日基础上顺延 30 天。
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleSaveSiteConfig}
+                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900">
+                    🏷️ 白标机构品牌定制（White-Label Suite）
+                  </h2>
+                  <button
+                    type="submit"
+                    disabled={savingSite}
+                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    保存白标设置
+                  </button>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <input
+                    value={siteCfg.brandTitle}
+                    onChange={(e) => setSiteCfg({ ...siteCfg, brandTitle: e.target.value })}
+                    placeholder="机构白标品牌名"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                  <input
+                    value={siteCfg.agencyAccentColor || "#4f46e5"}
+                    onChange={(e) => setSiteCfg({ ...siteCfg, agencyAccentColor: e.target.value })}
+                    placeholder="主题色 Hex，如 #4f46e5"
+                    className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  />
+                  <input
+                    value={siteCfg.agencyLogoUrl || ""}
+                    onChange={(e) => setSiteCfg({ ...siteCfg, agencyLogoUrl: e.target.value })}
+                    placeholder="机构 Logo 图片 URL（选填）"
+                    className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs sm:col-span-2"
+                  />
+                  <input
+                    value={siteCfg.checkoutCreditsUrl || ""}
+                    onChange={(e) => setSiteCfg({ ...siteCfg, checkoutCreditsUrl: e.target.value })}
+                    placeholder="积分充值包收款链接（LemonSqueezy / Gumroad）"
+                    className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs sm:col-span-2"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(siteCfg.hidePoweredBy)}
+                    onChange={(e) => setSiteCfg({ ...siteCfg, hidePoweredBy: e.target.checked })}
+                  />
+                  在免登录客户报告 `/r/[id]` 与工作台隐藏 “Powered by GeoPulse Studio” 角标（纯白标交付）
+                </label>
+              </form>
+            </div>
+          )}
         </>
       )}
 
@@ -1749,81 +1874,6 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               </div>
             )}
           </div>
-
-          {/* Platform Managed LLM Credit-Billing Config */}
-          <AdminManagedLlmCard onNotify={onNotify} onSaved={onRefreshGlobal} />
-
-          {/* Payment Webhook & White-Label Settings */}
-          <StripeAdminPanel onNotify={onNotify} onSaved={loadData} />
-
-          {siteCfg && (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-                <h2 className="text-sm font-bold text-slate-900">
-                  💳 兼容 LemonSqueezy 与通用支付桥接说明
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  除上方原生 Stripe 收款外，同一 Webhook 端点也支持 LemonSqueezy (`x-signature` + `PAYMENT_LEMONSQUEEZY_VARIANT_SKUS`) 与通用受信任桥接 (`x-geopulse-webhook-secret`)。未知商品与测试订单默认拒绝发货。
-                </p>
-                <div className="mt-3 rounded-xl bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
-                  支持的规范 SKU：`pro_monthly`（+30 天 Pro 与 50 积分）、`enterprise_monthly`（+30 天旗舰版与 300 积分）、`credits_10`（+10 积分）、`credits_100`、`credits_300`、`credits_1000`。订阅续费会自动在当前有效到期日基础上顺延 30 天。
-                </div>
-              </div>
-
-              <form
-                onSubmit={handleSaveSiteConfig}
-                className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs"
-              >
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    🏷️ 白标机构品牌定制（White-Label Suite）
-                  </h2>
-                  <button
-                    type="submit"
-                    disabled={savingSite}
-                    className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    保存白标设置
-                  </button>
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <input
-                    value={siteCfg.brandTitle}
-                    onChange={(e) => setSiteCfg({ ...siteCfg, brandTitle: e.target.value })}
-                    placeholder="机构白标品牌名"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  />
-                  <input
-                    value={siteCfg.agencyAccentColor || "#4f46e5"}
-                    onChange={(e) => setSiteCfg({ ...siteCfg, agencyAccentColor: e.target.value })}
-                    placeholder="主题色 Hex，如 #4f46e5"
-                    className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-                  />
-                  <input
-                    value={siteCfg.agencyLogoUrl || ""}
-                    onChange={(e) => setSiteCfg({ ...siteCfg, agencyLogoUrl: e.target.value })}
-                    placeholder="机构 Logo 图片 URL（选填）"
-                    className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs sm:col-span-2"
-                  />
-                  <input
-                    value={siteCfg.checkoutCreditsUrl || ""}
-                    onChange={(e) => setSiteCfg({ ...siteCfg, checkoutCreditsUrl: e.target.value })}
-                    placeholder="积分充值包收款链接（LemonSqueezy / Gumroad）"
-                    className="rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs sm:col-span-2"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(siteCfg.hidePoweredBy)}
-                    onChange={(e) => setSiteCfg({ ...siteCfg, hidePoweredBy: e.target.checked })}
-                  />
-                  在免登录客户报告 `/r/[id]` 与工作台隐藏 “Powered by GeoPulse Studio” 角标（纯白标交付）
-                </label>
-              </form>
-            </div>
-          )}
         </div>
       )}
     </div>
