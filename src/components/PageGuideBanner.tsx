@@ -282,16 +282,16 @@ interface Props {
 
 export function PageGuideBanner({ pageKey, onNavigate }: Props) {
   const config = PAGE_GUIDES[pageKey];
-  const storageKey = `geopulse_guide_collapsed_${pageKey}`;
-  const [collapsed, setCollapsed] = useState(false);
+  const storageKey = `geopulse_guide_open_${pageKey}`;
+  const [collapsed, setCollapsed] = useState(true);
   const [showWeights, setShowWeights] = useState(false);
 
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(storageKey);
-      setCollapsed(saved === "1");
+      setCollapsed(saved !== "1");
     } catch {
-      setCollapsed(false);
+      setCollapsed(true);
     }
     setShowWeights(false);
   }, [storageKey]);
@@ -300,7 +300,7 @@ export function PageGuideBanner({ pageKey, onNavigate }: Props) {
     const next = !collapsed;
     setCollapsed(next);
     try {
-      window.localStorage.setItem(storageKey, next ? "1" : "0");
+      window.localStorage.setItem(storageKey, next ? "0" : "1");
     } catch {
       // ignore storage quota errors
     }
@@ -308,25 +308,18 @@ export function PageGuideBanner({ pageKey, onNavigate }: Props) {
 
   if (!config) return null;
 
-  const badgeCls =
-    config.costTone === "free"
-      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-      : config.costTone === "credits"
-        ? "bg-amber-100 text-amber-800 border-amber-200"
-        : "bg-indigo-100 text-indigo-800 border-indigo-200";
-
   if (collapsed) {
     return (
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 text-xs shadow-2xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <Compass className="h-4 w-4 text-indigo-600" />
-          <span className="font-bold text-slate-800">{config.title}</span>
-          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>
-            <Coins className="h-3 w-3" />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Compass className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <span className="truncate font-semibold text-slate-700">{config.title}</span>
+          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+            <Coins className="h-3 w-3 text-slate-400" />
             {config.costBadge}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {config.showChannelWeights && (
             <button
               type="button"
@@ -334,19 +327,19 @@ export function PageGuideBanner({ pageKey, onNavigate }: Props) {
                 setCollapsed(false);
                 setShowWeights(true);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             >
               <Scale className="h-3 w-3" />
-              发文/推文权重表
+              渠道权重
             </button>
           )}
           <button
             type="button"
             onClick={toggleCollapsed}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
           >
             <BookOpen className="h-3 w-3" />
-            展开本页导览
+            导览
             <ChevronDown className="h-3 w-3" />
           </button>
         </div>
@@ -357,40 +350,40 @@ export function PageGuideBanner({ pageKey, onNavigate }: Props) {
   return (
     <section
       aria-label="页面功能导览"
-      className="mb-5 rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/40 p-4 shadow-2xs"
+      className="mb-5 rounded-xl border border-slate-200 bg-white p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-extrabold text-white">
+            <span className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-white">
               <Compass className="h-3 w-3" />
-              页面导览
+              本页导览
             </span>
-            <h2 className="text-sm font-extrabold text-slate-900">{config.title}</h2>
-            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeCls}`}>
-              <Coins className="h-3 w-3" />
+            <h2 className="text-sm font-bold text-slate-900">{config.title}</h2>
+            <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+              <Coins className="h-3 w-3 text-slate-400" />
               {config.costBadge}
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-slate-600">{config.summary}</p>
+          <p className="text-xs leading-relaxed text-slate-500">{config.summary}</p>
         </div>
         <div className="flex items-center gap-1.5">
           {config.showChannelWeights && (
             <button
               type="button"
               onClick={() => setShowWeights((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
             >
               <Scale className="h-3.5 w-3.5" />
-              {showWeights ? "收起权重表" : "查看推文/发文权重"}
+              {showWeights ? "收起权重表" : "推文/发文权重"}
             </button>
           )}
           <button
             type="button"
             onClick={toggleCollapsed}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
           >
-            收起导览
+            收起
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -400,17 +393,17 @@ export function PageGuideBanner({ pageKey, onNavigate }: Props) {
         {config.steps.map((s) => (
           <div
             key={s.step}
-            className="flex flex-col justify-between rounded-xl border border-slate-200/80 bg-white/90 p-3 text-xs"
+            className="flex flex-col justify-between rounded-lg border border-slate-200/80 bg-slate-50/60 p-3 text-xs"
           >
             <div>
-              <div className="font-bold text-slate-900">{s.step}</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{s.detail}</p>
+              <div className="font-semibold text-slate-800">{s.step}</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{s.detail}</p>
             </div>
             {s.actionLabel && s.actionTab && onNavigate && (
               <button
                 type="button"
                 onClick={() => onNavigate(s.actionTab!)}
-                className="mt-2 inline-flex w-fit items-center gap-1 text-[11px] font-extrabold text-indigo-600 hover:text-indigo-800"
+                className="mt-2 inline-flex w-fit items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
               >
                 {s.actionLabel}
                 <ArrowRight className="h-3 w-3" />

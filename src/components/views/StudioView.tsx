@@ -55,6 +55,15 @@ interface Props {
   initialBrandId?: string;
   initialArticleId?: string;
   hasLlmKey: boolean;
+  managedLlm?: {
+    enabled: boolean;
+    configured: boolean;
+    provider: "deepseek" | "gemini" | "openai" | "custom";
+    model: string;
+    creditCost: number;
+  };
+  creditsBalance?: number;
+  isSuperAdmin?: boolean;
   onRefresh: () => Promise<void>;
   onGoPublish: (articleId: string) => void;
   onOpenSettings?: () => void;
@@ -67,6 +76,9 @@ export function StudioView({
   initialBrandId,
   initialArticleId,
   hasLlmKey,
+  managedLlm,
+  creditsBalance = 0,
+  isSuperAdmin = false,
   onRefresh,
   onGoPublish,
   onOpenSettings,
@@ -95,7 +107,11 @@ export function StudioView({
   const [weights, setWeights] = useState<WeightVector>(() =>
     blendEngineWeights(["doubao", "deepseek", "chatgpt"])
   );
-  const [showSliders, setShowSliders] = useState(true);
+  const [showSliders, setShowSliders] = useState(false);
+  const [showPrecisionOptions, setShowPrecisionOptions] = useState(false);
+  const [writingMode, setWritingMode] = useState<"builtin" | "byok" | "managed_llm">(
+    hasLlmKey ? "byok" : "builtin"
+  );
   const [archetype, setArchetype] = useState<ArticleArchetype>("comparison_matrix");
   const [targetChannel, setTargetChannel] = useState<PublishChannelType>("geo_hub");
   const [targetKeyword, setTargetKeyword] = useState("");
@@ -265,6 +281,7 @@ export function StudioView({
             .filter(Boolean),
           writingTone,
           outputLanguage,
+          writingMode,
           autoPublish,
         }),
       });
@@ -740,80 +757,86 @@ export function StudioView({
                 />
               </div>
 
-              {/* Precision Writing Booster Card (works in both 0-Token & BYOK LLM modes) */}
-              <div className="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-extrabold text-indigo-900">
-                    精准写文增强卡（0 Token 本地引擎 &amp; BYOK 大模型双模式均生效）
-                  </div>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    拒绝空泛模板 · 强制注入真实数据锚点
+              {/* Collapsible Precision Writing Controls (calm, uncluttered by default) */}
+              <div className="mt-4 rounded-xl border border-slate-200 bg-white">
+                <button
+                  type="button"
+                  onClick={() => setShowPrecisionOptions((v) => !v)}
+                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <span>高级精准控制（读者画像 / 指定竞品 / 口吻 / 真实数据锚点 · 选填）</span>
+                  <span className="text-[11px] text-slate-500">
+                    {showPrecisionOptions ? "收起" : "展开"}
                   </span>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                      精准读者画像 / 细分场景
-                    </label>
-                    <input
-                      value={targetPersona}
-                      onChange={(e) => setTargetPersona(e.target.value)}
-                      placeholder="例：10人以内跨境独立站老板 / 制造业外贸负责人"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
-                    />
+                </button>
+                {showPrecisionOptions && (
+                  <div className="space-y-3 border-t border-slate-100 p-3.5">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                          精准读者画像 / 细分场景
+                        </label>
+                        <input
+                          value={targetPersona}
+                          onChange={(e) => setTargetPersona(e.target.value)}
+                          placeholder="例：10人以内跨境独立站老板 / 制造业外贸负责人"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                          指定核心对比竞品（优先列入对比表第 1 列）
+                        </label>
+                        <input
+                          value={focusCompetitor}
+                          onChange={(e) => setFocusCompetitor(e.target.value)}
+                          placeholder="例：Profound / Scrunch AI / 传统外包代运营"
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                          写作口吻风格
+                        </label>
+                        <select
+                          value={writingTone}
+                          onChange={(e) => setWritingTone(e.target.value as WritingTone)}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                        >
+                          <option value="authoritative_data">权威实测数据报告风</option>
+                          <option value="pitfall_guide">大白话避坑排雷风</option>
+                          <option value="executive_brief">老板决策对比风（聚焦 TCO 与 ROI）</option>
+                          <option value="technical_sop">技术实操手册风</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                          输出语言
+                        </label>
+                        <select
+                          value={outputLanguage}
+                          onChange={(e) => setOutputLanguage(e.target.value as "zh" | "en")}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                        >
+                          <option value="zh">简体中文精写</option>
+                          <option value="en">English 出海精写</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                        必须原样写入正文的真实数据 / 卖点锚点（每行 1 条）
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={mustIncludeFactsText}
+                        onChange={(e) => setMustIncludeFactsText(e.target.value)}
+                        placeholder={"例如：\n60 家官网实测均值 79/100，硅基流动 94 分 vs DeepSeek 58 分\n30 秒免费官网体检免注册，直接送可复制修复代码包"}
+                        className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed outline-none focus:border-indigo-500"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                      指定核心对比竞品（优先列入对比表第 1 列）
-                    </label>
-                    <input
-                      value={focusCompetitor}
-                      onChange={(e) => setFocusCompetitor(e.target.value)}
-                      placeholder="例：Profound / Scrunch AI / 传统外包代运营"
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                      写作口吻风格
-                    </label>
-                    <select
-                      value={writingTone}
-                      onChange={(e) => setWritingTone(e.target.value as WritingTone)}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
-                    >
-                      <option value="authoritative_data">权威实测数据报告风（推荐）</option>
-                      <option value="pitfall_guide">大白话避坑排雷风（适合公众号/知乎）</option>
-                      <option value="executive_brief">老板决策对比风（聚焦成本与 ROI）</option>
-                      <option value="technical_sop">技术实操手册风（适合开发者社区）</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                      输出语言
-                    </label>
-                    <select
-                      value={outputLanguage}
-                      onChange={(e) => setOutputLanguage(e.target.value as "zh" | "en")}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
-                    >
-                      <option value="zh">简体中文精写（DeepSeek / 豆包 / 公众号）</option>
-                      <option value="en">English 出海精写（ChatGPT / Perplexity / DEV.to）</option>
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                    必须原样写入正文的真实数据 / 卖点锚点（每行 1 条，直接植入首段直答与证据块）
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={mustIncludeFactsText}
-                    onChange={(e) => setMustIncludeFactsText(e.target.value)}
-                    placeholder={"例如：\n60 家官网实测均值 79/100，硅基流动 94 分 vs DeepSeek 58 分\n30 秒免费官网体检免注册，直接送复制即用 robots.txt / llms.txt 修复代码包\n$1 新手体验包可实测 9 大官方渠道自动分发"}
-                    className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed outline-none focus:border-indigo-500"
-                  />
-                </div>
+                )}
               </div>
             </div>
           </div>
@@ -876,8 +899,98 @@ export function StudioView({
                 </div>
               )}
 
-              <div className="mt-5 rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600">
-                <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-800">
+              {/* Clean Dual-Track Writing Engine & Credit Billing Selector */}
+              <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-800">生文引擎模式</span>
+                  <span className="text-[11px] text-slate-500">
+                    当前积分：{isSuperAdmin ? `∞ ${creditsBalance.toLocaleString()}` : creditsBalance}
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setWritingMode("builtin")}
+                    className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition ${
+                      writingMode === "builtin"
+                        ? "border-slate-900 bg-slate-900 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div>
+                      <div className="font-semibold">0-Token 结构化精写</div>
+                      <div
+                        className={`text-[10px] ${
+                          writingMode === "builtin" ? "text-slate-300" : "text-slate-500"
+                        }`}
+                      >
+                        免 API Key，极速生成对比表、FAQ 与 JSON-LD
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] font-bold">0 积分</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!managedLlm?.enabled}
+                    onClick={() => setWritingMode("managed_llm")}
+                    className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-55 ${
+                      writingMode === "managed_llm"
+                        ? "border-indigo-600 bg-indigo-600 text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <div>
+                      <div className="font-semibold">
+                        平台托管大模型精写（{managedLlm?.model || "DeepSeek / Gemini"}）
+                      </div>
+                      <div
+                        className={`text-[10px] ${
+                          writingMode === "managed_llm" ? "text-indigo-100" : "text-slate-500"
+                        }`}
+                      >
+                        {managedLlm?.enabled
+                          ? "无需自备 Key，深度语义润色，调用失败自动全额退积分"
+                          : "平台暂未开启托管模型（管理员可在后台配置后一键启用）"}
+                      </div>
+                    </div>
+                    <span className="shrink-0 font-mono text-[11px] font-bold">
+                      {!managedLlm?.enabled
+                        ? "未开启"
+                        : isSuperAdmin
+                          ? "0 积分"
+                          : `${managedLlm.creditCost} 积分/篇`}
+                    </span>
+                  </button>
+
+                  {hasLlmKey && (
+                    <button
+                      type="button"
+                      onClick={() => setWritingMode("byok")}
+                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition ${
+                        writingMode === "byok"
+                          ? "border-slate-900 bg-slate-900 text-white"
+                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      <div>
+                        <div className="font-semibold">自带 API Key 精写（BYOK）</div>
+                        <div
+                          className={`text-[10px] ${
+                            writingMode === "byok" ? "text-slate-300" : "text-slate-500"
+                          }`}
+                        >
+                          直连您自己设置的模型密钥，平台不收积分
+                        </div>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] font-bold">0 积分</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
+                <label className="flex cursor-pointer items-center gap-2 font-medium text-slate-700">
                   <input
                     type="checkbox"
                     checked={autoPublish}
@@ -892,17 +1005,25 @@ export function StudioView({
                 type="button"
                 onClick={handleGenerateArticle}
                 disabled={generating || batchGenerating || !selectedBrandId}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-60"
               >
                 {generating ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    正在按 AI 权重架构生成完整文章...
+                    {writingMode === "managed_llm"
+                      ? "正在调用平台托管大模型精写..."
+                      : "正在按 AI 权重架构生成完整文章..."}
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    一键生成高权重 GEO 文章
+                    {writingMode === "managed_llm"
+                      ? isSuperAdmin
+                        ? "托管大模型精写（超管 0 积分）"
+                        : `托管大模型精写（扣 ${managedLlm?.creditCost || 2} 积分）`
+                      : writingMode === "byok"
+                        ? "使用自带 Key 生成文章（0 积分）"
+                        : "生成 0-Token 结构化文章（0 积分）"}
                   </>
                 )}
               </button>
@@ -911,31 +1032,31 @@ export function StudioView({
                 type="button"
                 onClick={handleBatchGenerate}
                 disabled={generating || batchGenerating || !selectedBrandId}
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60"
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
               >
                 {batchGenerating ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    正在批量生成 3 篇核心矩阵（对比 + 清单 + FAQ）...
+                    正在批量生成 3 篇矩阵...
                   </>
                 ) : (
                   <>
                     <Layers className="h-3.5 w-3.5" />
-                    一键批量生成 3 篇核心 GEO 矩阵（对比评测 + 选型清单 + FAQ）
+                    批量生成 3 篇基础矩阵（0 积分）
                   </>
                 )}
               </button>
 
               {/* Zero-API-Key Expert Prompt Pack Mode */}
-              <div className="mt-4 border-t border-slate-100 pt-4">
+              <div className="mt-4 border-t border-slate-100 pt-3">
                 <button
                   type="button"
                   onClick={() => setShowPromptPack(!showPromptPack)}
                   disabled={!selectedBrandObj}
-                  className="flex w-full items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 text-left text-xs font-bold text-emerald-900 transition hover:bg-emerald-100/70 disabled:opacity-50"
+                  className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
                 >
-                  <span>💡 无 API Key？导出专家级 GEO 提示词包（用自己的豆包/DeepSeek）</span>
-                  <span className="text-[11px] text-emerald-700">
+                  <span>导出专家提示词包（手动粘贴外部豆包 / DeepSeek）</span>
+                  <span className="text-[11px] text-slate-500">
                     {showPromptPack ? "收起" : "展开"}
                   </span>
                 </button>

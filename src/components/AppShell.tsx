@@ -66,6 +66,13 @@ interface MeResponse {
     llmModel: string;
   };
   quota: PlanQuota;
+  managedLlm?: {
+    enabled: boolean;
+    configured: boolean;
+    provider: "deepseek" | "gemini" | "openai" | "custom";
+    model: string;
+    creditCost: number;
+  };
   referral?: {
     referralCode: string;
     referredCount: number;
@@ -471,10 +478,10 @@ export function AppShell() {
               articles={articles}
               initialBrandId={studioBrandId}
               initialArticleId={studioArticleId}
-              hasLlmKey={
-                (me.user.hasLlmApiKey && me.user.llmProvider !== "none") ||
-                me.user.serverLlmEnabled
-              }
+              hasLlmKey={me.user.hasLlmApiKey && me.user.llmProvider !== "none"}
+              managedLlm={me.managedLlm}
+              creditsBalance={me.user.creditsBalance}
+              isSuperAdmin={Boolean(me.user.isSuperAdmin)}
               onRefresh={refreshAll}
               onGoPublish={(artId) => {
                 setPublishArticleId(artId);

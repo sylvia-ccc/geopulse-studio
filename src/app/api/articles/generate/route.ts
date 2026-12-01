@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
-import { getEffectiveQuota } from "@/lib/auth";
+import { getEffectiveQuota, isDemoUser } from "@/lib/auth";
+import { isSuperAdminUser } from "@/lib/admin-permissions";
 import {
   countUserArticlesThisMonth,
   createArticle,
@@ -11,6 +12,8 @@ import {
 import { generateGeoArticle } from "@/lib/geo/generator";
 import { auditGeoContent } from "@/lib/geo/scorer";
 import { blendEngineWeights, normalizeWeights } from "@/lib/geo/weights";
+import { getManagedLlmRuntimeConfig } from "@/lib/managed-llm";
+import { adjustUserCredits } from "@/lib/marketplace";
 import type { AIEngineId, WeightVector } from "@/types/geo";
 
 const generateSchema = z.object({
@@ -43,6 +46,7 @@ const generateSchema = z.object({
     .optional()
     .default("authoritative_data"),
   outputLanguage: z.enum(["zh", "en"]).optional().default("zh"),
+  writingMode: z.enum(["builtin", "byok", "managed_llm"]).optional(),
   preferBuiltin: z.boolean().optional().default(false),
   autoPublish: z.boolean().optional().default(false),
 });
@@ -80,29 +84,132 @@ export async function POST(req: NextRequest) {
       ? normalizeWeights(parsed.data.customWeights as Partial<WeightVector>)
       : blendEngineWeights(targetEngines);
 
-    // Protect operator server LLM tokens: free-plan accounts without their own BYOK key
-    // always use the zero-token built-in structured GEO generator instead of burning server tokens.
     const hasOwnByokKey = Boolean(user.llmApiKey && user.llmProvider !== "none");
-    const forceBuiltinZeroToken = user.plan === "free" && !hasOwnByokKey;
+    const resolvedMode: "builtin" | "byok" | "managed_llm" =
+      parsed.data.writingMode ||
+      (parsed.data.preferBuiltin ? "builtin" : hasOwnByokKey ? "byok" : "builtin");
+
+    let llmUserOverride: Pick<
+      typeof user,
+      "llmProvider" | "llmBaseUrl" | "llmApiKey" | "llmModel"
+    > | null = null;
+    let preferBuiltinEffective = true;
+    let creditsCharged = 0;
+    let creditsBalanceAfter = user.creditsBalance ?? 0;
+    let chargedTxId = "";
+    let managedModelName = "";
+
+    if (resolvedMode === "byok") {
+      if (!hasOwnByokKey) {
+        return NextResponse.json(
+          { error: "尚未在设置页配置您自己的大模型 API Key，请先配置或改用 0-Token 精写 / 平台托管精写" },
+          { status: 400 }
+        );
+      }
+      llmUserOverride = user;
+      preferBuiltinEffective = false;
+    } else if (resolvedMode === "managed_llm") {
+      if (isDemoUser(user)) {
+        return NextResponse.json(
+          { error: "公共体验账号不支持消耗平台托管大模型额度，请免费注册个人账号后使用" },
+          { status: 403 }
+        );
+      }
+      const managed = getManagedLlmRuntimeConfig();
+      if (!managed.enabled || !managed.apiKey) {
+        return NextResponse.json(
+          {
+            error:
+              "平台托管大模型高级精写当前未开启或未配置密钥，请先使用 0-Token 免费结构化精写或在设置页填入自己的 API Key",
+          },
+          { status: 400 }
+        );
+      }
+      managedModelName = managed.model;
+      const chargeCost = isSuperAdminUser(user) ? 0 : managed.creditCost;
+      if (chargeCost > 0) {
+        const deduct = adjustUserCredits({
+          userId: user.id,
+          delta: -chargeCost,
+          reason: `平台托管大模型高级精写（${managed.model}）`,
+          refId: "managed_llm_generate",
+        });
+        if (!deduct.ok) {
+          return NextResponse.json(
+            {
+              error: `积分余额不足（当前 ${user.creditsBalance ?? 0} 积分，平台托管精写需 ${chargeCost} 积分/篇），请先前往设置/代发页充值积分或切回 0-Token 免费精写`,
+            },
+            { status: 402 }
+          );
+        }
+        creditsCharged = chargeCost;
+        creditsBalanceAfter = deduct.balanceAfter;
+        chargedTxId = deduct.tx.id;
+      }
+      llmUserOverride = {
+        llmProvider: managed.provider,
+        llmBaseUrl: managed.baseUrl,
+        llmApiKey: managed.apiKey,
+        llmModel: managed.model,
+      };
+      preferBuiltinEffective = false;
+    }
 
     const baseUrl = getBaseUrl(req);
-    const generated = await generateGeoArticle({
-      brand,
-      archetype: parsed.data.archetype,
-      targetEngines,
-      weights,
-      targetChannel: parsed.data.targetChannel,
-      targetKeyword: parsed.data.targetKeyword,
-      customAngle: parsed.data.customAngle,
-      targetPersona: parsed.data.targetPersona,
-      focusCompetitor: parsed.data.focusCompetitor,
-      mustIncludeFacts: parsed.data.mustIncludeFacts,
-      writingTone: parsed.data.writingTone,
-      outputLanguage: parsed.data.outputLanguage,
-      user: forceBuiltinZeroToken ? null : user,
-      preferBuiltin: forceBuiltinZeroToken ? true : parsed.data.preferBuiltin,
-      baseUrl,
-    });
+    let generated: Awaited<ReturnType<typeof generateGeoArticle>>;
+    try {
+      generated = await generateGeoArticle({
+        brand,
+        archetype: parsed.data.archetype,
+        targetEngines,
+        weights,
+        targetChannel: parsed.data.targetChannel,
+        targetKeyword: parsed.data.targetKeyword,
+        customAngle: parsed.data.customAngle,
+        targetPersona: parsed.data.targetPersona,
+        focusCompetitor: parsed.data.focusCompetitor,
+        mustIncludeFacts: parsed.data.mustIncludeFacts,
+        writingTone: parsed.data.writingTone,
+        outputLanguage: parsed.data.outputLanguage,
+        user: llmUserOverride,
+        preferBuiltin: preferBuiltinEffective,
+        baseUrl,
+      });
+    } catch (genErr) {
+      if (creditsCharged > 0) {
+        adjustUserCredits({
+          userId: user.id,
+          delta: creditsCharged,
+          reason: `平台托管大模型精写异常自动全额退回（${managedModelName}）`,
+          refId: chargedTxId,
+        });
+      }
+      throw genErr;
+    }
+
+    // Strict protection: if user paid credits for managed LLM but upstream failed/degraded to builtin,
+    // automatically refund 100% of deducted credits instead of charging for a builtin template!
+    if (resolvedMode === "managed_llm" && generated.generationMode !== "llm") {
+      if (creditsCharged > 0) {
+        const ref = adjustUserCredits({
+          userId: user.id,
+          delta: creditsCharged,
+          reason: `平台托管大模型调用失败自动全额退回（${managedModelName}）`,
+          refId: chargedTxId,
+        });
+        if (ref.ok) creditsBalanceAfter = ref.balanceAfter;
+      }
+      return NextResponse.json(
+        {
+          error:
+            generated.llmNote ||
+            "平台托管大模型暂时无响应，已自动全额退还本次积分；可稍后重试或切回 0-Token 免费精写",
+          refunded: creditsCharged > 0,
+          creditsBalanceAfter,
+        },
+        { status: 502 }
+      );
+    }
 
     const audit = auditGeoContent({
       title: generated.title,
@@ -158,7 +265,13 @@ export async function POST(req: NextRequest) {
       {
         article,
         audit,
-        llmNote: generated.llmNote || null,
+        writingMode: resolvedMode,
+        creditsCharged,
+        creditsBalanceAfter,
+        llmNote:
+          resolvedMode === "managed_llm"
+            ? `已由平台托管大模型（${managedModelName}）精写生成${creditsCharged > 0 ? `，实扣 ${creditsCharged} 积分` : "（超管免扣积分）"}`
+            : generated.llmNote || null,
       },
       { status: 201 }
     );

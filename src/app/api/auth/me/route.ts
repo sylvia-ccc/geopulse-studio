@@ -9,6 +9,7 @@ import {
   listPublishChannels,
 } from "@/lib/db";
 import { getUserReferralSummary } from "@/lib/referrals";
+import { getManagedLlmPublicConfig } from "@/lib/managed-llm";
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
@@ -31,9 +32,18 @@ export async function GET(req: NextRequest) {
       ? Math.round((citations.filter((c) => c.mentioned).length / citations.length) * 100)
       : 0;
 
+  const managedLlm = getManagedLlmPublicConfig();
+
   return NextResponse.json({
     user: sanitizeUser(user),
     quota,
+    managedLlm: {
+      enabled: managedLlm.enabled && managedLlm.configured,
+      configured: managedLlm.configured,
+      provider: managedLlm.provider,
+      model: managedLlm.model,
+      creditCost: managedLlm.creditCost,
+    },
     referral: getUserReferralSummary(user.id),
     usage: {
       brandsCount: brands.length,

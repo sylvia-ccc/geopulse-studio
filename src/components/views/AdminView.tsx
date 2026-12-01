@@ -9,6 +9,7 @@ import { AdminUsersPanel } from "./AdminUsersPanel";
 import { AdminArticlesPanel } from "./AdminArticlesPanel";
 import { AdminLeadsPanel } from "./AdminLeadsPanel";
 import { AdminDemandRadarPanel } from "./AdminDemandRadarPanel";
+import { AdminManagedLlmCard } from "./AdminManagedLlmCard";
 import {
   Ban,
   Check,
@@ -1748,6 +1749,9 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               </div>
             )}
           </div>
+
+          {/* Platform Managed LLM Credit-Billing Config */}
+          <AdminManagedLlmCard onNotify={onNotify} onSaved={onRefreshGlobal} />
 
           {/* Payment Webhook & White-Label Settings */}
           <StripeAdminPanel onNotify={onNotify} onSaved={loadData} />
