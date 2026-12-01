@@ -300,8 +300,8 @@ export function buildRemediationPlaybookMarkdown(
   lines.push("---");
   lines.push(
     en
-      ? "_Scope & Limits: Generated from live HTTP checks at request time by GeoPulse Studio. Robots policies and heuristic scores do not prove crawling, indexing, rankings, AI citations, or revenue._"
-      : "_范围与声明：本清单由 GeoPulse Studio 基于请求时刻的公开页面检查生成。robots 放行状态与技术启发式评分不代表真实抓取、收录、排名、AI 引用或收入承诺。_"
+      ? "_Scope & Limits: Generated from live HTTP checks at request time by WorkAgent GEO. Robots policies and heuristic scores do not prove crawling, indexing, rankings, AI citations, or revenue._"
+      : "_范围与声明：本清单由 WorkAgent GEO 基于请求时刻的公开页面检查生成。robots 放行状态与技术启发式评分不代表真实抓取、收录、排名、AI 引用或收入承诺。_"
   );
   return lines.join("\n");
 }

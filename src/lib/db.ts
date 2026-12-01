@@ -1493,7 +1493,7 @@ function seedDefaultPlatformAccountsIfEmpty(db: SqliteDatabase) {
   const defaults = [
     {
       id: "pac_geo_hub_official",
-      name: "GeoPulse 官方高权重 GEO 精选专栏",
+      name: "WorkAgent GEO 官方高权重 GEO 精选专栏",
       platformType: "geo_network",
       deliveryMode: "auto_api",
       handleOrDomain: "geo.workagentpro.com/hub",
@@ -1733,7 +1733,7 @@ export function grantOrCreateCollaboratorAdmin(params: {
     email,
     password,
     name: displayName,
-    company: "GeoPulse Operations",
+    company: "WorkAgent GEO Operations",
     plan: "pro",
   });
   getDb()
@@ -1831,7 +1831,7 @@ export function dbHealthCheck(): boolean {
 // ---------------- Commercial Site Settings Repository ----------------
 
 const DEFAULT_SITE_SETTINGS: Omit<CommercialSiteSettings, "strictBilling"> = {
-  brandTitle: "GeoPulse Studio",
+  brandTitle: "WorkAgent GEO",
   contactWechatOrEmail: "商务/白标机构合作与收购洽谈：sylviacccyu@gmail.com 或 GitHub Issue",
   checkoutProUrl: "",
   checkoutEnterpriseUrl: "",
@@ -1841,7 +1841,7 @@ const DEFAULT_SITE_SETTINGS: Omit<CommercialSiteSettings, "strictBilling"> = {
   hidePoweredBy: false,
   acquisitionNote: "开放 MIT 社区版自托管，同时支持白标代运营机构私有化定制与整站商业合作/收购洽谈。",
   announcement:
-    "GeoPulse Studio 5.2：支持双语官网技术体检（EN/中文）、原生 Stripe Checkout 与防重放 Webhook 发货、白标客户报告及逐封审核邮件工作台。",
+    "WorkAgent GEO 5.2：支持双语官网技术体检（EN/中文）、原生 Stripe Checkout 与防重放 Webhook 发货、白标客户报告及逐封审核邮件工作台。",
 };
 
 export function getCommercialSiteSettings(): CommercialSiteSettings {
@@ -2100,7 +2100,7 @@ function seedDemoDataIfEmpty(db: SqliteDatabase) {
 
     db.prepare(
       `INSERT INTO publish_logs (id, user_id, article_id, channel_type, channel_name, status, http_status, external_url, message, created_at)
-       VALUES (?, ?, ?, 'geo_hub', 'GeoPulse 公开 GEO 专栏', 'success', 200, ?, '已发布并同步至 /llms.txt 与 sitemap.xml', ?)`
+       VALUES (?, ?, ?, 'geo_hub', 'WorkAgent GEO 公开 GEO 专栏', 'success', 200, ?, '已发布并同步至 /llms.txt 与 sitemap.xml', ?)`
     ).run(newId("plg"), demoUserId, spec.id, `/p/${spec.slug}`, now);
   }
 

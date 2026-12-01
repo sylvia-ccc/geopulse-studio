@@ -49,7 +49,7 @@ export function FocusedToolLanding(props: FocusedToolLandingProps) {
         },
         publisher: {
           "@type": "Organization",
-          name: "GeoPulse Studio",
+          name: "WorkAgent GEO",
           url: baseUrl,
         },
       },
@@ -97,7 +97,7 @@ export function FocusedToolLanding(props: FocusedToolLandingProps) {
               className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-600"
             >
               <ArrowLeft className="h-4 w-4" />
-              {isEn ? "GeoPulse Studio" : "返回 GeoPulse 首页"}
+              {isEn ? "WorkAgent GEO" : "返回 WorkAgent GEO 首页"}
             </Link>
             <span className="text-slate-300">/</span>
             <span className="font-bold text-slate-900">{isEn ? props.badgeEn : props.badgeZh}</span>

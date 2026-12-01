@@ -278,7 +278,7 @@ export default async function ShareableWhiteLabelReportPage(context: {
           {/* White-Label Footer */}
           <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4 text-[11px] text-slate-400">
             <span>Prepared by {siteCfg.brandTitle}</span>
-            {!siteCfg.hidePoweredBy && <span>Powered by GeoPulse Studio · Open-Source GEO Engine</span>}
+            {!siteCfg.hidePoweredBy && <span>Powered by WorkAgent GEO · Open-Source GEO Engine</span>}
           </footer>
         </div>
       </div>

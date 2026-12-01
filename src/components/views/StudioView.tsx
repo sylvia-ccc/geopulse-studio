@@ -820,7 +820,7 @@ export function StudioView({
                     onChange={(e) => setTargetChannel(e.target.value as PublishChannelType)}
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500"
                   >
-                    <option value="geo_hub">GeoPulse 官网公开 GEO 专栏（全结构化）</option>
+                    <option value="geo_hub">WorkAgent GEO 官网公开 GEO 专栏（全结构化）</option>
                     <option value="zhihu">知乎深度专栏 / 问答</option>
                     <option value="wechat">微信公众号图文</option>
                     <option value="xiaohongshu">小红书种草测评笔记</option>

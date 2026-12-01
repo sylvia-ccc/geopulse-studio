@@ -17,7 +17,7 @@ Disallow: /api/
 Disallow: /app
 Disallow: /r/`;
 
-  const txt = `# GeoPulse Studio — Public Technical & Editorial Crawler Policy
+  const txt = `# WorkAgent GEO — Public Technical & Editorial Crawler Policy
 User-agent: *
 Allow: /
 Allow: /audit

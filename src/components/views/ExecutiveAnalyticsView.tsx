@@ -701,7 +701,7 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
                                 const script =
                                   site.locale === "en"
                                     ? `Hi team at ${site.domain} — saw someone recently checked your site's AI search readiness (${scoreLabel}). Here's the live reproducible report + free copy-paste robots.txt & /llms.txt fix kit (no signup needed): ${reportUrl}`
-                                    : `您好，看到贵司官网 ${site.domain} 刚在 GeoPulse 测出 AI 搜索收录分 ${scoreLabel}，这里为您保留了在线复测报告与可直接复制粘贴的 robots.txt + /llms.txt 免费修复代码包（免注册查看，留邮箱还可自动发完整清单给技术同事）：${reportUrl}`;
+                                    : `您好，看到贵司官网 ${site.domain} 刚在 WorkAgent GEO 测出 AI 搜索收录分 ${scoreLabel}，这里为您保留了在线复测报告与可直接复制粘贴的 robots.txt + /llms.txt 免费修复代码包（免注册查看，留邮箱还可自动发完整清单给技术同事）：${reportUrl}`;
                                 await navigator.clipboard.writeText(script);
                                 setCopiedSiteDomain(site.domain);
                                 onNotify(`已复制 ${site.domain} 的合规体检复盘话术与在线报告链！`);

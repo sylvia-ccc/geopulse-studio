@@ -11,7 +11,7 @@ function valid(req:NextRequest) {
 // GET renders a confirmation so link preview scanners cannot unsubscribe a recipient.
 export async function GET(req:NextRequest) {
   if(!valid(req)) return page("Invalid unsubscribe link","<p>Please use the link in your email.</p>",400);
-  return page("Email preferences",'<p>Stop receiving GeoPulse marketing and audit follow-ups.</p><form method="post"><button type="submit">Confirm unsubscribe</button></form>');
+  return page("Email preferences",'<p>Stop receiving WorkAgent GEO marketing and audit follow-ups.</p><form method="post"><button type="submit">Confirm unsubscribe</button></form>');
 }
 export async function POST(req:NextRequest) {
   const email=valid(req);

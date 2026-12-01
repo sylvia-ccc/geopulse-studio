@@ -12,7 +12,7 @@ export async function GET() {
   return NextResponse.json(
     {
       methodology:
-        "Live HTTP checks run with GeoPulse Studio's open-source runLiveSiteGeoAudit() engine against public root homepages, /robots.txt, /llms.txt, and /sitemap.xml. Scores measure technical crawler-readiness signals at observation time, not search rankings or AI citations.",
+        "Live HTTP checks run with WorkAgent GEO's open-source runLiveSiteGeoAudit() engine against public root homepages, /robots.txt, /llms.txt, and /sitemap.xml. Scores measure technical crawler-readiness signals at observation time, not search rankings or AI citations.",
       summary,
       selfAuditReference: SELF_BENCHMARK_REFERENCE,
       sites: BENCHMARK_OBSERVATIONS,

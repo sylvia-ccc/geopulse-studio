@@ -253,7 +253,7 @@ export function AppShell() {
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
           <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-          正在加载 GeoPulse Studio 商用工作台...
+          正在加载 WorkAgent GEO 商用工作台...
         </div>
       </div>
     );
@@ -275,7 +275,7 @@ export function AppShell() {
             </div>
             <div className="min-w-0">
               <div className="truncate text-sm font-extrabold tracking-tight text-slate-900">
-                {siteConfig?.brandTitle || "GeoPulse Studio"}
+                {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
                 {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v6.5 · Global"}
@@ -395,7 +395,7 @@ export function AppShell() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 font-bold text-slate-900">
               <Sparkles className="h-4 w-4 text-indigo-600" />
-              GeoPulse Studio
+              WorkAgent GEO
             </div>
             <div className="flex items-center gap-2">
               <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold">

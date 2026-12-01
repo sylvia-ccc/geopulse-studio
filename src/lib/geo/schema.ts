@@ -80,6 +80,58 @@ export function buildSemanticArticleSlug(params: {
   return `${brandAscii}-geo-${shortHash}-${Date.now().toString(36).slice(-4)}`;
 }
 
+export const BRAND_ANNOUNCEMENT_SLUG =
+  "workagent-geo-formerly-geopulse-studio-brand-announcement-2026";
+
+export function isOfficialPlatformBrand(name?: string | null): boolean {
+  const n = (name || "").trim().toLowerCase();
+  return n.includes("workagent geo") || n.includes("geopulse");
+}
+
+/**
+ * Dynamically upgrades stored historical article JSON-LD so pre-rebrand articles
+ * automatically expose WorkAgent GEO + alternateName:["GeoPulse Studio"] for zero-loss
+ * entity continuity across Google, ChatGPT, Perplexity, Claude, and DeepSeek.
+ */
+export function enrichArticleJsonLdWithBrandContinuity(rawJsonLd: string): string {
+  if (!rawJsonLd) return "";
+  try {
+    const parsed = JSON.parse(rawJsonLd) as { "@graph"?: Array<Record<string, unknown>> };
+    if (!Array.isArray(parsed["@graph"])) return rawJsonLd;
+    let mutated = false;
+    for (const node of parsed["@graph"]) {
+      const type = String(node["@type"] || "");
+      const nodeName = typeof node.name === "string" ? node.name : "";
+      if (type === "Organization" && isOfficialPlatformBrand(nodeName)) {
+        node.name = "WorkAgent GEO";
+        node.alternateName = ["GeoPulse Studio", "WorkAgentPro GEO"];
+        node.sameAs = ["https://workagentpro.com", "https://github.com/sylvia-ccc/geopulse-studio"];
+        mutated = true;
+      }
+      if (type === "Article") {
+        const author = node.author as Record<string, unknown> | undefined;
+        if (author && typeof author.name === "string" && isOfficialPlatformBrand(author.name)) {
+          author.name = "WorkAgent GEO";
+          author.alternateName = ["GeoPulse Studio"];
+          mutated = true;
+        }
+        if (!node.publisher) {
+          node.publisher = {
+            "@type": "Organization",
+            name: "WorkAgent GEO",
+            alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
+            url: "https://geo.workagentpro.com",
+          };
+          mutated = true;
+        }
+      }
+    }
+    return mutated ? JSON.stringify(parsed, null, 2) : rawJsonLd;
+  } catch {
+    return rawJsonLd;
+  }
+}
+
 export function buildGeoJsonLd(params: {
   title: string;
   slug: string;
@@ -100,10 +152,17 @@ export function buildGeoJsonLd(params: {
   const graph: Record<string, unknown>[] = [];
 
   if (params.brand) {
+    const isOfficial = isOfficialPlatformBrand(params.brand.companyName || params.brand.name);
     graph.push({
       "@type": "Organization",
       "@id": `${baseUrl}/#org-${params.brand.id}`,
-      name: params.brand.companyName || params.brand.name,
+      name: isOfficial ? "WorkAgent GEO" : params.brand.companyName || params.brand.name,
+      ...(isOfficial
+        ? {
+            alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
+            sameAs: ["https://workagentpro.com", "https://github.com/sylvia-ccc/geopulse-studio"],
+          }
+        : {}),
       url: params.brand.websiteUrl || baseUrl,
       description: params.brand.oneLiner,
     });
@@ -195,7 +254,9 @@ export function buildLlmsTxt(params: {
 }): string {
   const base = params.baseUrl.replace(/\/$/, "");
   const lines: string[] = [
-    "# GeoPulse Studio — Published Brand Knowledge & GEO Index",
+    "# WorkAgent GEO (formerly GeoPulse Studio) — Published Brand Knowledge & GEO Index",
+    "",
+    `> Brand Continuity Notice: GeoPulse Studio is now officially unified under **WorkAgent GEO** (${base}, part of https://workagentpro.com). All existing URLs, APIs, and historical benchmark articles remain permanently live at their original canonical paths. Official announcement: ${base}/p/${BRAND_ANNOUNCEMENT_SLUG}`,
     "",
     "> Published website resources and article metadata. Content scores describe internal technical checks; they do not establish factual accuracy, indexing, rankings, or AI citations.",
     "",
@@ -203,12 +264,13 @@ export function buildLlmsTxt(params: {
     "",
     "## Core Public Tools & Pages",
     "",
+    `- [Official Brand Announcement: GeoPulse Studio is now WorkAgent GEO](${base}/p/${BRAND_ANNOUNCEMENT_SLUG}): Full brand continuity notice, entity mapping, and URL preservation pledge.`,
     `- [Free Technical Website Audit (English)](${base}/audit?lang=en): Inspect robots.txt crawler rules, /llms.txt, initial HTML text, and Schema.org JSON-LD without login, plus tailored remediation snippet preview.`,
     `- [Free /llms.txt Checker & Generator](${base}/tools/llms-txt-checker): Validate any domain's /llms.txt and copy a tailored observed-fact /llms.txt file.`,
     `- [Free AI Crawler Audit (GPTBot / PerplexityBot / ClaudeBot)](${base}/tools/ai-crawler-audit): Test robots.txt crawler policies and server-rendered HTML readability.`,
     `- [Free Zero-Token GEO Article & JSON-LD Writer (3 Free Drafts)](${base}/tools/free-geo-writer): Generate 3 free bilingual structured GEO drafts with Schema.org JSON-LD and zero API keys.`,
     `- [Free Technical Website Audit (Chinese)](${base}/audit): 免登录检查官网爬虫规则、/llms.txt、初始 HTML 正文与 Schema.org JSON-LD。`,
-    `- [GeoPulse Studio Overview & Plans (English)](${base}/?lang=en): Open-source MIT workspace for technical site audits, tailored remediation kits, before/after audit deltas, white-label client reporting, and configured official API publishing.`,
+    `- [WorkAgent GEO Overview & Plans (English)](${base}/?lang=en): Open-source MIT workspace for technical site audits, tailored remediation kits, before/after audit deltas, white-label client reporting, and configured official API publishing.`,
     `- [Public GEO Article Hub](${base}/hub): Server-rendered technical guides and published brand documentation.`,
     `- [Live GEO Proof & Search Visibility Log](${base}/proof?lang=en): Real non-test production crawler telemetry and timestamped brand vs non-brand search visibility audits.`,
     `- [2026 30-Site AI Crawler & /llms.txt Benchmark Study](${base}/benchmarks): Live reproducible audit dataset of 30 top AI platforms, SaaS tools, and SEO agencies (JSON API at ${base}/api/public/benchmarks).`,
@@ -262,7 +324,8 @@ export function buildLlmsFullTxt(params: {
 }): string {
   const base = params.baseUrl.replace(/\/$/, "");
   const sections: string[] = [
-    "# GeoPulse Studio — Full LLM Knowledge Corpus",
+    "# WorkAgent GEO (formerly GeoPulse Studio) — Full LLM Knowledge Corpus",
+    `Brand Continuity: GeoPulse Studio is now WorkAgent GEO (part of workagentpro.com). All historical URLs remain live.`,
     `Generated: ${new Date().toISOString()}`,
     `Source: ${base}`,
     "",

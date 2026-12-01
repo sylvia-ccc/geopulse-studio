@@ -121,7 +121,7 @@ function LoginFormInner() {
               <Sparkles className="h-5 w-5" />
             </div>
             <span className="text-xl font-bold tracking-tight text-slate-900">
-              GeoPulse Studio
+              WorkAgent GEO
             </span>
           </Link>
           <p className="mt-2 text-sm text-slate-600">

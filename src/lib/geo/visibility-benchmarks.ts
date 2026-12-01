@@ -36,7 +36,7 @@ export const SEARCH_VISIBILITY_BENCHMARKS: SearchVisibilityObservation[] = [
     id: "vis-brand-name",
     checkedAt: "2026-11-30",
     category: "brand",
-    query: '"GeoPulse Studio" OR "geo.workagentpro.com"',
+    query: '"WorkAgent GEO" OR "geo.workagentpro.com"',
     engine: "Google Web / AI Grounding",
     foundOurSite: true,
     observedSources: ["geo.workagentpro.com", "bsky.app", "third-party GitHub mirror"],

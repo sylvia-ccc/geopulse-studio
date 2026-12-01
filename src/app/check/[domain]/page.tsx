@@ -29,7 +29,7 @@ export async function generateMetadata(context: {
   const { domain } = await context.params;
   const item = findBenchmarkByDomain(domain);
   if (!item) {
-    return { title: "Domain Audit Not Found — GeoPulse Studio" };
+    return { title: "Domain Audit Not Found — WorkAgent GEO" };
   }
 
   const llmsState = item.hasLlmsTxt ? "Yes" : "No";
@@ -169,8 +169,8 @@ export default async function DomainCheckReportPage(context: {
         dateModified: item.auditedAt,
         mainEntityOfPage: pageUrl,
         about: { "@type": "WebSite", name: item.name, url: item.url },
-        author: { "@type": "Organization", name: "GeoPulse Studio", url: baseUrl },
-        publisher: { "@type": "Organization", name: "GeoPulse Studio", url: baseUrl },
+        author: { "@type": "Organization", name: "WorkAgent GEO", url: baseUrl },
+        publisher: { "@type": "Organization", name: "WorkAgent GEO", url: baseUrl },
       },
       {
         "@type": "FAQPage",

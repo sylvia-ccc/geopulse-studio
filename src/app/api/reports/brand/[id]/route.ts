@@ -185,7 +185,7 @@ export async function GET(
     }
 
     <div class="footer">
-      <span>由 ${esc(user.company || "GeoPulse Studio")} 生成交付</span>
+      <span>由 ${esc(user.company || "WorkAgent GEO")} 生成交付</span>
       <span>AI 索引总入口：${esc(baseUrl)}/llms.txt</span>
     </div>
   </div>

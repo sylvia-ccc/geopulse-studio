@@ -251,7 +251,7 @@ export async function publishToTelegraph(params: {
     body: JSON.stringify({
       access_token: params.accessToken.trim(),
       title: params.article.title.slice(0, 250),
-      author_name: (params.authorName || "GeoPulse Research").slice(0, 120),
+      author_name: (params.authorName || "WorkAgent GEO Research").slice(0, 120),
       author_url: params.authorUrl,
       content: contentNodes,
       return_content: false,
@@ -310,7 +310,7 @@ export function buildGitHubPagesArticleHtml(params: {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(article.title)} | GeoPulse Research</title>
+  <title>${escapeHtml(article.title)} | WorkAgent GEO Research</title>
   <meta name="description" content="${escapeHtml((article.summary || article.directAnswerCapsule).slice(0, 180))}" />
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
   ${safeJsonLd ? `<script type="application/ld+json">\n${safeJsonLd}\n</script>` : ""}
@@ -359,7 +359,7 @@ export function buildGitHubPagesArticleHtml(params: {
     </div>
     <footer>
       Canonical GEO Record: <a href="${escapeHtml(canonicalUrl)}">${escapeHtml(canonicalUrl)}</a> ·
-      Syndication Index: <a href="${escapeHtml(hubUrl)}">GeoPulse Global GEO Hub</a>
+      Syndication Index: <a href="${escapeHtml(hubUrl)}">WorkAgent GEO Global GEO Hub</a>
     </footer>
   </article>
 </body>
@@ -1023,7 +1023,7 @@ export async function publishToX(params: {
 
 function trimWechatAuthor(raw: string): string {
   const clean = raw.trim().replace(/\s+/g, " ");
-  if (!clean) return "GeoPulse";
+  if (!clean) return "WorkAgent GEO";
   // WeChat MP author field limit is strictly 8 Chinese chars or 16 ASCII bytes
   const hasCjk = /[\u4e00-\u9fff]/.test(clean);
   return hasCjk ? clean.slice(0, 8) : clean.slice(0, 16);
@@ -1130,7 +1130,7 @@ export async function publishToWechatOfficial(params: {
     markdownContent: params.article.markdownContent,
     faqs: params.article.faqs,
     canonicalUrl: params.canonicalUrl,
-    brandName: params.brand?.name || "GeoPulse Studio",
+    brandName: params.brand?.name || "WorkAgent GEO",
   });
 
   const digest = (params.article.summary || params.article.directAnswerCapsule || params.article.title)
@@ -1147,7 +1147,7 @@ export async function publishToWechatOfficial(params: {
         articles: [
           {
             title: params.article.title.trim().slice(0, 64),
-            author: trimWechatAuthor(params.authorFallback || params.brand?.name || "GeoPulse"),
+            author: trimWechatAuthor(params.authorFallback || params.brand?.name || "WorkAgent GEO"),
             digest,
             content: htmlContent,
             content_source_url: params.canonicalUrl,

@@ -26,7 +26,7 @@ export async function GET(
     markdownContent: article.markdownContent,
     faqs: article.faqs,
     canonicalUrl,
-    brandName: brand?.name || "GeoPulse Studio",
+    brandName: brand?.name || "WorkAgent GEO",
   });
 
   const digest = (article.summary || article.directAnswerCapsule || article.title)

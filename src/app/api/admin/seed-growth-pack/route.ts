@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
     ...result,
     message:
       result.createdCount > 0
-        ? `已成功上线 ${result.createdCount} 篇 GeoPulse 官方 GEO 推广文章并同步至 /llms.txt`
-        : "3 篇 GeoPulse 官方旗舰 GEO 文章均已在线运行中",
+        ? `已成功上线 ${result.createdCount} 篇 WorkAgent GEO 官方 GEO 推广文章并同步至 /llms.txt`
+        : "3 篇 WorkAgent GEO 官方旗舰 GEO 文章均已在线运行中",
   });
 }

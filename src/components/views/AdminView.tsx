@@ -1204,7 +1204,7 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
                     checked={Boolean(siteCfg.hidePoweredBy)}
                     onChange={(e) => setSiteCfg({ ...siteCfg, hidePoweredBy: e.target.checked })}
                   />
-                  在免登录客户报告 `/r/[id]` 与工作台隐藏 “Powered by GeoPulse Studio” 角标（纯白标交付）
+                  在免登录客户报告 `/r/[id]` 与工作台隐藏 “Powered by WorkAgent GEO” 角标（纯白标交付）
                 </label>
               </form>
             </div>
@@ -1230,7 +1230,7 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               required
               value={accName}
               onChange={(e) => setAccName(e.target.value)}
-              placeholder="渠道名称，如：DEV.to · GeoPulse Research (欧美开发者社区)"
+              placeholder="渠道名称，如：DEV.to · WorkAgent GEO Research (欧美开发者社区)"
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
             />
             <div className="grid grid-cols-2 gap-2.5">

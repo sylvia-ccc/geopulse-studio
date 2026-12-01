@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/proof" },
-  title: "Live GEO Proof & Search Visibility Log — GeoPulse Studio",
+  title: "Live GEO Proof & Search Visibility Log — WorkAgent GEO",
   description:
     "Live non-test production telemetry, UA-claimed crawler observations, and timestamped cross-platform search visibility audits for geo.workagentpro.com.",
 };
@@ -110,12 +110,12 @@ export default async function PublicProofPage({
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
             {isEn
               ? "Live Growth, Crawler & Search Visibility Proof for geo.workagentpro.com"
-              : "GeoPulse Studio 自身官网的实时爬虫、收录与多平台推广实证"}
+              : "WorkAgent GEO 自身官网的实时爬虫、收录与多平台推广实证"}
           </h1>
           <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">
             {isEn
               ? "Instead of promising guaranteed AI rankings, we publish our own real numbers: what is already indexed and cited, what is not ranked yet, and every verifiable API distribution channel we use to grow authority."
-              : "我们不承诺虚假的“保证 AI 首推”，而是直接公开 GeoPulse Studio 自身官网的真实运行数据：哪些关键词已经被搜索引擎收录引用、哪些商业大词仍在攻坚，以及我们正在使用的全网官方 API 权重通道。"}
+              : "我们不承诺虚假的“保证 AI 首推”，而是直接公开 WorkAgent GEO 自身官网的真实运行数据：哪些关键词已经被搜索引擎收录引用、哪些商业大词仍在攻坚，以及我们正在使用的全网官方 API 权重通道。"}
           </p>
 
           <div className="mt-5 flex flex-wrap gap-3 text-xs">
@@ -154,7 +154,7 @@ export default async function PublicProofPage({
               label: isEn ? "Published Guides / API Deliveries" : "公开核验指南 / 官方 API 联发",
               value: `${publishedArticles.length} / ${publishedDeliveries}`,
               sub: isEn
-                ? "GeoPulse Hub, DEV.to, Bluesky, GitHub Pages, Telegraph"
+                ? "WorkAgent GEO Hub, DEV.to, Bluesky, GitHub Pages, Telegraph"
                 : "主站专栏 + DEV.to + Bluesky + GitHub Pages + Telegraph",
             },
             {

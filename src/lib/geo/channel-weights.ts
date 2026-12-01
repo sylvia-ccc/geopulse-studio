@@ -29,7 +29,7 @@ export const LONG_VS_TWEET_SPLIT = {
 export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
   {
     id: "geo_hub",
-    name: "GeoPulse 独立主站 (/p/[slug])",
+    name: "WorkAgent GEO 独立主站 (/p/[slug])",
     tier: "T1 主权核心",
     format: "long_article",
     formatLabel: "长文正本 (Canonical)",

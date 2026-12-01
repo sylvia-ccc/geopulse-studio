@@ -96,7 +96,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
 
   // Email API config form
   const [provider, setProvider] = useState<OutreachEmailConfig["provider"]>("resend");
-  const [fromName, setFromName] = useState("GeoPulse Research");
+  const [fromName, setFromName] = useState("WorkAgent GEO Research");
   const [fromEmail, setFromEmail] = useState("");
   const [replyTo, setReplyTo] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -159,7 +159,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
         setSendAttempts(payload.attempts || []);
         setCfg(c);
         setProvider(c.provider === "none" ? "resend" : c.provider);
-        setFromName(c.fromName || "GeoPulse Research");
+        setFromName(c.fromName || "WorkAgent GEO Research");
         setFromEmail(c.fromEmail || "");
         setReplyTo(c.replyTo || "");
         setWebhookUrl(c.webhookUrl || "");
@@ -548,7 +548,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
               <input
                 value={fromName}
                 onChange={(e) => setFromName(e.target.value)}
-                placeholder="GeoPulse Research"
+                placeholder="WorkAgent GEO Research"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
               />
             </div>

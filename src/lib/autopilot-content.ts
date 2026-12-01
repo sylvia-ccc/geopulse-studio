@@ -44,7 +44,7 @@ An illustrative evidence row might contain “agent: OAI-SearchBot; path: /guide
 
 A user-agent string can be copied. Validate crawler identity using the provider's documented verification method where one exists; otherwise describe the request as claiming that identity. Preserve timestamps, response codes, and relevant paths without exporting secrets or personal data. One request does not show that a whole article was retained or used in a generated answer.
 
-The linked GeoPulse telemetry implementation classifies some requests using user-agent patterns. That code is implementation evidence for a classification rule, not independent proof of crawler identity. Event counts can include repeated requests and should not be presented as unique users, indexing coverage, or citations.
+The linked WorkAgent GEO telemetry implementation classifies some requests using user-agent patterns. That code is implementation evidence for a classification rule, not independent proof of crawler identity. Event counts can include repeated requests and should not be presented as unique users, indexing coverage, or citations.
 
 ## Close the review with bounded conclusions
 
@@ -97,7 +97,7 @@ If your site also offers a larger Markdown export, test its size, freshness, and
 
 ## Measure adoption without inventing results
 
-Record observed requests to the file over a defined window, and state whether bot identity was independently verified. The linked GeoPulse telemetry code includes llms fetch events and user-agent classification; it demonstrates an implementation approach, not a customer result. Repeated requests are not unique readers, and a fetch is not an answer citation.
+Record observed requests to the file over a defined window, and state whether bot identity was independently verified. The linked WorkAgent GEO telemetry code includes llms fetch events and user-agent classification; it demonstrates an implementation approach, not a customer result. Repeated requests are not unique readers, and a fetch is not an answer citation.
 
 To investigate downstream use, run a separate documented citation experiment. Keep the prompt, engine, date, and inspected answers. If no use is observed, report that bounded observation instead of turning a successfully served text file into a claim about rankings.`,
     faqs: [
@@ -160,7 +160,7 @@ A useful handoff states what was checked, what passed, what remains uncertain, a
 
 A white-label report is a presentation format. Agency branding does not change the strength of the underlying evidence. Before sending a report, decide whether the reader is evaluating published content, technical audit findings, sampled AI answers, or business activity. Each requires a different measurement method and a different set of limitations.
 
-The linked GeoPulse report route is implementation evidence. It shows how this repository assembles a shareable report from stored articles, citation checks, and publishing logs. It is not an independent evaluation of an agency, a customer case study, or proof of improved visibility. Review the actual deployed version before treating the source as a description of your own installation.
+The linked WorkAgent GEO report route is implementation evidence. It shows how this repository assembles a shareable report from stored articles, citation checks, and publishing logs. It is not an independent evaluation of an agency, a customer case study, or proof of improved visibility. Review the actual deployed version before treating the source as a description of your own installation.
 
 ## Build a metric dictionary alongside the report
 
@@ -212,7 +212,7 @@ Record the original URL, publication date, article revision, and intended syndic
 
 Treat each destination as a separate integration. Check whether its current API exposes a canonical field, whether a generated page can include a canonical link element, or whether the platform only allows a visible source link. A source attribution link can be useful to readers, but it is not equivalent to a canonical declaration.
 
-The linked GeoPulse publishing implementation shows several distinct behaviors. Its DEV.to payload includes canonical_url. The generated GitHub Pages HTML includes a canonical link element. The Hashnode integration sends originalArticleURL, and the Ghost integration sends canonical_url. Other adapters can add a source link or a short social post instead. These statements describe code paths, not evidence that a particular account is configured or a remote platform accepted a publication.
+The linked WorkAgent GEO publishing implementation shows several distinct behaviors. Its DEV.to payload includes canonical_url. The generated GitHub Pages HTML includes a canonical link element. The Hashnode integration sends originalArticleURL, and the Ghost integration sends canonical_url. Other adapters can add a source link or a short social post instead. These statements describe code paths, not evidence that a particular account is configured or a remote platform accepted a publication.
 
 For custom webhooks, review the receiving implementation and resulting page. A payload field named canonicalUrl has no effect unless the receiver uses it correctly. Account credentials, publishing rights, platform settings, and API changes can affect what actually reaches the public page.
 
@@ -252,7 +252,7 @@ Report delivery totals alongside verification status and unresolved failures. Th
 
 A GEO audit can inspect content structure, technical accessibility, and other defined checks. Its score summarizes the rules implemented by that tool. It is not a measured probability that an answer engine will mention a brand, a live census of search results, or proof that a particular edit caused a citation.
 
-The linked GeoPulse scorer is implementation evidence for its diagnostic rules. Review that source when interpreting a score. The citation endpoint and telemetry module describe other data collection paths. Their existence does not establish that an experiment has run or that any customer obtained a particular outcome.
+The linked WorkAgent GEO scorer is implementation evidence for its diagnostic rules. Review that source when interpreting a score. The citation endpoint and telemetry module describe other data collection paths. Their existence does not establish that an experiment has run or that any customer obtained a particular outcome.
 
 ## Write a measurement plan before changing the site
 

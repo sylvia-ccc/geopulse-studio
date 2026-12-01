@@ -412,7 +412,7 @@ export function PublicAuditWidget({
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
               {locale === "en"
-                ? "GeoPulse auto-detects your industry from your website (cultural creative, ecommerce, manufacturing, local services, SaaS) and matches domain highlights automatically — no generic templates."
+                ? "WorkAgent GEO auto-detects your industry from your website (cultural creative, ecommerce, manufacturing, local services, SaaS) and matches domain highlights automatically — no generic templates."
                 : "注册后系统会自动识别您的官网所属行业（文创 IP、消费电商、工业制造、本地服务、企业软件等）并一键匹配行业核心卖点，避免行业错位；新账号即送体验积分，可直接体验平台大模型深度精写。"}
             </p>
             <ul className="mt-4 grid gap-2 text-xs text-slate-700 sm:grid-cols-3">

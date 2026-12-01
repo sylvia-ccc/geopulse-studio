@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/tools/free-geo-writer" },
-  title: "Industry-Aware GEO Article & Schema.org JSON-LD Generator — GeoPulse Studio",
+  title: "Industry-Aware GEO Article & Schema.org JSON-LD Generator — WorkAgent GEO",
   description:
     "Auto-detect your brand industry from your website and generate structured bilingual GEO articles with valid Schema.org JSON-LD. Free 30-second website audit without login; create a free account (+20 starter credits) to generate articles.",
   keywords: [
@@ -34,7 +34,7 @@ export default async function FreeGeoWriterPage({
       badgeZh="免费注册解锁 · 新账号送 6 积分"
       h1En="Industry-Aware GEO Article & Schema.org JSON-LD Generator"
       h1Zh="全行业适配 GEO 推广文章与 Schema.org JSON-LD 生成器"
-      leadEn="Start with a free 30-second website audit (no login), then create a free GeoPulse account to auto-detect your industry (cultural creative, ecommerce, manufacturing, local services, SaaS) and generate accurate GEO articles with Schema.org JSON-LD."
+      leadEn="Start with a free 30-second website audit (no login), then create a free WorkAgent GEO account to auto-detect your industry (cultural creative, ecommerce, manufacturing, local services, SaaS) and generate accurate GEO articles with Schema.org JSON-LD."
       leadZh="官网 30 秒体检免登录免费开放；免费注册工作台后，系统自动识别您的品牌所属行业（文创/电商/制造/本地服务/软件等）并匹配行业亮点，一键生成结构化 GEO 文章与合规 Schema.org JSON-LD。"
       highlightsEn={[
         "Auto-detects your industry from your website URL and suggests matching selling points",
@@ -52,7 +52,7 @@ export default async function FreeGeoWriterPage({
       faqs={[
         {
           qEn: "Why does article generation require a free account while website audit is no-login?",
-          aEn: "The 30-second website audit is open without login so you can inspect your AI crawler access and get a tailored fix kit right away. Generating articles requires a free account so GeoPulse can save your brand profile, detect your industry accurately, and protect managed LLM credits from automated abuse.",
+          aEn: "The 30-second website audit is open without login so you can inspect your AI crawler access and get a tailored fix kit right away. Generating articles requires a free account so WorkAgent GEO can save your brand profile, detect your industry accurately, and protect managed LLM credits from automated abuse.",
           qZh: "为什么官网体检免登录，而生成文章需要免费注册？",
           aZh: "官网 30 秒体检与修复包完全免登录开放，方便您第一时间发现 AI 收录问题；生成文章需要免费注册账号，用于保存您的品牌行业档案、一键匹配对应行业亮点，并防止平台算力与内容安全被匿名滥用。",
         },

@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 AI Crawler & /llms.txt Benchmark: 60 Top AI, SaaS, E-Commerce & Cloud Sites Audited — GeoPulse Studio",
+  title: "2026 AI Crawler & /llms.txt Benchmark: 60 Top AI, SaaS, E-Commerce & Cloud Sites Audited — WorkAgent GEO",
   description:
     "Live reproducible multi-industry audit of 60 major AI model labs (DeepSeek, Kimi, SiliconFlow, OpenAI), SaaS/growth tools (Zapier, Klaviyo, Shopify), cloud/design platforms (Fly.io, Canva, Figma), and SEO agencies.",
   keywords: [
@@ -99,7 +99,7 @@ export default async function BenchmarksPage({
         license: "https://opensource.org/licenses/MIT",
         creator: {
           "@type": "Organization",
-          name: "GeoPulse Studio",
+          name: "WorkAgent GEO",
           url: baseUrl,
         },
         distribution: [
@@ -118,7 +118,7 @@ export default async function BenchmarksPage({
             name: "What percentage of top AI SaaS and SEO agency websites serve /llms.txt in 2026?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: `In GeoPulse Studio's ${BENCHMARK_SNAPSHOT_DATE} live audit of ${summary.sampleSize} public AI, SaaS, and SEO agency homepages, ${summary.llmsTxtCount} of ${summary.sampleSize} (${summary.llmsTxtPercent}%) served a valid /llms.txt file, while ${summary.sampleSize - summary.llmsTxtCount} (${100 - summary.llmsTxtPercent}%) did not.`,
+              text: `In WorkAgent GEO's ${BENCHMARK_SNAPSHOT_DATE} live audit of ${summary.sampleSize} public AI, SaaS, and SEO agency homepages, ${summary.llmsTxtCount} of ${summary.sampleSize} (${summary.llmsTxtPercent}%) served a valid /llms.txt file, while ${summary.sampleSize - summary.llmsTxtCount} (${100 - summary.llmsTxtPercent}%) did not.`,
             },
           },
           {
@@ -126,7 +126,7 @@ export default async function BenchmarksPage({
             name: "How can I verify or reproduce a score in this GEO benchmark?",
             acceptedAnswer: {
               "@type": "Answer",
-              text: "Every row in the benchmark table includes a 1-click Re-Audit Live link that runs GeoPulse Studio's open-source HTTP checker against the live domain in real time, with zero login required.",
+              text: "Every row in the benchmark table includes a 1-click Re-Audit Live link that runs WorkAgent GEO's open-source HTTP checker against the live domain in real time, with zero login required.",
             },
           },
         ],
@@ -146,7 +146,7 @@ export default async function BenchmarksPage({
               className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-600"
             >
               <ArrowLeft className="h-4 w-4" />
-              {isEn ? "GeoPulse Studio" : "返回首页"}
+              {isEn ? "WorkAgent GEO" : "返回首页"}
             </Link>
             <span className="text-slate-300">/</span>
             <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">

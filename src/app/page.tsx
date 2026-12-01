@@ -24,10 +24,10 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
   openGraph: {
-    type: "website", url: "/", siteName: "GeoPulse Studio",
-    title: "GeoPulse Studio — Open-Source GEO Publishing",
+    type: "website", url: "/", siteName: "WorkAgent GEO",
+    title: "WorkAgent GEO — Open-Source GEO Publishing",
     description: "Audit crawler access, publish structured content, and manage official API syndication.",
-    images: [{ url: "/api/og", width: 1200, height: 630, alt: "GeoPulse Studio" }],
+    images: [{ url: "/api/og", width: 1200, height: 630, alt: "WorkAgent GEO" }],
   },
 };
 
@@ -57,11 +57,18 @@ export default async function LandingPage({
     "@graph": [
       {
         "@type": "SoftwareApplication",
-        name: siteConfig.brandTitle || "GeoPulse Studio",
+        name: siteConfig.brandTitle || "WorkAgent GEO",
+        alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web, Docker, Linux",
+        publisher: {
+          "@type": "Organization",
+          name: "WorkAgent GEO",
+          alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
+          url: "https://geo.workagentpro.com",
+        },
         description:
-          "开源商用 GEO（生成式引擎优化）内容架构、8维实时评分、官网AI爬虫体检与多渠道发布平台，支持豆包、DeepSeek、Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews。",
+          "WorkAgent GEO（原 GeoPulse Studio）：开源商用 GEO（生成式引擎优化）内容架构、8维实时评分、官网AI爬虫体检与多渠道发布平台，支持豆包、DeepSeek、Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews。",
         offers: {
           "@type": "AggregateOffer",
           lowPrice: "0",
@@ -75,7 +82,7 @@ export default async function LandingPage({
         mainEntity: [
           {
             "@type": "Question",
-            name: "没有 API Key 也能使用 GeoPulse Studio 吗？",
+            name: "没有 API Key 也能使用 WorkAgent GEO 吗？",
             acceptedAnswer: {
               "@type": "Answer",
               text: "可以。系统支持 3 种零门槛模式：内置零配置 GEO 结构化引擎、一键复制专家级权重提示词包（直接粘贴到自己的 DeepSeek/豆包/ChatGPT 网页版后回填解析），以及一键接入 10 大国内外大模型（含智谱 GLM、硅基流动、Gemini 免费额度）。",
@@ -83,7 +90,7 @@ export default async function LandingPage({
           },
           {
             "@type": "Question",
-            name: "GeoPulse Studio 提供哪些内容评分模板？",
+            name: "WorkAgent GEO 提供哪些内容评分模板？",
             acceptedAnswer: {
               "@type": "Answer",
               text: "系统提供面向不同编辑目标的 8 维内容评分模板，可调整权重，并生成 Schema.org JSON-LD 与 /llms.txt。评分是本系统的启发式评估，不代表搜索引擎排名、收录或引用概率。",
@@ -101,22 +108,20 @@ export default async function LandingPage({
         dangerouslySetInnerHTML={{ __html: softwareJsonLd }}
       />
 
-      {/* Top Commercial Announcement Bar */}
-      {siteConfig.announcement && (
-        <div className="bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200">
-          <span>
-            {isEn
-              ? "GeoPulse Studio v6.6: Free 30s AI crawl audit, 1-click copy-paste fix kit, and hands-free 9-channel automated syndication ($1 starter pack)."
-              : siteConfig.announcement}
-          </span>
-          <Link
-            href={isEn ? "/audit?lang=en" : "/audit"}
-            className="ml-2 font-bold text-emerald-400 underline hover:text-emerald-300"
-          >
-            {isEn ? "Check your site in 30s →" : "30 秒测测我的官网 →"}
-          </Link>
-        </div>
-      )}
+      {/* Top Brand Continuity & Announcement Bar */}
+      <div className="bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200">
+        <span>
+          {isEn
+            ? "Brand Update: GeoPulse Studio is now WorkAgent GEO (part of workagentpro.com) — all existing URLs, audits & accounts stay unchanged."
+            : "品牌升级公告：原 GeoPulse Studio 已正式统一为 WorkAgent GEO（与主域 workagentpro.com 保持一致），所有历史网址、文章与账号积分无缝保留。"}
+        </span>
+        <Link
+          href="/p/workagent-geo-formerly-geopulse-studio-brand-announcement-2026"
+          className="ml-2 font-semibold text-emerald-400 underline hover:text-emerald-300"
+        >
+          {isEn ? "Read official announcement →" : "查看改名声明 →"}
+        </Link>
+      </div>
 
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
@@ -130,14 +135,14 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v6.9 · MIT
+                v7.5 · MIT
               </span>
             </div>
           </Link>
 
           <nav className="hidden items-center gap-5 text-sm font-medium text-slate-600 md:flex">
             <a href="#free-audit" className="hover:text-indigo-600">
-              {isEn ? "Free Audit & 3x Trial" : "免费体检 & 3次试生文"}
+              {isEn ? "Free 30s Audit" : "30 秒免费体检"}
             </a>
             <Link href={isEn ? "/benchmarks" : "/benchmarks?lang=zh"} className="hover:text-indigo-600">
               {isEn ? "60-Site Industry Reports" : "60站多行业实测榜"}
@@ -225,14 +230,14 @@ export default async function LandingPage({
               {isEn ? (
                 <>
                   Paste your URL below to check in <strong className="font-bold text-slate-900">30 seconds</strong> whether AI crawlers can read your site.{" "}
-                  <strong className="font-bold text-slate-900">Low score? Copy our 1-click fix files</strong> and raise it in 3 minutes — then let GeoPulse{" "}
+                  <strong className="font-bold text-slate-900">Low score? Copy our 1-click fix files</strong> and raise it in 3 minutes — then let WorkAgent GEO{" "}
                   <strong className="font-bold text-slate-900">auto-publish to 9 authority channels</strong> so you never have to manually post promo links again.
                 </>
               ) : (
                 <>
                   输入网址 <strong className="font-bold text-slate-900">30 秒直接查出你的官网有没有被 AI 收录</strong>、有没有被爬虫拦在门外；
                   <strong className="font-bold text-slate-900">分数低也不用懂代码，系统一键生成修改方案复制就能修</strong>；
-                  更省心的是，讨厌每天手动发帖引流？直接交给 GeoPulse{" "}
+                  更省心的是，讨厌每天手动发帖引流？直接交给 WorkAgent GEO{" "}
                   <strong className="font-bold text-slate-900">全自动同步 9 大高权重平台</strong>，24 小时帮你持续铺量获客。
                 </>
               )}
@@ -257,7 +262,7 @@ export default async function LandingPage({
                     step: "STEP 2",
                     badge: "No Coding Needed",
                     title: "Low score? 1-click copy-paste fixes",
-                    desc: "Stop guessing technical SEO. GeoPulse generates tailored robots.txt, /llms.txt, and Schema.org code for your exact domain — copy, paste, and re-test.",
+                    desc: "Stop guessing technical SEO. WorkAgent GEO generates tailored robots.txt, /llms.txt, and Schema.org code for your exact domain — copy, paste, and re-test.",
                     accent: "border-emerald-200 bg-emerald-50/40",
                   },
                   {
@@ -336,7 +341,7 @@ export default async function LandingPage({
                   </div>
                   <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3">
                     <div className="font-bold text-emerald-300">
-                      {isEn ? "GeoPulse Hands-Free Autopilot" : "GeoPulse 全自动 AI 获客"}
+                      {isEn ? "WorkAgent GEO Hands-Free Autopilot" : "WorkAgent GEO 全自动 AI 获客"}
                     </div>
                     <p className="mt-1 leading-relaxed text-emerald-100/90">
                       {isEn

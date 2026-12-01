@@ -34,7 +34,7 @@ export const AUDIT_COPY = {
     consent: "I agree to store my email, optional company name and this audit result, and to be contacted about my selected request.",
     capture: "Request contact", saving: "Saving request…", captureError: "Your contact request could not be saved. Please try again.",
     success: "Your contact request and audit result have been saved. The team may contact you about your selected request. No email was sent automatically and no marketing subscription was created.",
-    home: "GeoPulse Studio home", pageTitle: "Free Website Audit for Agencies", pageDescription: "Run technical website and content heuristic checks without an account. Review crawler policies, HTML and structured data, then optionally discuss an agency reporting pilot.",
+    home: "WorkAgent GEO home", pageTitle: "Free Website Audit for Agencies", pageDescription: "Run technical website and content heuristic checks without an account. Review crawler policies, HTML and structured data, then optionally discuss an agency reporting pilot.",
   },
   zh: {
     badge: "免费体验 · 无需登录", title: "检查官网的技术就绪情况",
@@ -61,7 +61,7 @@ export const AUDIT_COPY = {
     consent: "我同意保存邮箱、可选公司名称与本次体检结果，并由团队就所选请求联系我。",
     capture: "请求联系", saving: "正在保存…", captureError: "联系请求保存失败，请稍后重试。",
     success: "已保存联系请求与本次体检结果。团队可就所选请求联系你；本次提交没有自动发送邮件，也没有创建营销订阅。",
-    home: "GeoPulse Studio 首页", pageTitle: "免费官网技术体检与文案检查", pageDescription: "免登录进行官网与文案启发式检查，查看爬虫规则、HTML 正文及结构化数据，并可选择讨论代理商报告交付试点。",
+    home: "WorkAgent GEO 首页", pageTitle: "免费官网技术体检与文案检查", pageDescription: "免登录进行官网与文案启发式检查，查看爬虫规则、HTML 正文及结构化数据，并可选择讨论代理商报告交付试点。",
   },
 } as const;
 

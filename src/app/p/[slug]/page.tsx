@@ -16,6 +16,11 @@ import { getBrandById, getPublishedArticleBySlug, incrementArticleViews } from "
 import { InlineQuickAuditBar } from "@/components/InlineQuickAuditBar";
 import { StickyArticleAuditBar } from "@/components/StickyArticleAuditBar";
 import { markdownToCleanHtml } from "@/lib/geo/generator";
+import {
+  BRAND_ANNOUNCEMENT_SLUG,
+  enrichArticleJsonLdWithBrandContinuity,
+  isOfficialPlatformBrand,
+} from "@/lib/geo/schema";
 import { buildArticleSocialPack } from "@/lib/geo/social-pack";
 import { AI_ENGINES } from "@/lib/geo/weights";
 import { shouldExcludeTelemetry, recordTelemetryEvent } from "@/lib/telemetry";
@@ -28,13 +33,13 @@ export async function generateMetadata(context: {
   const { slug } = await context.params;
   const article = getPublishedArticleBySlug(slug);
   if (!article) {
-    return { title: "Article Not Found — GeoPulse Studio" };
+    return { title: "Article Not Found — WorkAgent GEO" };
   }
   const canonical = `/p/${encodeURIComponent(article.slug)}`;
   const image = `/api/og?title=${encodeURIComponent(article.title)}`;
   return {
     alternates: { canonical },
-    title: `${article.title} — GeoPulse GEO Hub`,
+    title: `${article.title} — WorkAgent GEO Hub`,
     description: article.summary || article.directAnswerCapsule,
     keywords: article.targetKeyword,
     openGraph: {
@@ -91,13 +96,18 @@ export default async function PublicGeoArticlePage(context: {
     ? `/audit?lang=en&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
     : `/audit?utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
 
+  const enrichedJsonLd = article.jsonLd
+    ? enrichArticleJsonLdWithBrandContinuity(article.jsonLd)
+    : "";
+  const isOfficialArticle = !brand || isOfficialPlatformBrand(brand.name) || isOfficialPlatformBrand(brand.companyName);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Real Schema.org JSON-LD for AI & Search Crawlers */}
-      {article.jsonLd && (
+      {/* Real Schema.org JSON-LD for AI & Search Crawlers (enriched with WorkAgent GEO + alternateName GeoPulse Studio) */}
+      {enrichedJsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: article.jsonLd }}
+          dangerouslySetInnerHTML={{ __html: enrichedJsonLd }}
         />
       )}
 
@@ -125,7 +135,7 @@ export default async function PublicGeoArticlePage(context: {
               className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-3 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {isEnglish ? "GeoPulse Workspace" : "GeoPulse 工作台"}
+              {isEnglish ? "WorkAgent GEO Workspace" : "WorkAgent GEO 工作台"}
             </Link>
           </div>
         </div>
@@ -154,6 +164,25 @@ export default async function PublicGeoArticlePage(context: {
             <h1 className="mt-4 text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl">
               {article.title}
             </h1>
+
+            {/* Brand Continuity & Author Attribution Byline (preserves trust & entity mapping for crawlers/readers) */}
+            {isOfficialArticle && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                <span>
+                  {isEnglish
+                    ? "Published by WorkAgent GEO (formerly GeoPulse Studio · part of workagentpro.com)"
+                    : "署名发布：WorkAgent GEO（原 GeoPulse Studio · 隶属 workagentpro.com）"}
+                </span>
+                {article.slug !== BRAND_ANNOUNCEMENT_SLUG && (
+                  <Link
+                    href={`/p/${BRAND_ANNOUNCEMENT_SLUG}`}
+                    className="font-semibold text-indigo-700 hover:underline"
+                  >
+                    {isEnglish ? "Brand Unification Notice →" : "查看品牌升级声明 →"}
+                  </Link>
+                )}
+              </div>
+            )}
 
             {/* Direct Answer Citation Capsule */}
             <section
@@ -241,7 +270,7 @@ export default async function PublicGeoArticlePage(context: {
           {/* Language-Aware Conversion CTA (no inflated timing/ranking promises) */}
           <section className="mt-8 rounded-2xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white">
             <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-              GeoPulse Studio · Open-Source Technical Audit & Zero-Token Draft Workspace
+              WorkAgent GEO · Open-Source Technical Audit & Zero-Token Draft Workspace
             </div>
             <h2 className="mt-1.5 text-lg font-extrabold">
               {isEnglish

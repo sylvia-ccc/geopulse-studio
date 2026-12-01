@@ -124,7 +124,7 @@ export function getOutreachEmailConfig(userId?: string): OutreachEmailConfig & {
 
   return {
     provider,
-    fromName: getSiteVal("outreach_fromName") || "GeoPulse Research",
+    fromName: getSiteVal("outreach_fromName") || "WorkAgent GEO Research",
     fromEmail: getSiteVal("outreach_fromEmail") || "",
     replyTo: getSiteVal("outreach_replyTo") || "",
     webhookUrl: getSiteVal("outreach_webhookUrl") || "",
@@ -612,7 +612,7 @@ export async function auditLeadAndGenerateDraft(
       auditGrade: report.grade,
       auditMissing: missing.slice(0, 4),
       baseUrl,
-      senderBrand: siteCfg.brandTitle || "GeoPulse Studio",
+      senderBrand: siteCfg.brandTitle || "WorkAgent GEO",
     });
 
     const now = new Date().toISOString();
@@ -656,7 +656,7 @@ export function draftFollowupForLead(
 
   const cleanBase = baseUrl.replace(/\/$/, "");
   const siteCfg = getCommercialSiteSettings();
-  const brand = siteCfg.brandTitle || "GeoPulse Studio";
+  const brand = siteCfg.brandTitle || "WorkAgent GEO";
   const domain = lead.websiteUrl.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") || lead.companyName;
   const greeting = lead.contactName ? `Hi ${lead.contactName},` : `Hi ${lead.companyName} team,`;
   const clicked = lead.clickCount > 0;
@@ -1104,7 +1104,7 @@ export async function autoFulfillInboundAuditLead(params: {
     auditGrade: lead.auditGrade || "C",
     auditMissing: lead.auditMissing,
     baseUrl: params.baseUrl,
-    senderBrand: cfg.fromName || "GeoPulse Studio",
+    senderBrand: cfg.fromName || "WorkAgent GEO",
     locale: params.locale,
   });
 

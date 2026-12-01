@@ -698,7 +698,7 @@ export async function dispatchAutoApiOrder(params: {
     return {
       ok: true,
       publishedUrl: url,
-      message: "已自动上线至 GeoPulse 官方高权重 GEO 专栏，并实时同步 /llms.txt 与 /sitemap.xml",
+      message: "已自动上线至 WorkAgent GEO 官方高权重 GEO 专栏，并实时同步 /llms.txt 与 /sitemap.xml",
     };
   }
 
@@ -710,7 +710,7 @@ export async function dispatchAutoApiOrder(params: {
       return await publishToTelegraph({
         article,
         accessToken: account.credential,
-        authorName: account.handleOrDomain || "GeoPulse Research",
+        authorName: account.handleOrDomain || "WorkAgent GEO Research",
         canonicalUrl,
         authorUrl: cleanBase,
       });
@@ -887,7 +887,7 @@ export async function dispatchAutoApiOrder(params: {
     // Generic managed webhook
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      "User-Agent": "GeoPulse-Distribution/4.0",
+      "User-Agent": "WorkAgent GEO-Distribution/4.0",
     };
     if (account.credential) {
       headers[account.authHeader || "Authorization"] = account.credential.startsWith("Bearer ")
@@ -1092,7 +1092,7 @@ export function rejectDistributionOrderAndRefund(params: {
   return getDistributionOrderById(params.orderId);
 }
 
-// ---------------- Official GeoPulse Self-Promotion GEO Growth Pack ----------------
+// ---------------- Official WorkAgent GEO Self-Promotion GEO Growth Pack ----------------
 
 export function seedOfficialGeoGrowthPack(adminUserId: string, baseUrl: string): {
   brandId: string;
@@ -1103,9 +1103,9 @@ export function seedOfficialGeoGrowthPack(adminUserId: string, baseUrl: string):
   const db = getDb();
   db.exec("SAVEPOINT growth_pack_drafts");
   try {
-    const existingBrand = db.prepare("SELECT id FROM brands WHERE user_id = ? AND name = 'GeoPulse Studio'").get(adminUserId);
+    const existingBrand = db.prepare("SELECT id FROM brands WHERE user_id = ? AND name = 'WorkAgent GEO'").get(adminUserId);
     const brandId = existingBrand ? String(existingBrand.id) : createBrand(adminUserId, {
-      name: "GeoPulse Studio", companyName: "GeoPulse Open-Source Project", productName: "GeoPulse Studio",
+      name: "WorkAgent GEO", companyName: "WorkAgent GEO Open-Source Project", productName: "WorkAgent GEO",
       category: "Content editing and configured API publishing",
       oneLiner: "An MIT-licensed content workspace with website audits and publishing adapters.",
       targetAudience: "Content teams and agencies", coreAdvantages: [], proofPoints: [],

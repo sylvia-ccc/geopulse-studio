@@ -64,9 +64,9 @@ export async function GET(req: NextRequest) {
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
-    <title>GeoPulse Studio — Open-Source GEO &amp; AI Search Benchmarks</title>
+    <title>WorkAgent GEO — Open-Source GEO &amp; AI Search Benchmarks</title>
     <link>${escapeXml(baseUrl)}</link>
-    <description>Live AI crawler audits, /llms.txt benchmarks, and structured Generative Engine Optimization (GEO) research published by GeoPulse Studio.</description>
+    <description>Live AI crawler audits, /llms.txt benchmarks, and structured Generative Engine Optimization (GEO) research published by WorkAgent GEO.</description>
     <language>en-us</language>
     <lastBuildDate>${escapeXml(lastBuildDate)}</lastBuildDate>
     <atom:link href="${escapeXml(`${baseUrl}/rss.xml`)}" rel="self" type="application/rss+xml" />

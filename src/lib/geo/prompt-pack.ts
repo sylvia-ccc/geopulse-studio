@@ -11,7 +11,7 @@ import { AI_ENGINES, ARTICLE_ARCHETYPES, getTopWeightedDimensions, normalizeWeig
 /**
  * Generates a ready-to-paste, weight-engineered GEO Prompt Pack so SMB users
  * who do NOT have an API key can paste it into their own DeepSeek / Doubao /
- * Kimi / ChatGPT web chat and paste the answer straight back into GeoPulse Studio.
+ * Kimi / ChatGPT web chat and paste the answer straight back into WorkAgent GEO.
  */
 export function buildExternalPromptPack(params: {
   brand: BrandProfile;
@@ -54,7 +54,7 @@ export function buildExternalPromptPack(params: {
 ${engineList}
 - 当前最高权重 TOP 3 维度（务必重点强化）：${topDims.map((d) => `${d.name}(${weights[d.id]}%)`).join("、")}
 
-【三、必须严格遵守的输出格式（便于 GeoPulse Studio 自动解析与生成 JSON-LD）】
+【三、必须严格遵守的输出格式（便于 WorkAgent GEO 自动解析与生成 JSON-LD）】
 请按以下 Markdown 结构输出完整文章（总字数 1400–2200 字，口吻客观中立，像第三方行业评测）：
 
 # [含 2026、核心品类与品牌词的权威标题]

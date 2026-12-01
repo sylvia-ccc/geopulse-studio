@@ -120,7 +120,7 @@ const PAGE_GUIDES: Record<GuidePageKey, PageGuideConfig> = {
   publish: {
     title: "多渠道发布中心导览 · 长文正本与格式转换中心",
     summary:
-      "先将文章发布到你的 GeoPulse 公开主站（权重 100，自动带 JSON-LD、/llms.txt 与 IndexNow），再一键转为微信公众号富文本、知乎/小红书/CSDN 或短推文格式。",
+      "先将文章发布到你的 WorkAgent GEO 公开主站（权重 100，自动带 JSON-LD、/llms.txt 与 IndexNow），再一键转为微信公众号富文本、知乎/小红书/CSDN 或短推文格式。",
     costBadge: "主站发布与格式转换均 0 积分 · 0 Token",
     costTone: "free",
     showChannelWeights: true,

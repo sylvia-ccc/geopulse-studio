@@ -170,10 +170,10 @@ export function seedOfficialAutopilotQueue(adminUserId: string, baseUrl: string)
   // Queue seeding must never call the legacy published marketing-article pack.
   db.exec("SAVEPOINT autopilot_seed");
   try {
-    const brand = listBrandsByUser(adminUserId).find((item) => item.name === "GeoPulse Studio") ||
+    const brand = listBrandsByUser(adminUserId).find((item) => item.name === "WorkAgent GEO") ||
       createBrand(adminUserId, {
-        name: "GeoPulse Studio", companyName: "GeoPulse Open-Source Project",
-        productName: "GeoPulse Studio", category: "Content editing and API publishing",
+        name: "WorkAgent GEO", companyName: "WorkAgent GEO Open-Source Project",
+        productName: "WorkAgent GEO", category: "Content editing and API publishing",
         oneLiner: "An MIT-licensed workspace for content editing and configured API publishing.",
         targetAudience: "Content teams and agencies", coreAdvantages: [], proofPoints: [],
         pricingInfo: "Review configured checkout and service terms before quoting prices.",
@@ -695,7 +695,7 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   }
 
   const brand =
-    listBrandsByUser(targetUserId).find((item) => item.name === "GeoPulse Studio") ||
+    listBrandsByUser(targetUserId).find((item) => item.name === "WorkAgent GEO") ||
     listBrandsByUser(targetUserId)[0];
   if (!brand) {
     return { ok: false, error: "未找到可用品牌档案" };
@@ -734,8 +734,8 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   const tableRows = [leader, challenger, ...peerRows].map((o) => formatObsRow(o, cleanBase, zh));
 
   const capsule = zh
-    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} GeoPulse 开源引擎对 60 家真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
-    : `In GeoPulse Studio's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across 60 websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
+    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 60 家真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
+    : `In WorkAgent GEO's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across 60 websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
 
   const auditLink = `${cleanBase}/audit?${zh ? "" : "lang=en&"}utm_source=zero_token_spotlight&utm_campaign=${encodeURIComponent(nextSpec.slug)}`;
   const benchLink = `${cleanBase}/benchmarks${zh ? "?lang=zh" : ""}`;
@@ -743,7 +743,7 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   const markdown = zh
     ? `## 一、实测背景：为什么同赛道的官网 AI 可见度分能差出 ${leader.score - challenger.score} 分？
 
-我们在 **${BENCHMARK_SNAPSHOT_DATE}** 使用 MIT 开源的 GeoPulse 检测引擎，对 60 家全球真实网站执行了统一口径的实时 HTTP 扫描。本文聚焦「**${nextSpec.sectorLabel}**」赛道，用可现场复测的一手数据拆解 **${leader.name}（${leader.score}/100）** 与 **${challenger.name}（${challenger.score}/100）** 的技术底座差异。
+我们在 **${BENCHMARK_SNAPSHOT_DATE}** 使用 MIT 开源的 WorkAgent GEO 检测引擎，对 60 家全球真实网站执行了统一口径的实时 HTTP 扫描。本文聚焦「**${nextSpec.sectorLabel}**」赛道，用可现场复测的一手数据拆解 **${leader.name}（${leader.score}/100）** 与 **${challenger.name}（${challenger.score}/100）** 的技术底座差异。
 
 > 注：本评分衡量的是根域名公开页面的技术可读性配置（\`robots.txt\` 爬虫放行、\`/llms.txt\`、\`/sitemap.xml\`、Schema JSON-LD 与首屏 SSR HTML），不代表品牌知名度或商业体量，也不构成搜索排名保证。
 
@@ -763,10 +763,10 @@ ${tableRows.join("\n")}
 
 ## 四、30 秒免费测一测你自己的官网（免注册 · 邮箱秒发修复代码包）
 
-想知道你的官网在 DeepSeek、豆包、ChatGPT Search 眼中的真实技术得分？打开 [GeoPulse 免费 30 秒官网体检](${auditLink})，输入域名即可查看逐项得分，并一键把专属可复制 \`robots.txt\` + \`/llms.txt\` 修复代码包秒发到你的邮箱。`
+想知道你的官网在 DeepSeek、豆包、ChatGPT Search 眼中的真实技术得分？打开 [WorkAgent GEO 免费 30 秒官网体检](${auditLink})，输入域名即可查看逐项得分，并一键把专属可复制 \`robots.txt\` + \`/llms.txt\` 修复代码包秒发到你的邮箱。`
     : `## 1. Why Technical AI Crawler Readiness Varies by ${leader.score - challenger.score} Points Inside ${nextSpec.sectorLabel}
 
-On **${BENCHMARK_SNAPSHOT_DATE}**, we ran GeoPulse Studio's open-source HTTP auditor across 60 live root domains. Within **${nextSpec.sectorLabel}**, **${leader.name} (${leader.score}/100)** and **${challenger.name} (${challenger.score}/100)** show how concrete root-level technical choices affect machine readability.
+On **${BENCHMARK_SNAPSHOT_DATE}**, we ran WorkAgent GEO's open-source HTTP auditor across 60 live root domains. Within **${nextSpec.sectorLabel}**, **${leader.name} (${leader.score}/100)** and **${challenger.name} (${challenger.score}/100)** show how concrete root-level technical choices affect machine readability.
 
 > Scope note: Scores reflect observable technical signals (\`robots.txt\` bot permissions, \`/llms.txt\`, \`/sitemap.xml\`, Schema.org JSON-LD, and server-rendered HTML) at snapshot time — not brand authority or guaranteed AI rankings.
 
@@ -786,13 +786,13 @@ Explore all 60 websites & open JSON dataset: [60-Site AI Crawler Benchmark](${be
 
 ## 4. Audit Your Own Domain in 30 Seconds (Free, No Signup)
 
-Run a live check at [GeoPulse Free 30s Website Audit](${auditLink}) to inspect your exact crawler rules and email yourself a tailored copy-paste \`robots.txt\` & \`/llms.txt\` starter kit.`;
+Run a live check at [WorkAgent GEO Free 30s Website Audit](${auditLink}) to inspect your exact crawler rules and email yourself a tailored copy-paste \`robots.txt\` & \`/llms.txt\` starter kit.`;
 
   const faqs = zh
     ? [
         {
           question: `${leader.name}（${leader.score} 分）为什么在技术实测中领先 ${challenger.name}（${challenger.score} 分）？`,
-          answer: `在 ${BENCHMARK_SNAPSHOT_DATE} 实时 HTTP 检测中，${leader.name} 的 /llms.txt（${leader.hasLlmsTxt ? "已部署" : "缺失"}）与 JSON-LD（${leader.hasJsonLd ? "已嵌入" : "缺失"}）等技术指标更完整；任何读者均可在 GeoPulse 公开页点击「现场复测」实时核验最新状态。`,
+          answer: `在 ${BENCHMARK_SNAPSHOT_DATE} 实时 HTTP 检测中，${leader.name} 的 /llms.txt（${leader.hasLlmsTxt ? "已部署" : "缺失"}）与 JSON-LD（${leader.hasJsonLd ? "已嵌入" : "缺失"}）等技术指标更完整；任何读者均可在 WorkAgent GEO 公开页点击「现场复测」实时核验最新状态。`,
         },
         {
           question: "如何免费检测我自己的官网有没有缺失 /llms.txt 或拦截 AI 爬虫？",
@@ -802,7 +802,7 @@ Run a live check at [GeoPulse Free 30s Website Audit](${auditLink}) to inspect y
     : [
         {
           question: `Why did ${leader.name} (${leader.score}/100) outscore ${challenger.name} (${challenger.score}/100)?`,
-          answer: `During our ${BENCHMARK_SNAPSHOT_DATE} live HTTP audit, ${leader.name} shipped stronger root technical signals (/llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}). You can re-test either domain live anytime on GeoPulse Studio.`,
+          answer: `During our ${BENCHMARK_SNAPSHOT_DATE} live HTTP audit, ${leader.name} shipped stronger root technical signals (/llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}). You can re-test either domain live anytime on WorkAgent GEO.`,
         },
         {
           question: "How can I check my own website's AI crawler readiness for free?",

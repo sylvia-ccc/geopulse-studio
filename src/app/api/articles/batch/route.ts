@@ -131,7 +131,7 @@ export async function POST(req: NextRequest) {
         createPublishLog(user.id, {
           articleId: art.id,
           channelType: "geo_hub",
-          channelName: "GeoPulse 公开 GEO 专栏",
+          channelName: "WorkAgent GEO 公开 GEO 专栏",
           status: "success",
           httpStatus: 200,
           externalUrl: `/p/${art.slug}`,

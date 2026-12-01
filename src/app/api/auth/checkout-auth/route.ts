@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
     }
 
     const derivedName =
-      parsed.data.name.trim() || cleanEmail.split("@")[0].replace(/[^A-Za-z0-9._\u4e00-\u9fa5-]/g, "").slice(0, 40) || "GeoPulse User";
+      parsed.data.name.trim() || cleanEmail.split("@")[0].replace(/[^A-Za-z0-9._\u4e00-\u9fa5-]/g, "").slice(0, 40) || "WorkAgent GEO User";
 
     const created = createUser({
       email: cleanEmail,

@@ -259,7 +259,7 @@ async function fetchHackerNewsSingle(term: string): Promise<RawCandidate[]> {
   try {
     const url = `https://hn.algolia.com/api/v1/search_by_date?query=${encodeURIComponent(term)}&tags=(story,ask_hn)&hitsPerPage=6`;
     const res = await fetch(url, {
-      headers: { "User-Agent": "GeoPulse-DemandRadar/6.9" },
+      headers: { "User-Agent": "WorkAgent GEO-DemandRadar/6.9" },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return [];
@@ -312,7 +312,7 @@ async function fetchGitHubIssuesSingle(term: string): Promise<RawCandidate[]> {
     const url = `https://api.github.com/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=6`;
     const res = await fetch(url, {
       headers: {
-        "User-Agent": "GeoPulse-DemandRadar/6.9",
+        "User-Agent": "WorkAgent GEO-DemandRadar/6.9",
         Accept: "application/vnd.github+json",
       },
       signal: AbortSignal.timeout(8000),
@@ -365,7 +365,7 @@ async function fetchRedditSearch(query: string): Promise<RawCandidate[]> {
   try {
     const url = `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&sort=new&t=month&limit=10`;
     const res = await fetch(url, {
-      headers: { "User-Agent": "GeoPulseStudio/6.9 (+https://geo.workagentpro.com)" },
+      headers: { "User-Agent": "WorkAgent GEOStudio/6.9 (+https://geo.workagentpro.com)" },
       signal: AbortSignal.timeout(7000),
     });
     if (!res.ok) return [];
@@ -416,7 +416,7 @@ async function fetchDevToDiscussions(): Promise<RawCandidate[]> {
     const batches = await Promise.all(
       urls.map(async (u) => {
         const res = await fetch(u, {
-          headers: { "User-Agent": "GeoPulse-DemandRadar/6.9" },
+          headers: { "User-Agent": "WorkAgent GEO-DemandRadar/6.9" },
           signal: AbortSignal.timeout(7000),
         });
         if (!res.ok) return [];
@@ -458,7 +458,7 @@ async function fetchDevToDiscussions(): Promise<RawCandidate[]> {
 async function fetchV2exTopics(): Promise<RawCandidate[]> {
   try {
     const res = await fetch("https://www.v2ex.com/api/topics/latest.json", {
-      headers: { "User-Agent": "GeoPulse-DemandRadar/6.9" },
+      headers: { "User-Agent": "WorkAgent GEO-DemandRadar/6.9" },
       signal: AbortSignal.timeout(7000),
     });
     if (!res.ok) return [];

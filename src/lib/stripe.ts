@@ -18,7 +18,7 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
   pro_monthly: {
     sku: "pro_monthly",
     mode: "subscription",
-    name: "GeoPulse Studio Pro (Monthly)",
+    name: "WorkAgent GEO Pro (Monthly)",
     description: "20 brands, 300 GEO articles/month, 10 publishing channels, +50 monthly bonus credits.",
     defaultAmountUsdCents: 3900,
     interval: "month",
@@ -26,7 +26,7 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
   enterprise_monthly: {
     sku: "enterprise_monthly",
     mode: "subscription",
-    name: "GeoPulse Studio Agency White-Label (Monthly)",
+    name: "WorkAgent GEO Agency White-Label (Monthly)",
     description: "200 brands, 5,000 GEO articles/month, white-label reports, +300 monthly bonus credits.",
     defaultAmountUsdCents: 14900,
     interval: "month",
@@ -34,28 +34,28 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
   credits_10: {
     sku: "credits_10",
     mode: "payment",
-    name: "GeoPulse Starter Pack — 10 Publishing Credits (1x per Account)",
-    description: "One-time introductory starter pack of 10 publishing credits for new GeoPulse Studio accounts (limit 1 per account).",
+    name: "WorkAgent GEO Starter Pack — 10 Publishing Credits (1x per Account)",
+    description: "One-time introductory starter pack of 10 publishing credits for new WorkAgent GEO accounts (limit 1 per account).",
     defaultAmountUsdCents: 100,
   },
   credits_100: {
     sku: "credits_100",
     mode: "payment",
-    name: "GeoPulse Publishing Credits — 100 Credits",
+    name: "WorkAgent GEO Publishing Credits — 100 Credits",
     description: "One-time top-up of 100 credits for official API syndication and managed distribution.",
     defaultAmountUsdCents: 2900,
   },
   credits_300: {
     sku: "credits_300",
     mode: "payment",
-    name: "GeoPulse Publishing Credits — 300 Credits",
+    name: "WorkAgent GEO Publishing Credits — 300 Credits",
     description: "One-time top-up of 300 credits for official API syndication and managed distribution.",
     defaultAmountUsdCents: 7900,
   },
   credits_1000: {
     sku: "credits_1000",
     mode: "payment",
-    name: "GeoPulse Publishing Credits — 1,000 Credits",
+    name: "WorkAgent GEO Publishing Credits — 1,000 Credits",
     description: "One-time top-up of 1,000 agency publishing credits for multi-client syndication.",
     defaultAmountUsdCents: 24900,
   },
@@ -97,9 +97,9 @@ function parseJsonStringMap(raw: string): Record<string, string> {
 export interface StripeRuntimeConfig {
   secretKey: string;
   webhookSecret: string;
-  /** Map of Stripe Price ID (price_...) -> canonical GeoPulse SKU */
+  /** Map of Stripe Price ID (price_...) -> canonical WorkAgent GEO SKU */
   priceSkus: Record<string, StripeSku>;
-  /** Map of Stripe Payment Link ID (plink_...) -> canonical GeoPulse SKU */
+  /** Map of Stripe Payment Link ID (plink_...) -> canonical WorkAgent GEO SKU */
   paymentLinkSkus: Record<string, StripeSku>;
   allowTestMode: boolean;
   envManaged: {
@@ -503,7 +503,7 @@ export async function testStripeConnection(): Promise<
 }
 
 /**
- * Admin-triggered explicit setup: creates GeoPulse products, prices, payment links,
+ * Admin-triggered explicit setup: creates WorkAgent GEO products, prices, payment links,
  * and optional webhook endpoint via Stripe's official REST API and persists IDs/URLs.
  */
 export async function provisionStripeCatalog(params: {
@@ -620,7 +620,7 @@ export async function provisionStripeCatalog(params: {
         "enabled_events[2]": "invoice.paid",
         "enabled_events[3]": "charge.refunded",
         "enabled_events[4]": "customer.subscription.deleted",
-        description: "GeoPulse Studio automated fulfillment webhook",
+        description: "WorkAgent GEO automated fulfillment webhook",
       }
     );
     if (wh.ok && wh.data.secret) {

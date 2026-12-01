@@ -28,7 +28,7 @@ export interface BenchmarkSiteObservation {
 }
 
 /**
- * Live-observed snapshot collected on 2026-11-30 using GeoPulse Studio's
+ * Live-observed snapshot collected on 2026-11-30 using WorkAgent GEO's
  * deterministic runLiveSiteGeoAudit() engine. Every row links to a 1-click
  * live re-audit so readers can independently reproduce or update observations.
  */
@@ -1184,7 +1184,7 @@ export const BENCHMARK_OBSERVATIONS: BenchmarkSiteObservation[] = [
 ];
 
 export const SELF_BENCHMARK_REFERENCE: BenchmarkSiteObservation = {
-  name: "GeoPulse Studio (Self-Audit)",
+  name: "WorkAgent GEO (Self-Audit)",
   domain: "geo.workagentpro.com",
   url: "https://geo.workagentpro.com",
   category: "self",

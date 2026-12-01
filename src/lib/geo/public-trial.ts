@@ -540,7 +540,7 @@ ${markdownContent}`;
       },
     },
     zeroTokenNotice: en
-      ? "Generated locally with GeoPulse's zero-token deterministic template engine (no server LLM tokens spent). Replace all [TODO] placeholders with verified facts before publishing, or copy the Expert Prompt Pack into your own AI chat."
-      : "本文由 GeoPulse 内置零 Token 结构化引擎在本地即时生成（不消耗任何大模型 API 额度）。发布前请将 [TODO] 替换为真实核验信息，也可一键复制「专家提示词包」粘贴到你自己的免费 AI 对话框深化润色。",
+      ? "Generated locally with WorkAgent GEO's zero-token deterministic template engine (no server LLM tokens spent). Replace all [TODO] placeholders with verified facts before publishing, or copy the Expert Prompt Pack into your own AI chat."
+      : "本文由 WorkAgent GEO 内置零 Token 结构化引擎在本地即时生成（不消耗任何大模型 API 额度）。发布前请将 [TODO] 替换为真实核验信息，也可一键复制「专家提示词包」粘贴到你自己的免费 AI 对话框深化润色。",
   };
 }

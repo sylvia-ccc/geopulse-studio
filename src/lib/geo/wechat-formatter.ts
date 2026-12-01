@@ -55,7 +55,7 @@ function renderMarkdownTable(lines: string[]): string {
 }
 
 /**
- * Renders a GeoPulse article into clean, high-aesthetic WeChat Official Account
+ * Renders a WorkAgent GEO article into clean, high-aesthetic WeChat Official Account
  * HTML using 100% inline CSS (WeChat strips <style> and external stylesheets).
  */
 export function formatArticleForWechatHtml(params: {
@@ -202,7 +202,7 @@ export function formatArticleForWechatHtml(params: {
   }
 
   if (params.canonicalUrl) {
-    const brand = escapeHtml(params.brandName || "GeoPulse Studio");
+    const brand = escapeHtml(params.brandName || "WorkAgent GEO");
     let trackedCanonical = params.canonicalUrl;
     let auditUrl = "https://geo.workagentpro.com/audit?lang=zh&utm_source=wechat&utm_medium=article";
     let benchmarkUrl = "https://geo.workagentpro.com/benchmarks?lang=zh&utm_source=wechat&utm_medium=article";

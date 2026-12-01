@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/tools/ai-crawler-audit" },
-  title: "Free AI Crawler Audit: Test GPTBot, OAI-SearchBot, PerplexityBot & ClaudeBot — GeoPulse Studio",
+  title: "Free AI Crawler Audit: Test GPTBot, OAI-SearchBot, PerplexityBot & ClaudeBot — WorkAgent GEO",
   description:
     "Run a free no-login AI crawler audit to check robots.txt rules for GPTBot, OAI-SearchBot, ChatGPT-User, PerplexityBot, ClaudeBot, and Google-Extended plus initial HTML & JSON-LD.",
   keywords: [

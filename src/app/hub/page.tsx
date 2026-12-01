@@ -5,7 +5,7 @@ import { listAllPublicBrands, listPublishedArticles } from "@/lib/db";
 import { AI_ENGINES } from "@/lib/geo/weights";
 
 export const dynamic = "force-dynamic";
-const title = "Public GEO Guides & Brand Directory | GeoPulse Studio";
+const title = "Public GEO Guides & Brand Directory | WorkAgent GEO";
 const description =
   "Browse published technical GEO guides, structured brand documentation, FAQs, and machine-readable /llms.txt indexes.";
 export const metadata: Metadata = {
@@ -47,7 +47,7 @@ export default async function PublicHubPage({
               <Sparkles className="h-4 w-4" />
             </div>
             <span className="font-bold text-slate-900">
-              {isEn ? "GeoPulse Public GEO Hub" : "GeoPulse 公开 GEO 专栏"}
+              {isEn ? "WorkAgent GEO Public GEO Hub" : "WorkAgent GEO 公开 GEO 专栏"}
             </span>
           </Link>
           <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-slate-600">
