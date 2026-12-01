@@ -26,22 +26,24 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 Cross-Industry AI Search Readiness Index: 156 Global Leaders Audited",
+  title: "2026 Global 200-Company, 20-Industry AI Search Readiness Index",
   description:
-    "Live reproducible 16-industry AI crawler & /llms.txt benchmark of 156 flagship websites across Cross-Border SaaS/Payments (Airwallex 91, WorldFirst 91, Shoplazza 58), Beauty/F&B (Florasis 97, Judydoll 97, HEYTEA 32), Enterprise ERP/CRM (Kingdee 94, Salesforce 86, SAP 47), GEO Platforms, and China Outbound Brands.",
+    "Live reproducible 20-industry AI crawler & /llms.txt benchmark of 200 flagship websites across Data/AI Infra (avg 90.5, 93% /llms.txt), B2B FinTech (83.7), Cybersecurity (73.9), MedTech (69.0, 10% /llms.txt), GEO Platforms, China Outbound Brands, Cross-Border SaaS, Enterprise ERP, and Consumer Brands.",
   keywords: [
-    "WorkAgent GEO benchmark 2026",
-    "GEO platform benchmark Otterly Profound Peec",
-    "China outbound brand GEO EcoFlow Roborock Florasis Kingdee",
-    "cross-border SaaS GEO Airwallex WorldFirst Shoplazza PingPong",
-    "llms.txt adoption rate 2026",
-    "AI crawler benchmark 156 websites",
-    "中国出海品牌 GEO 排名 2026",
-    "AI search readiness index",
+    "WorkAgent GEO 200 benchmark 2026",
+    "which industries need GEO 2026",
+    "data infra cybersecurity fintech medtech llms.txt benchmark",
+    "Grafana PingCAP Brex Snyk Veeva Airwallex Kingdee GEO",
+    "AI crawler benchmark 200 websites 20 industries",
+    "2026 哪些行业最值得做 GEO 20大行业实测榜",
   ],
 };
 
 const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
+  data_ai_infra: { en: "Data & AI Infra", zh: "数据仓库与 AI 底座" },
+  cybersecurity_cloud: { en: "Cybersecurity & Compliance", zh: "网络安全与合规" },
+  wealth_fintech_b2b: { en: "B2B FinTech & Brokerage", zh: "B2B 金融与券商" },
+  medtech_health_b2b: { en: "MedTech & Digital Health", zh: "医疗器械与智能健康" },
   crossborder_saas: { en: "Cross-Border SaaS & Pay", zh: "跨境 SaaS 与支付" },
   consumer_food_beauty: { en: "Beauty, Tea & Consumer", zh: "美妆 / 茶饮 / 新消费" },
   enterprise_crm_erp: { en: "Enterprise CRM / ERP", zh: "企业级 CRM / ERP" },

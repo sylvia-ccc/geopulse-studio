@@ -187,7 +187,11 @@ function isValidPlainTextLlms(
   if (!res.ok) return false;
   const trimmed = res.text.trim();
   if (trimmed.length <= minLen) return false;
-  if (res.contentType.includes("text/html") || res.contentType.includes("application/xhtml")) {
+  if (
+    res.contentType.includes("text/html") ||
+    res.contentType.includes("application/xhtml") ||
+    res.contentType.includes("application/json")
+  ) {
     return false;
   }
   const head = trimmed.slice(0, 200).toLowerCase();
@@ -195,6 +199,7 @@ function isValidPlainTextLlms(
     head.startsWith("<!doctype") ||
     head.startsWith("<html") ||
     head.startsWith("<head") ||
+    head.startsWith("{") ||
     head.startsWith("<a id=\"a-link\"") ||
     head.includes("waf_block_deny") ||
     /^<(?:div|body|script|meta|title)\b/.test(head)

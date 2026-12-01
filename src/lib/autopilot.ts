@@ -809,6 +809,60 @@ const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
     title: "Rippling (94/100) & Kingdee (94/100) vs SAP (47/100) & Workday (53/100): Enterprise SaaS GEO Readiness 2026",
     keyword: "rippling salesforce sap workday llms.txt ai crawler audit 2026",
   },
+  {
+    slug: "cn-data-infra-pingcap-grafana-vs-databricks-2026",
+    language: "zh",
+    leaderDomain: "pingcap.com",
+    challengerDomain: "databricks.com",
+    sectorLabel: "数据仓库、向量数据库与 AI 数据底座",
+    title: "PingCAP TiDB（100 分）与 Zilliz（94 分）vs Databricks（72 分）：为何数据底座 93% 已部署 /llms.txt？",
+    keyword: "PingCAP TiDB Zilliz ClickHouse Databricks GEO llms.txt 2026",
+  },
+  {
+    slug: "cn-cybersecurity-snyk-paloalto-vs-vanta-1password-2026",
+    language: "zh",
+    leaderDomain: "snyk.io",
+    challengerDomain: "vanta.com",
+    sectorLabel: "网络安全、零信任与合规 SaaS",
+    title: "Snyk（86 分）与 Palo Alto（82 分）vs Vanta（61 分）：高客单网络安全 B2B 如何靠 GEO 抢占选型推荐？",
+    keyword: "Snyk Palo Alto Wiz CrowdStrike Vanta 网络安全 GEO 实测 2026",
+  },
+  {
+    slug: "cn-fintech-brex-ibkr-vs-docusign-moomoo-2026",
+    language: "zh",
+    leaderDomain: "brex.com",
+    challengerDomain: "moomoo.com",
+    sectorLabel: "B2B 金融、海外券商与财税合规",
+    title: "Brex（95 分）与盈透证券（94 分）vs DocuSign（73 分）与富途 Moomoo（58 分）：金融科技 GEO 实测榜",
+    keyword: "Brex 盈透证券 Adyen Plaid 富途 Moomoo 金融科技 GEO 2026",
+  },
+  {
+    slug: "cn-medtech-veeva-vs-mindray-garmin-philips-2026",
+    language: "zh",
+    leaderDomain: "veeva.com",
+    challengerDomain: "garmin.com",
+    sectorLabel: "医疗器械、智能健康与生命科学",
+    title: "Veeva（91 分）vs 迈瑞医疗（76 分）、飞利浦（53 分）与佳明（47 分）：医疗健康为何是最大 GEO 蓝海？",
+    keyword: "Veeva 迈瑞医疗 Oura 飞利浦 佳明 医疗器械 GEO llms.txt 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-data-infra-grafana-pingcap-vs-databricks-2026",
+    language: "en",
+    leaderDomain: "grafana.com",
+    challengerDomain: "databricks.com",
+    sectorLabel: "Data Warehouses & AI Data Infrastructure",
+    title: "Why 93% of Data & AI Infra Leaders Ship /llms.txt: Grafana (100) & PingCAP (100) vs Databricks (72)",
+    keyword: "grafana pingcap clickhouse pinecone databricks llms.txt 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-medtech-veeva-vs-oura-garmin-philips-2026",
+    language: "en",
+    leaderDomain: "veeva.com",
+    challengerDomain: "garmin.com",
+    sectorLabel: "MedTech, Health Wearables & Life Sciences",
+    title: "MedTech's 10% /llms.txt Gap: Veeva (91/100) vs Oura (76), Philips (53) & Garmin (47)",
+    keyword: "veeva oura dexcom philips garmin medtech geo llms.txt 2026",
+  },
 ];
 
 function formatObsRow(obs: BenchmarkSiteObservation, base: string, zh: boolean): string {
@@ -894,7 +948,7 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
 
   const totalSites = BENCHMARK_OBSERVATIONS.length;
   const capsule = zh
-    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 ${totalSites} 家 13 大行业真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
+    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 ${totalSites} 家 20 大行业真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
     : `In WorkAgent GEO's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across ${totalSites} flagship websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
 
   const auditLink = `${cleanBase}/audit?${zh ? "" : "lang=en&"}utm_source=zero_token_spotlight&utm_campaign=${encodeURIComponent(nextSpec.slug)}`;
