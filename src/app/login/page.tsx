@@ -137,7 +137,7 @@ function LoginFormInner() {
             className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-indigo-800"
           >
             <Zap className="h-4 w-4" />
-            {isEn ? "Try Free Audit & 3 Free Zero-Token Articles" : "免登录免费体检 & 零 Token 试用 3 次生文"}
+            {isEn ? "Run Free 30s Website Audit (No Login)" : "免登录 30 秒免费体检官网 AI 收录分"}
           </Link>
 
           <div className="relative mb-6 flex items-center justify-center">

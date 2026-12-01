@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getBaseUrl } from "@/lib/api-auth";
+import { getBaseUrl, requireAuthUser } from "@/lib/api-auth";
 import { sanitizeAttribution } from "@/lib/attribution";
 import { getAuditLocale } from "@/lib/geo/audit-localization";
 import {
@@ -13,6 +13,8 @@ import {
 import { extractBrandDraftFromUrl } from "@/lib/geo/site-auditor";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { recordTelemetryEvent } from "@/lib/telemetry";
+
+const REGISTER_STUDIO_URL = "/login?mode=register&next=%2Fapp%3Ftab%3Dstudio";
 
 const trialSchema = z
   .object({
@@ -43,9 +45,13 @@ const trialSchema = z
   );
 
 export async function GET(req: NextRequest) {
+  const user = await requireAuthUser(req);
   const used = readTrialCountFromCookie(req.cookies.get(PUBLIC_TRIAL_COOKIE)?.value);
   return NextResponse.json(
     {
+      authenticated: Boolean(user),
+      requiresAuth: !user,
+      registerUrl: REGISTER_STUDIO_URL,
       used,
       limit: PUBLIC_TRIAL_LIMIT,
       remaining: Math.max(0, PUBLIC_TRIAL_LIMIT - used),
@@ -56,8 +62,24 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
-  const parsed = trialSchema.safeParse(body);
   const locale = getAuditLocale((body as { locale?: unknown })?.locale);
+
+  const user = await requireAuthUser(req);
+  if (!user) {
+    return NextResponse.json(
+      {
+        error:
+          locale === "en"
+            ? "Website audit is free without login. Create a free account to generate industry-matched GEO articles."
+            : "官网 30 秒体检可免登录免费使用；如需生成全行业适配的 GEO 文章，请先免费注册账号（注册即送体验积分）。",
+        requiresAuth: true,
+        registerUrl: REGISTER_STUDIO_URL,
+      },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+
+  const parsed = trialSchema.safeParse(body);
 
   if (!parsed.success) {
     return NextResponse.json(

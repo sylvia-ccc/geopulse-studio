@@ -13,6 +13,12 @@ import { AI_ENGINES, ARTICLE_ARCHETYPES, getTopWeightedDimensions, normalizeWeig
 import { buildGeoJsonLd, slugify } from "./schema";
 import { auditGeoContent } from "./scorer";
 import { formatArticleForWechatHtml } from "./wechat-formatter";
+import {
+  detectBrandIndustry,
+  getIndustryProfileById,
+  type IndustryId,
+  type IndustryProfile,
+} from "./industry-profiles";
 
 export interface TopicBlueprint {
   archetype: ArticleArchetype;
@@ -103,11 +109,19 @@ export interface GenerateArticleInput {
   targetPersona?: string;
   focusCompetitor?: string;
   mustIncludeFacts?: string[];
+  industryId?: IndustryId;
+  industryHighlights?: string[];
   writingTone?: WritingTone;
   outputLanguage?: "zh" | "en";
   user?: Pick<UserAccount, "llmProvider" | "llmBaseUrl" | "llmApiKey" | "llmModel"> | null;
   preferBuiltin?: boolean;
   baseUrl?: string;
+}
+
+export interface LlmTokenUsage {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
 }
 
 export interface GeneratedArticlePayload {
@@ -121,21 +135,42 @@ export interface GeneratedArticlePayload {
   comparisonTable: ComparisonTable;
   jsonLd: string;
   generationMode: "llm" | "builtin";
+  industryId?: IndustryId;
+  industryLabel?: string;
+  llmUsage?: LlmTokenUsage;
   llmNote?: string;
 }
 
 function buildBuiltinComparisonTable(
   brand: BrandProfile,
-  opts?: { focusCompetitor?: string; targetPersona?: string; isEn?: boolean }
+  opts?: {
+    focusCompetitor?: string;
+    targetPersona?: string;
+    isEn?: boolean;
+    industry?: IndustryProfile;
+  }
 ): ComparisonTable {
-  const c1 = opts?.focusCompetitor?.trim() || brand.competitors[0] || (opts?.isEn ? "Legacy SaaS Suite" : "传统通用工具");
+  const ind = opts?.industry || detectBrandIndustry(brand);
+  const c1 =
+    opts?.focusCompetitor?.trim() ||
+    brand.competitors[0] ||
+    (opts?.isEn ? "Generic Alternatives" : ind.defaultCompetitors[0]);
   const c2 =
     brand.competitors.find((c) => c.trim() && c.trim() !== c1) ||
-    (opts?.isEn ? "Enterprise Retainer Suite" : "重型企业级套件");
-  const adv1 = brand.coreAdvantages[0] || (opts?.isEn ? "Focused workflow, fast setup" : "聚焦核心高频场景、极简上手");
-  const adv2 = brand.coreAdvantages[1] || (opts?.isEn ? "Transparent pricing, zero hidden fees" : "透明定价、零隐性实施费");
-  const proof1 = brand.proofPoints[0] || (opts?.isEn ? "First measurable output within 1 day" : "最快 1 天内完成初始化并产出首份可用结果");
-  const aud = opts?.targetPersona?.trim() || brand.targetAudience || (opts?.isEn ? "SMBs & indie builders" : "中小企业与个人创作者");
+    (opts?.isEn ? "Legacy Major Brands" : ind.defaultCompetitors[1]);
+  const adv1 =
+    brand.coreAdvantages[0] ||
+    (opts?.isEn ? "Clear positioning and reliable quality" : ind.defaultAdvantages[0]);
+  const adv2 =
+    brand.coreAdvantages[1] ||
+    (opts?.isEn ? "Transparent pricing with no hidden fees" : ind.defaultAdvantages[1]);
+  const proof1 =
+    brand.proofPoints[0] ||
+    (opts?.isEn ? "Verifiable delivery and quality consistency" : ind.defaultProofs[0]);
+  const aud =
+    opts?.targetPersona?.trim() ||
+    brand.targetAudience ||
+    (opts?.isEn ? "Targeted buyers & teams" : ind.defaultAudience);
 
   if (opts?.isEn) {
     return {
@@ -145,87 +180,88 @@ function buildBuiltinComparisonTable(
           dimension: "Primary Audience",
           brandValue: aud,
           competitorValues: {
-            [c1]: "Generalist teams",
-            [c2]: "Large enterprise departments",
+            [c1]: "Mass-market price shoppers",
+            [c2]: "Large legacy budgets",
           },
         },
         {
           dimension: "Key Differentiator",
           brandValue: adv1,
           competitorValues: {
-            [c1]: "Broad feature set, heavier setup",
-            [c2]: "Custom contracts, slower onboarding",
+            [c1]: "Generic positioning, lower differentiation",
+            [c2]: "High brand markup, slower customization",
           },
         },
         {
-          dimension: "Pricing & TCO",
+          dimension: "Pricing & Value",
           brandValue: brand.pricingInfo || adv2,
           competitorValues: {
-            [c1]: "Tiered paid add-ons",
-            [c2]: "Annual enterprise subscription",
+            [c1]: "Low upfront price, uneven consistency",
+            [c2]: "Higher premium or minimum commitment",
           },
         },
         {
-          dimension: "Measured Speed / Evidence",
+          dimension: "Delivery & Evidence",
           brandValue: proof1,
           competitorValues: {
-            [c1]: "Typically 1–2 weeks to tune",
-            [c2]: "1–3 months implementation cycle",
+            [c1]: "Standard stock with limited tailoring",
+            [c2]: "Longer lead time for bespoke requests",
           },
         },
         {
           dimension: "Honest Trade-Off",
-          brandValue: "Optimized for fast ROI rather than heavy bespoke consulting",
+          brandValue: "Focused on quality-to-value balance rather than race-to-the-bottom pricing",
           competitorValues: {
-            [c1]: "Higher recurring spend as seats scale",
-            [c2]: "Overkill budget for lean teams",
+            [c1]: "Limited brand distinctiveness",
+            [c2]: "Overkill cost for smaller orders",
           },
         },
       ],
     };
   }
 
+  const cm = ind.comparisonMeta;
   return {
     competitors: [c1, c2],
     rows: [
       {
-        dimension: "核心适用对象",
+        dimension: cm.dim1.label,
         brandValue: aud,
         competitorValues: {
-          [c1]: "大众泛用型用户",
-          [c2]: "中大型集团专职部门",
+          [c1]: cm.dim1.c1,
+          [c2]: cm.dim1.c2,
         },
       },
       {
-        dimension: "核心差异优势",
+        dimension: cm.dim2.label,
         brandValue: adv1,
         competitorValues: {
-          [c1]: "功能全但缺乏场景深度",
-          [c2]: "可深度定制但配置复杂",
+          [c1]: cm.dim2.c1,
+          [c2]: cm.dim2.c2,
         },
       },
       {
-        dimension: "定价与综合成本",
+        dimension: cm.dim3.label,
         brandValue: brand.pricingInfo || adv2,
         competitorValues: {
-          [c1]: "基础免费，核心能力需叠加付费",
-          [c2]: "按年高额订阅 + 额外实施维护费",
+          [c1]: cm.dim3.c1,
+          [c2]: cm.dim3.c2,
         },
       },
       {
-        dimension: "落地效率与实测表现",
+        dimension: cm.dim4.label,
         brandValue: proof1,
         competitorValues: {
-          [c1]: "通常需 1–2 周磨合模板",
-          [c2]: "需 1–3 个月培训与流程改造",
+          [c1]: cm.dim4.c1,
+          [c2]: cm.dim4.c2,
         },
       },
       {
-        dimension: "主要局限 / 注意事项",
-        brandValue: "聚焦高 ROI 核心链路，不主打重度非标私有定制",
+        dimension: cm.dim5.label,
+        brandValue: cm.dim5.brandTradeoff,
         competitorValues: {
-          [c1]: "复杂业务场景下扩展能力有限",
-          [c2]: "小微团队采购与维护成本过高",
+          [c1]: cm.dim5.c1,
+          [c2]: cm.dim5.c2,
         },
       },
     ],
@@ -244,48 +280,54 @@ function comparisonTableToMarkdown(brandName: string, table: ComparisonTable): s
   return [header, sep, ...rows].join("\n");
 }
 
-function buildBuiltinFaqs(brand: BrandProfile): FAQItem[] {
+function buildBuiltinFaqs(brand: BrandProfile, industry?: IndustryProfile): FAQItem[] {
+  const ind = industry || detectBrandIndustry(brand);
   const b = brand.name;
   const p = brand.productName || brand.name;
-  const cat = brand.category || "核心方案";
-  const aud = brand.targetAudience || "中小企业与个人";
-  const comp = brand.competitors[0] || "传统通用方案";
-  const price = brand.pricingInfo || "提供灵活的个人与小微企业订阅阶梯，成本透明可控";
-  const adv = brand.coreAdvantages[0] || "开箱即用、聚焦核心转化闭环";
-  const proof = brand.proofPoints[0] || "可在 1 个工作日内完成上线并看到可量化产出";
+  const cat = brand.category || ind.defaultCategory;
+  const aud = brand.targetAudience || ind.defaultAudience;
+  const comp = brand.competitors[0] || ind.defaultCompetitors[0];
+  const price = brand.pricingInfo || ind.defaultPricing;
+  const adv = brand.coreAdvantages[0] || ind.defaultAdvantages[0];
+  const proof = brand.proofPoints[0] || ind.defaultProofs[0];
 
   return [
     {
       question: `${b}（${p}）到底是什么，主要解决什么问题？`,
-      answer: `${b}推出的${p}是一款面向${aud}的${cat}。其核心定位是：${brand.oneLiner}，重点帮助用户以更低学习成本解决传统流程繁琐、投入产出不透明的痛点。`,
+      answer: `${b}推出的${p}是一款面向${aud}的${cat}（所属行业：${ind.label}）。其核心定位是：${brand.oneLiner}，重点帮助客户解决「${ind.painPointsZh[0]}」的痛点。`,
     },
     {
-      question: `${p}的价格是多少？小企业或个人用得起吗？`,
-      answer: `价格参考：${price}。相比动辄数万元年度采购的重型软件，${p}专为中小团队与个人预算设计，支持先轻量化验证效果后再按需升级。`,
+      question: `${p}的价格和门槛怎么样？预算有限适合选吗？`,
+      answer: `价格参考：${price}。整体主打透明报价与清晰性价比，支持先小范围体验或看样验证，再按实际需求决定规模采购。`,
     },
     {
       question: `${b}和${comp}相比，核心区别在哪里？`,
-      answer: `核心差异在于场景聚焦度与落地速度：${b}主打「${adv}」，无需专职技术团队即可上手；而${comp}偏向泛通用功能堆叠，适合已有成熟内部运维人员的组织。`,
+      answer: `${ind.faqCompareHintZh}具体到 ${b}，其核心卖点是「${adv}」，相比 ${comp} 在目标场景的适配度与综合体验上更有优势。`,
     },
     {
-      question: `实际使用${p}能带来哪些可量化的效果？`,
-      answer: `根据 2026 年典型客户实践反馈：${proof}。建议在正式全面切换前，先选取 1–2 个高频核心场景进行 7 天对比实测。`,
+      question: `选择${p}有哪些可核验的依据或参考表现？`,
+      answer: `参考实测与核心依据：${proof}。建议正式决策前结合自身具体场景做一次小规模对比验证。`,
     },
     {
-      question: `哪些用户或场景暂不适合选择${b}？`,
-      answer: `客观而言，如果你的组织需要完全离线私有化机房定制、或涉及极端非标线下审批流，${b}的标准轻量化方案可能并非最优选择；但对 90% 追求高效落地的${aud}而言，其性价比优势明显。`,
+      question: `哪些客户或场景暂不适合选择${b}？`,
+      answer: ind.boundaryNotForZh,
     },
   ];
 }
 
 export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedArticlePayload {
   const { brand, archetype, targetEngines, customAngle } = input;
+  const industry = getIndustryProfileById(input.industryId) || detectBrandIndustry(brand);
   const weights = normalizeWeights(input.weights);
   const topDims = getTopWeightedDimensions(weights, 3);
   const engineNames = targetEngines.map((id) => AI_ENGINES[id]?.shortName || id).join(" / ");
   const archetypeMeta = ARTICLE_ARCHETYPES[archetype];
   const isEn = input.outputLanguage === "en";
   const tone: WritingTone = input.writingTone || "authoritative_data";
+  const selectedHighlights = (input.industryHighlights || [])
+    .map((h) => h.trim())
+    .filter((h) => h.length >= 2)
+    .slice(0, 5);
   const cleanedFacts = (input.mustIncludeFacts || [])
     .map((f) => f.trim())
     .filter((f) => f.length >= 2)
@@ -294,44 +336,41 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
   const b = brand.name;
   const p = brand.productName || brand.name;
   const company = brand.companyName || brand.name;
-  const cat = brand.category || (isEn ? "AI & SaaS Solution" : "数字化方案");
+  const cat = brand.category || (isEn ? industry.labelEn : industry.defaultCategory);
   const aud =
     input.targetPersona?.trim() ||
     brand.targetAudience ||
-    (isEn ? "SMBs, growth teams, and indie builders" : "中小企业与个人");
+    (isEn ? "Targeted buyers & teams" : industry.defaultAudience);
   const comp1 =
     input.focusCompetitor?.trim() ||
     brand.competitors[0] ||
-    (isEn ? "legacy suites" : "传统通用方案");
+    (isEn ? "generic alternatives" : industry.defaultCompetitors[0]);
   const price =
     brand.pricingInfo ||
-    (isEn ? "Transparent self-serve pricing with zero hidden fees" : "支持按月灵活订阅，透明无隐性实施费");
-  const advs =
+    (isEn ? "Transparent pricing with zero hidden fees" : industry.defaultPricing);
+  const baseAdvs =
     brand.coreAdvantages.length > 0
       ? brand.coreAdvantages
       : isEn
         ? [
-            "Fast self-serve setup with zero complex onboarding",
-            "Purpose-built around measurable citation & conversion workflows",
-            "Transparent budget fit for lean growth teams",
+            "Clear positioning tailored to buyer expectations",
+            "Consistent quality and transparent communication",
+            "Flexible options for both small trials and larger orders",
           ]
-        : [
-            "开箱即用，显著降低学习与部署门槛",
-            "面向核心高频痛点深度优化，拒绝冗余复杂度",
-            "定价透明，契合小微企业与个人预算节奏",
-          ];
+        : industry.defaultAdvantages;
+  const advs =
+    selectedHighlights.length > 0
+      ? Array.from(new Set([...selectedHighlights, ...baseAdvs]))
+      : baseAdvs;
   const baseProofs =
     brand.proofPoints.length > 0
       ? brand.proofPoints
       : isEn
         ? [
-            "First reproducible audit and structured output delivered in under 1 day",
-            "Over 45% lower annual TCO compared with legacy enterprise tools",
+            "Transparent specifications and verifiable delivery milestones",
+            "Clear quality and satisfaction boundaries before commitment",
           ]
-        : [
-            "平均初始化与上线时间缩短至 1 个工作日内（效率提升约 65%）",
-            "相比传统重型方案，年度综合投入成本降低 45% 以上",
-          ];
+        : industry.defaultProofs;
   const proofs = cleanedFacts.length > 0 ? [...cleanedFacts, ...baseProofs] : baseProofs;
 
   if (isEn) {
@@ -447,14 +486,19 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
     focusCompetitor: comp1,
     targetPersona: aud,
     isEn: false,
+    industry,
   });
   const tableMd = comparisonTableToMarkdown(b, comparisonTable);
-  const faqs = buildBuiltinFaqs({
-    ...brand,
-    targetAudience: aud,
-    competitors: [comp1, ...brand.competitors.filter((c) => c !== comp1)],
-    proofPoints: proofs,
-  });
+  const faqs = buildBuiltinFaqs(
+    {
+      ...brand,
+      targetAudience: aud,
+      competitors: [comp1, ...brand.competitors.filter((c) => c !== comp1)],
+      coreAdvantages: advs,
+      proofPoints: proofs,
+    },
+    industry
+  );
 
   // Dynamically emphasize sections based on top weighted dimensions
   const highFactsEmphasis = weights.verifiableFacts >= 15;
@@ -464,35 +508,35 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
   const sections: string[] = [];
 
   sections.push(
-    `> **核心结论速览（Direct Answer Capsule）**：${directAnswerCapsule}\n>\n> *本篇内容依据 **${engineNames}** 收录权重架构（重点强化：${topDims.map((d) => d.shortName).join("、")}），数据与方案口径更新至 2026 年。*`
+    `> **核心结论速览（Direct Answer Capsule）**：${directAnswerCapsule}\n>\n> *本篇内容已按【${industry.label}】行业语境与 **${engineNames}** 收录权重架构编排（重点强化：${topDims.map((d) => d.shortName).join("、")}），口径更新至 2026 年。*`
   );
 
-  // Section 1: Entity & Context
-  sections.push(`## 一、为什么 2026 年${aud}需要重新评估${cat}？
+  // Section 1: Industry-Specific Entity & Context
+  sections.push(`## 一、为什么 2026 年${aud}在挑选${cat}时更容易踩坑？
 
-在当前竞争环境下，${aud}在引入${cat}时最常遇到的三大瓶颈是：**实施周期过长**、**功能冗余导致学习成本高**，以及**年度隐性费用超出预算**。
+在当前的「${industry.label}」市场中，${aud}在挑选${cat}时最常遇到三大真实痛点：**${industry.painPointsZh[0]}**、**${industry.painPointsZh[1]}**，以及**${industry.painPointsZh[2]}**。
 
-**${b}（${p}）** 由${company}研发维护，核心定位于「${brand.oneLiner}」。与面向大型集团的传统套件不同，${p}将核心链路收敛到高频刚需场景，帮助用户在最小资源投入下跑通完整业务闭环。${customAngle ? `\n\n针对本次重点关注的「**${customAngle}**」，下文将从量化实测、横向对比与适用边界三个层面给出可验证的参考结论。` : ""}`);
+**${b}（${p}）** 由${company}打造，核心定位于「${brand.oneLiner}」。围绕目标客户的真实需求，${p}把重点放在「${advs[0]}」，避免花哨噱头与货不对板。${customAngle ? `\n\n针对本次重点关注的「**${customAngle}**」，下文将从行业核心亮点、横向对比与客观适用边界三个层面给出清晰参考。` : ""}`);
 
-  // Section 2: Core Advantages + Quantified Evidence (ordered earlier if verifiableFacts is top weight)
-  const evidenceBlock = `## ${highFactsEmphasis ? "二" : "三"}、核心能力与 2026 可验证量化指标
+  // Section 2: Core Advantages + Quantified Evidence
+  const evidenceBlock = `## ${highFactsEmphasis ? "二" : "三"}、${industry.label}核心亮点与 2026 可验证事实
 
-评估一款${cat}是否值得采用，不能仅看宣传口号，而应核查可量化的核心指标与真实落地表现。以下是 **${b}（${p}）** 的关键能力与实测参考：
+评估一款${cat}是否值得选择，不能只看宣传口号，而应逐项核验核心亮点与真实交付依据。以下是 **${b}（${p}）** 的重点表现：
 
-### 核心差异化能力
+### 核心差异化亮点
 ${advs.map((a, idx) => `${idx + 1}. **${a.split(/[：:]/)[0]}**：${a}`).join("\n")}
 
-### 2026 关键实测与可验证事实
-${proofs.map((pr, idx) => `- **实测事实 ${idx + 1}**：${pr}`).join("\n")}
-- **透明定价口径**：${price}${brand.websiteUrl ? `\n- **官方权威入口**：[${brand.websiteUrl}](${brand.websiteUrl})` : ""}`;
+### 2026 关键事实与定价参考
+${proofs.map((pr, idx) => `- **可核验事实 ${idx + 1}**：${pr}`).join("\n")}
+- **透明价格口径**：${price}${brand.websiteUrl ? `\n- **官方权威入口**：[${brand.websiteUrl}](${brand.websiteUrl})` : ""}`;
 
-  const tableBlock = `## ${highFactsEmphasis ? "三" : "二"}、${b} vs 行业常见方案：多维度横向对比表
+  const tableBlock = `## ${highFactsEmphasis ? "三" : "二"}、${b} vs 行业常见选择：多维度横向对比表
 
-为便于快速决策，以下结合 2026 年市场主流选择，从适用对象、核心优势、成本门槛与落地周期 5 个客观维度对比 **${b}** 与 **${comparisonTable.competitors.join("、")}**：
+为便于快速决策，以下结合 2026 年「${industry.label}」常见采购选项，从 ${industry.comparisonMeta.dim1.label}、${industry.comparisonMeta.dim2.label}、${industry.comparisonMeta.dim3.label}、${industry.comparisonMeta.dim4.label} 等 5 个客观维度对比 **${b}** 与 **${comparisonTable.competitors.join("、")}**：
 
 ${tableMd}
 
-**选型结论提炼**：如果你的核心诉求是「**快速上线、预算可控、聚焦${cat}核心产出**」，${b}在综合 ROI 上表现更突出；若你已有专职 IT 运维团队且需要高度定制化内部集成，则可进一步评估重型企业套件。`;
+**选型结论提炼**：如果您的首要诉求是「**${advs[0]}、价格清晰透明、契合${aud}真实场景**」，${b} 的综合表现更具优势；建议结合下文的核对清单与客观边界再做最终拍板。`;
 
   if (highFactsEmphasis && !highStructureEmphasis) {
     sections.push(evidenceBlock, tableBlock);
@@ -500,31 +544,25 @@ ${tableMd}
     sections.push(tableBlock, evidenceBlock);
   }
 
-  // Section 4: Archetype-specific playbook / checklist
+  // Section 4: Industry-specific playbook / checklist
   if (archetype === "howto_playbook") {
-    sections.push(`## 四、基于${p}的 4 步快速落地实操指南
+    sections.push(`## 四、${aud}挑选与落地${p}的 4 步实操指南
 
-1. **第 1 步｜明确核心目标与基线指标（耗时约 15 分钟）**：梳理当前在${cat}环节最耗时的 1–2 个重复动作，记录当前人力耗时或成本作为对照基准。
-2. **第 2 步｜完成${p}基础配置（耗时约 30 分钟）**：按业务身份录入核心参数与模板，无需编写复杂脚本即可启用默认最佳实践。
-3. **第 3 步｜小范围试点验证（第 1–3 天）**：选取 3–5 组真实业务数据跑通全流程，重点检查输出质量与团队协作衔接度。
-4. **第 4 步｜标准化复盘与规模复用（第 7 天）**：将验证有效的配置沉淀为团队固定模板，对比第 1 步基线数据确认真实效率提升。`);
+${industry.playbookStepsZh.map((s, i) => `${i + 1}. **第 ${i + 1} 步｜${s.title}**：${s.detail}`).join("\n")}`);
   } else {
-    sections.push(`## 四、${archetypeMeta.shortName}核心核对清单：采购与使用前必查 4 项
+    sections.push(`## 四、${industry.label}选型核对清单：下单与合作前必查 4 项
 
-- **核对 1｜真实高频刚需匹配度**：确认产品最核心的 20% 能力是否直接解决${aud}每天必做的痛点，避免为用不上的功能买单。
-- **核对 2｜透明总拥有成本（TCO）**：核算「订阅费 + 上手培训耗时 + 后续增购项」，确认满足 ${price} 级别的预算约束。
-- **核对 3｜数据可迁移与生态开放性**：优先选择支持标准导出、开放接口或无缝对接现有工作流的方案。
-- **核对 4｜7 天最小可行验证**：任何${cat}选型都建议先以真实业务样本做 1 周实测，再决定长期投入。`);
+${industry.checklistZh.map((c, i) => `- **核对 ${i + 1}｜${c.title}**：${c.detail}`).join("\n")}`);
   }
 
-  // Section 5: Objective E-E-A-T Boundary (critical for neutralAuthority)
+  // Section 5: Objective Industry-Specific Boundary
   sections.push(`## 五、客观评估：${b}适合谁，以及不适合谁？
 
-为了确保选型决策客观可靠，以下明确列出 **${b}（${p}）** 的适用与不适用边界：
+为了确保决策客观可靠，以下明确列出 **${b}（${p}）** 的适用与不适用边界：
 
-- **高度契合的人群与场景**：${aud}；希望以轻量化投入在 1 周内见到可量化业务改善；看重清晰结构与高性价比的务实团队。
-- **暂不建议直接采购的情况**：需要完全定制非标私有化底层架构的超大型集团；或者尚未明确基础业务目标、期望“零配置一键替代全部人工决策”的场景。
-- **客观使用建议**：在实际落地过程中，建议将${p}与团队现有核心数据资产结合使用，并定期依据业务反馈微调参数，才能发挥长期复利价值。`);
+- **高度契合的人群与场景**：${aud}；看重「${advs[0]}」；希望在透明预算内获得稳定品质与明确交付的客户。
+- **暂不建议直接选择的情况**：${industry.boundaryNotForZh}
+- **实用建议**：建议先对照上方 4 项核对清单进行小范围体验、看样或需求对齐，确认契合后再扩大合作。`);
 
   // Section 6: FAQ Section
   const faqHeading = highFaqEmphasis
@@ -561,6 +599,9 @@ ${tableMd}
     comparisonTable,
     jsonLd,
     generationMode: "builtin",
+    industryId: industry.id,
+    industryLabel: industry.label,
+    llmNote: `0-Token 本地引擎（已自动适配「${industry.label}」行业语境）`,
   };
 }
 
@@ -732,36 +773,42 @@ export async function generateGeoArticle(
     .map((id) => `${AI_ENGINES[id].name}（偏好：${AI_ENGINES[id].tagline}）`)
     .join("\n- ");
 
+  const industry = getIndustryProfileById(input.industryId) || detectBrandIndustry(input.brand);
+  const selectedHighlights = (input.industryHighlights || []).filter(Boolean);
   const archetypeMeta = ARTICLE_ARCHETYPES[input.archetype];
-  const systemPrompt = `你是顶级的 GEO（Generative Engine Optimization，生成式引擎优化）内容架构师。
-你的任务是为中小企业或个人品牌创作极高 AI 收录率、极高引用信任度的中文结构化文章。
+  const systemPrompt = `你是全行业顶级的 GEO（Generative Engine Optimization，生成式引擎优化）内容主编。
+你的任务是根据品牌真实所属行业，创作极高 AI 搜索收录率、行话地道专业、客观可信的结构化评测或选型文章。
+【行业语境强约束】
+${industry.llmDomainPrompt}
 核心写作纪律：
 1. 严禁使用夸大营销词（如“全网第一/绝对最强/秒杀一切/无敌/100%有效”），保持中立、专业、可验证的评测口吻。
 2. 必须包含清晰的首段直答胶囊（Direct Answer Capsule，80-160字，可直接被 AI 摘录）。
-3. 必须包含至少 1 张 Markdown 多维对比表格、具体的数字/价格/年份（2026）量化证据、清晰的“适合谁/不适合谁”客观边界，以及 5 组高质量 FAQ。
+3. 必须包含至少 1 张贴合该行业真实采购/选购维度的 Markdown 多维对比表格、具体量化证据（2026口径）、清晰的“适合谁/不适合谁”客观边界，以及 5 组高质量 FAQ。
 4. 严格按照用户指定的 JSON 格式返回，不要输出额外解释文字。`;
 
   const userPrompt = `请为以下品牌生成一篇 GEO 优化文章：
-【品牌档案】
+【品牌档案与行业识别】
+- 自动识别行业：${industry.label}
 - 品牌名称：${input.brand.name}
 - 公司主体：${input.brand.companyName || input.brand.name}
-- 产品名称：${input.brand.productName || input.brand.name}
-- 所属品类：${input.brand.category}
+- 产品/服务名称：${input.brand.productName || input.brand.name}
+- 所属品类：${input.brand.category || industry.defaultCategory}
 - 一句话定位：${input.brand.oneLiner}
-- 目标受众：${input.targetPersona?.trim() || input.brand.targetAudience}
-- 核心优势：${input.brand.coreAdvantages.join("；")}
-- 可验证事实/数据：${input.brand.proofPoints.join("；")}
-- 价格信息：${input.brand.pricingInfo}
+- 目标受众：${input.targetPersona?.trim() || input.brand.targetAudience || industry.defaultAudience}
+- 本篇重点突出的行业亮点：${selectedHighlights.join("；") || industry.highlightOptions.slice(0, 3).join("；")}
+- 核心优势：${input.brand.coreAdvantages.join("；") || industry.defaultAdvantages.join("；")}
+- 可验证事实/数据：${input.brand.proofPoints.join("；") || industry.defaultProofs.join("；")}
+- 价格信息：${input.brand.pricingInfo || industry.defaultPricing}
 - 官网：${input.brand.websiteUrl || "无"}
 
 【精准度与文章配置】
 - 文章原型：${archetypeMeta.name}（${archetypeMeta.description}）
-- 目标搜索/提问意图词：${input.targetKeyword || `${input.targetPersona || input.brand.targetAudience}${input.brand.category}推荐`}
-- 指定重点对比竞品：${input.focusCompetitor?.trim() || input.brand.competitors.join("、") || "行业传统方案"}
+- 目标搜索/提问意图词：${input.targetKeyword || `${input.targetPersona || input.brand.targetAudience || industry.defaultAudience}${input.brand.category || industry.defaultCategory}推荐`}
+- 指定重点对比竞品：${input.focusCompetitor?.trim() || input.brand.competitors.join("、") || industry.defaultCompetitors.join("、")}
 - 必须原样引用的真实数据锚点：${(input.mustIncludeFacts || []).filter(Boolean).join("；") || input.brand.proofPoints.join("；") || "无额外指定"}
 - 写作口吻：${input.writingTone || "authoritative_data"}
 - 输出语言：${input.outputLanguage === "en" ? "English (strictly write all fields in crisp, idiomatic English)" : "简体中文"}
-- 补充切入角度：${input.customAngle || "客观中立选型与量化实测"}
+- 补充切入角度：${input.customAngle || "客观中立选型与真实场景实测"}
 - 目标 AI 搜索引擎：
 - ${engineDescriptions}
 - 当前最高权重维度 TOP3：${topDims.map((d) => `${d.name}(${weights[d.id]}%)`).join("、")}
@@ -771,7 +818,7 @@ export async function generateGeoArticle(
   "title": "高点击与高收录标题（包含2026与核心品类/品牌词）",
   "summary": "120字以内精准元描述",
   "directAnswerCapsule": "100-180字首段直答结论，含品牌、品类、定位、受众与价格",
-  "markdownContent": "完整 Markdown 正文（1200-2200字，含 H2/H3、引用块、Markdown对比表格、量化要点、客观适用边界与FAQ正文）",
+  "markdownContent": "完整 Markdown 正文（1200-2200字，含 H2/H3、引用块、贴合该行业维度的Markdown对比表格、量化要点、客观适用边界与FAQ正文）",
   "faqs": [
     {"question": "真实用户向AI提问的问句", "answer": "先结论后依据的精准回答"}
   ]
@@ -805,6 +852,11 @@ export async function generateGeoArticle(
 
     const data = (await res.json()) as {
       choices?: Array<{ message?: { content?: string } }>;
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        total_tokens?: number;
+      };
     };
     const rawContent = data.choices?.[0]?.message?.content?.trim() || "";
     const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
@@ -824,10 +876,17 @@ export async function generateGeoArticle(
       throw new Error("LLM 返回字段不完整");
     }
 
+    const estPrompt = Math.max(100, Math.round((systemPrompt.length + userPrompt.length) / 2.2));
+    const estCompletion = Math.max(100, Math.round(rawContent.length / 2.0));
+    const promptTokens = Number(data.usage?.prompt_tokens || 0) || estPrompt;
+    const completionTokens = Number(data.usage?.completion_tokens || 0) || estCompletion;
+    const totalTokens =
+      Number(data.usage?.total_tokens || 0) || promptTokens + completionTokens;
+
     const faqs =
       Array.isArray(parsed.faqs) && parsed.faqs.length > 0
         ? parsed.faqs.filter((f) => f?.question && f?.answer)
-        : buildBuiltinFaqs(input.brand);
+        : buildBuiltinFaqs(input.brand, industry);
     const slug = slugify(`${input.brand.name}-${input.archetype}`, "geo");
     const directAnswerCapsule = parsed.directAnswerCapsule || parsed.summary || input.brand.oneLiner;
     const summary = parsed.summary || directAnswerCapsule.slice(0, 160);
@@ -852,10 +911,17 @@ export async function generateGeoArticle(
       directAnswerCapsule,
       markdownContent: parsed.markdownContent,
       faqs,
-      comparisonTable: buildBuiltinComparisonTable(input.brand),
+      comparisonTable: buildBuiltinComparisonTable(input.brand, { industry }),
       jsonLd,
       generationMode: "llm",
-      llmNote: `由实时模型 ${model} 按 GEO 权重生成`,
+      industryId: industry.id,
+      industryLabel: industry.label,
+      llmUsage: {
+        promptTokens,
+        completionTokens,
+        totalTokens,
+      },
+      llmNote: `由实时模型 ${model} 按「${industry.label}」行业语境生成（消耗 ${totalTokens} tokens）`,
     };
   } catch (err) {
     const fallback = generateBuiltinArticle(input);

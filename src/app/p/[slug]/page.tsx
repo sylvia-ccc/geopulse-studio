@@ -90,9 +90,6 @@ export default async function PublicGeoArticlePage(context: {
   const auditHref = isEnglish
     ? `/audit?lang=en&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
     : `/audit?utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
-  const trialHref = isEnglish
-    ? `/audit?lang=en&mode=article&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`
-    : `/audit?mode=article&utm_source=article&utm_medium=cta&utm_campaign=${encodeURIComponent(article.slug.slice(0, 48))}`;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -248,13 +245,13 @@ export default async function PublicGeoArticlePage(context: {
             </div>
             <h2 className="mt-1.5 text-lg font-extrabold">
               {isEnglish
-                ? "Inspect your website’s technical readiness or generate 3 free GEO drafts"
-                : "免登录检测官网技术就绪度，或免费试生 3 篇零 Token 推广初稿"}
+                ? "Check your website’s AI readiness free in 30 seconds"
+                : "30 秒免登录检测官网 AI 收录分，一键领取专属修复包"}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
               {isEnglish
-                ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — or try 3 zero-token structured GEO drafts and inspect our live growth proof."
-                : "免登录检查 robots.txt 规则、/llms.txt、HTML 正文与 JSON-LD 配置；也可免费试用 3 次零 Token 结构化生文，或查看官网实时推广实证。"}
+                ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — then sign up free (+20 credits) to generate industry-matched GEO articles."
+                : "免登录即可免费体检 robots.txt、/llms.txt、HTML 首屏与 JSON-LD 配置；免费注册工作台（送 20 积分）即可解锁全行业 GEO 写文与 9 平台分发。"}
             </p>
             <InlineQuickAuditBar
               locale={isEnglish ? "en" : "zh"}
@@ -269,11 +266,11 @@ export default async function PublicGeoArticlePage(context: {
                 {isEnglish ? "Run Free Technical Audit →" : "免费运行官网技术体检 →"}
               </Link>
               <Link
-                href={trialHref}
+                href={isEnglish ? "/login?mode=register&lang=en&next=%2Fapp%3Ftab%3Dstudio" : "/login?mode=register&next=%2Fapp%3Ftab%3Dstudio"}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-400"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {isEnglish ? "Try 3 Free Zero-Token Drafts" : "免费试生 3 篇推广初稿"}
+                {isEnglish ? "Sign Up to Write (+20 Credits)" : "免费注册写文（送 20 积分）"}
               </Link>
               <Link
                 href={isEnglish ? "/?lang=en#pricing" : "/#pricing"}

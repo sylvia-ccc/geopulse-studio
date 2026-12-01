@@ -98,12 +98,12 @@ export default async function PublicAuditPage(context: {
           </div>
           <div className="sm:pl-3">
             <div className="font-semibold text-slate-900">
-              {locale === "en" ? "3. Zero-Token Draft & Blast" : "第 3 步 · 0-Token 写文与多平台分发"}
+              {locale === "en" ? "3. Sign Up to Write & Distribute" : "第 3 步 · 免费注册写文与多平台分发"}
             </div>
             <p className="mt-0.5 text-[11px] text-slate-500">
               {locale === "en"
-                ? "Draft free GEO articles or syndicate across 9 channels from $1."
-                : "免费试写结构化文章，或用积分体验 9 平台官方 API 联发。"}
+                ? "Create a free account to unlock industry-matched drafting & 9-channel API publishing."
+                : "注册后自动匹配品牌行业，支持 0-Token 结构化写文、平台大模型精写与 9 平台联发。"}
             </p>
           </div>
         </div>

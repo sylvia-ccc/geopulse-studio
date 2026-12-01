@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUserId, isDemoUser } from "./auth";
+import { getSessionUserId, isDemoUser, SESSION_COOKIE_NAME, verifySessionToken } from "./auth";
 import { findUserByApiKey, findUserById, type UserWithSecret } from "./db";
 
 export async function requireAuthUser(req: NextRequest): Promise<UserWithSecret | null> {
@@ -15,8 +15,16 @@ export async function requireAuthUser(req: NextRequest): Promise<UserWithSecret 
     if (userByKey) return isDemoUser(userByKey) ? null : userByKey;
   }
 
-  // 2. Signed HTTP-only session cookie
-  const userId = await getSessionUserId();
+  // 2. Signed HTTP-only session cookie (prefer request cookies directly; fall back to next/headers)
+  const reqToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  let userId = reqToken ? verifySessionToken(reqToken) : null;
+  if (!userId) {
+    try {
+      userId = await getSessionUserId();
+    } catch {
+      userId = null;
+    }
+  }
   if (!userId) return null;
   const user = findUserById(userId);
   return user && !isDemoUser(user) ? user : null;

@@ -5,15 +5,15 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/tools/free-geo-writer" },
-  title: "Free Zero-Token GEO Article & Schema.org JSON-LD Generator (3 Free Drafts) — GeoPulse Studio",
+  title: "Industry-Aware GEO Article & Schema.org JSON-LD Generator — GeoPulse Studio",
   description:
-    "Generate 3 free bilingual structured GEO drafts (Comparison Matrix, How-To Playbook, or FAQ Hub) with valid Schema.org JSON-LD and an Expert Prompt Pack — no login and zero API key required.",
+    "Auto-detect your brand industry from your website and generate structured bilingual GEO articles with valid Schema.org JSON-LD. Free 30-second website audit without login; create a free account (+20 starter credits) to generate articles.",
   keywords: [
     "free GEO article generator",
     "zero-token GEO writer",
     "Schema.org JSON-LD generator",
     "AI search content template",
-    "免费 GEO 推广文章生成",
+    "全行业 GEO 推广文章生成",
   ],
 };
 
@@ -30,37 +30,37 @@ export default async function FreeGeoWriterPage({
       slug="free-geo-writer"
       locale={locale}
       initialMode="article"
-      badgeEn="3 Free Zero-Token GEO Drafts"
-      badgeZh="新用户免费 3 次零 Token 推广生文"
-      h1En="Free Zero-Token GEO Article & Schema.org JSON-LD Generator"
-      h1Zh="免费零 Token GEO 推广文章与 Schema.org JSON-LD 生成器"
-      leadEn="Paste your product name or website URL to generate up to 3 free structured English or Chinese GEO drafts (Comparison Matrix, How-To Playbook, or FAQ Hub) with ready-to-embed JSON-LD and an Expert Prompt Pack — no API key or signup needed."
-      leadZh="输入品牌名或官网链接，免登录即可免费试生成 3 篇中/英文结构化 GEO 推广初稿（横评对比矩阵、实操教程或 FAQ 中心），同步输出合规 Schema.org JSON-LD 与专家深化提示词包。"
+      badgeEn="Free Registration · +20 Starter Credits"
+      badgeZh="免费注册解锁 · 新账号送 20 积分"
+      h1En="Industry-Aware GEO Article & Schema.org JSON-LD Generator"
+      h1Zh="全行业适配 GEO 推广文章与 Schema.org JSON-LD 生成器"
+      leadEn="Start with a free 30-second website audit (no login), then create a free GeoPulse account to auto-detect your industry (cultural creative, ecommerce, manufacturing, local services, SaaS) and generate accurate GEO articles with Schema.org JSON-LD."
+      leadZh="官网 30 秒体检免登录免费开放；免费注册工作台后，系统自动识别您的品牌所属行业（文创/电商/制造/本地服务/软件等）并匹配行业亮点，一键生成结构化 GEO 文章与合规 Schema.org JSON-LD。"
       highlightsEn={[
-        "3 free no-login drafts using our deterministic zero-token engine (no API key needed)",
-        "Outputs Direct Answer Capsule, Markdown comparison tables, FAQPage & Article JSON-LD",
-        "Includes a copy-ready Expert Prompt Pack to polish with your own free ChatGPT/DeepSeek",
+        "Auto-detects your industry from your website URL and suggests matching selling points",
+        "0 credits for deterministic structured drafts · 2 credits/article for Managed LLM polishing",
+        "Outputs Direct Answer Capsule, industry comparison tables, FAQPage & Article JSON-LD",
       ]}
       highlightsZh={[
-        "免登录免费试用 3 次零 Token 结构化生文，无需任何 API Key",
-        "一键生成核心直答胶囊、对比矩阵表、FAQ 与完整 Schema.org JSON-LD",
-        "附带免费专家级深化提示词包，可粘贴到你自己的 DeepSeek/豆包/ChatGPT 网页版润色",
+        "输入官网自动识别所属行业并推荐对应亮点，告别模板错位",
+        "0-Token 结构化初稿永久 0 积分；平台大模型深度精写仅 2 积分/篇",
+        "一键输出核心直答胶囊、行业对比矩阵表、FAQ 与完整 Schema.org JSON-LD",
       ]}
       relatedGuideSlug="how-to-validate-organization-json-ld-without-promising-rich-results-d04c87"
       relatedGuideTitleEn="How to Validate Organization JSON-LD Without Promising Rich Results"
       relatedGuideTitleZh="如何分四层核验 Organization JSON-LD 结构化数据"
       faqs={[
         {
-          qEn: "How can the 3 free drafts work with zero LLM tokens?",
-          aEn: "GeoPulse builds a clean, structured Markdown blueprint, Direct Answer Capsule, and valid Schema.org JSON-LD deterministically from your brand inputs, plus an Expert Prompt Pack you can optionally run in your own free AI chat.",
-          qZh: "为什么免费试生 3 篇不需要消耗大模型 Token？",
-          aZh: "系统通过内置确定性结构化引擎，根据你的品牌信息或官网抓取摘要本地实时生成 Markdown 骨架、直答摘要与 JSON-LD，并提供专家级深化提示词包供你在自己的免费 AI 网页版润色。",
+          qEn: "Why does article generation require a free account while website audit is no-login?",
+          aEn: "The 30-second website audit is open without login so you can inspect your AI crawler access and get a tailored fix kit right away. Generating articles requires a free account so GeoPulse can save your brand profile, detect your industry accurately, and protect managed LLM credits from automated abuse.",
+          qZh: "为什么官网体检免登录，而生成文章需要免费注册？",
+          aZh: "官网 30 秒体检与修复包完全免登录开放，方便您第一时间发现 AI 收录问题；生成文章需要免费注册账号，用于保存您的品牌行业档案、一键匹配对应行业亮点，并防止平台算力与内容安全被匿名滥用。",
         },
         {
           qEn: "Can I publish generated articles and syndicate them automatically?",
-          aEn: "Yes. Create a free workspace to host public articles under /p/ + /llms.txt, invite peers for +20/+10 bonus credits, or use configured official APIs (DEV.to, Bluesky, GitHub Pages, Telegram, Telegraph).",
+          aEn: "Yes. Every free workspace includes +20 starter credits, public hosting under /p/ + /llms.txt, referral bonuses (+20/+10 credits), and configured official APIs (DEV.to, Bluesky, GitHub Pages, Telegram, Telegraph).",
           qZh: "生成后的文章可以直接发布并多平台同步吗？",
-          aZh: "可以。免费注册工作台后即可一键托管到公开专栏与 /llms.txt，也可通过邀请好友互赠积分或配置官方 API（DEV.to、Bluesky、GitHub Pages、Telegram、Telegraph）同步分发。",
+          aZh: "可以。免费注册即送 20 积分，支持一键托管到公开专栏与 /llms.txt，也可使用官方 API（公众号草稿、博客园、DEV.to、Bluesky、GitHub Pages、Telegram、Telegraph）同步分发。",
         },
       ]}
     />

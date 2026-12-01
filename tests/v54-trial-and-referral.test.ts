@@ -35,16 +35,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("v5.4 zero-token 3x public trial and organic referral credit loop", () => {
-  it("generates deterministic bilingual GEO drafts with zero LLM calls and enforces the 3-trial cookie limit", async () => {
+describe("v5.4 zero-token 3x trial (gated behind registration since v7.3) and organic referral credit loop", () => {
+  it("requires registration for anonymous callers, and allows authenticated users 3 deterministic bilingual GEO drafts with zero LLM calls", async () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
+
+    // Anonymous POST must be rejected with 401 requiresAuth: true
+    const anonRes = await trialRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/public/try-generate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "198.51.100.77",
+        },
+        body: JSON.stringify({
+          locale: "zh",
+          brandName: "Harbor Books",
+          summary: "Simple cloud bookkeeping for small 2-20 person agencies with clean exports.",
+        }),
+      })
+    );
+    expect(anonRes.status).toBe(401);
+    const anonData = await anonRes.json();
+    expect(anonData.requiresAuth).toBe(true);
+    expect(anonData.registerUrl).toContain("/login?mode=register");
+
+    const inviterApiKey = db.findUserById(referrerId)!.apiKey;
 
     let cookieVal = "";
     for (let i = 1; i <= 3; i++) {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         "x-forwarded-for": "198.51.100.77",
+        "x-api-key": inviterApiKey,
       };
       if (cookieVal) headers.cookie = `${trialLib.PUBLIC_TRIAL_COOKIE}=${cookieVal}`;
 
@@ -84,6 +107,7 @@ describe("v5.4 zero-token 3x public trial and organic referral credit loop", () 
         headers: {
           "Content-Type": "application/json",
           "x-forwarded-for": "198.51.100.77",
+          "x-api-key": inviterApiKey,
           cookie: `${trialLib.PUBLIC_TRIAL_COOKIE}=${cookieVal}`,
         },
         body: JSON.stringify({

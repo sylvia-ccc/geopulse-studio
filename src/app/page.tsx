@@ -371,8 +371,8 @@ export default async function LandingPage({
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
                 >
                   {isEn
-                    ? "Or scroll down to run the free website & article audit first ↓"
-                    : "还没决定？先往下划 30 秒免费体检自己的官网 + 试生文 3 次 ↓"}
+                    ? "Or scroll down to run the free 30s website audit & get your fix kit ↓"
+                    : "还没决定？先往下划 30 秒免费体检官网 + 领专属修复代码包 ↓"}
                 </a>
                 <div className="flex flex-wrap justify-center gap-1.5 pt-1 text-[10px] text-slate-400">
                   {[
@@ -413,8 +413,8 @@ export default async function LandingPage({
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
             {isEn
-              ? "Paste your homepage URL below, or switch tabs to score an existing article or generate 3 free GEO drafts."
-              : "在下方输入你的官网网址直接开测；也可以切换标签检查已有文章，或免费试用 3 次 AI 结构化写稿。"}
+              ? "Paste your homepage URL below for a free 30s AI readiness scan and email fix kit; create a free account (+20 credits) to unlock industry-matched GEO article writing."
+              : "在下方输入你的官网网址免登录免费开测并领取修复代码包；免费注册账号（送 20 积分）即可解锁全行业精准写稿与多平台分发。"}
           </p>
         </div>
         <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
@@ -757,6 +757,66 @@ export default async function LandingPage({
               </div>
             );
           })}
+        </div>
+
+        {/* Transparent Credit Rules Strip */}
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900">
+              {isEn ? "Transparent Credit Pricing Rules" : "对外积分规则一览 · 明码标价"}
+            </h3>
+            <span className="text-xs text-slate-500">
+              {isEn
+                ? "New accounts start with +20 free credits · $1 Starter Pack = 10 credits ($0.10/credit)"
+                : "新用户免费注册即送 20 积分 · 新手体验包 $1 = 10 积分（约 $0.10 / 积分）"}
+            </span>
+          </div>
+          <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+              <div className="font-semibold text-slate-900">
+                {isEn ? "30s Site Audit + Fix Kit" : "官网 30 秒体检 + 修复包"}
+              </div>
+              <div className="mt-1 text-sm font-bold text-emerald-700">
+                {isEn ? "Free (No Login)" : "免费 · 免注册"}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {isEn ? "6 AI bots check + email code kit" : "6 大 AI 爬虫体检与邮件代码包"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+              <div className="font-semibold text-slate-900">
+                {isEn ? "0-Token Structured Draft" : "0-Token 行业结构化写文"}
+              </div>
+              <div className="mt-1 text-sm font-bold text-slate-900">
+                {isEn ? "0 Credits (Sign Up)" : "0 积分 · 注册即用"}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {isEn ? "6 industries auto-matched + /p/ hosting" : "6 大行业自动匹配 + 公开专栏托管"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+              <div className="font-semibold text-slate-900">
+                {isEn ? "Managed LLM Deep Draft" : "平台托管大模型精写"}
+              </div>
+              <div className="mt-1 text-sm font-bold text-indigo-700">
+                {isEn ? "2 Credits / Article" : "2 积分 / 篇"}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {isEn ? "No API key needed · 100% auto-refund on error" : "免配 Key · 失败自动 100% 退还积分"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
+              <div className="font-semibold text-slate-900">
+                {isEn ? "9-Channel Official API Blast" : "9 平台官方 API 自动外发"}
+              </div>
+              <div className="mt-1 text-sm font-bold text-slate-900">
+                {isEn ? "1–2 Credits / Channel" : "1–2 积分 / 渠道"}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {isEn ? "Or bring your own API key (0 credits)" : "自带官方凭证或大模型 Key 均 0 积分"}
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* $1 New-User Starter Pack (Limit 1 per Account) */}

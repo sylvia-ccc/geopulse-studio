@@ -25,6 +25,12 @@ import {
 } from "lucide-react";
 import { markdownToCleanHtml, type WritingTone } from "@/lib/geo/generator";
 import { buildCompanionSocialPosts } from "@/lib/geo/channel-weights";
+import {
+  detectBrandIndustry,
+  getIndustryProfileById,
+  INDUSTRY_PROFILE_LIST,
+  type IndustryId,
+} from "@/lib/geo/industry-profiles";
 import { buildExternalPromptPack } from "@/lib/geo/prompt-pack";
 import type {
   AIEngineId,
@@ -110,8 +116,10 @@ export function StudioView({
   const [showSliders, setShowSliders] = useState(false);
   const [showPrecisionOptions, setShowPrecisionOptions] = useState(false);
   const [writingMode, setWritingMode] = useState<"builtin" | "byok" | "managed_llm">(
-    hasLlmKey ? "byok" : "builtin"
+    managedLlm?.enabled ? "managed_llm" : hasLlmKey ? "byok" : "builtin"
   );
+  const [selectedIndustryId, setSelectedIndustryId] = useState<IndustryId | "">("");
+  const [selectedHighlights, setSelectedHighlights] = useState<string[]>([]);
   const [archetype, setArchetype] = useState<ArticleArchetype>("comparison_matrix");
   const [targetChannel, setTargetChannel] = useState<PublishChannelType>("geo_hub");
   const [targetKeyword, setTargetKeyword] = useState("");
@@ -127,6 +135,25 @@ export function StudioView({
   const [generating, setGenerating] = useState(false);
 
   const selectedBrandObj = brands.find((b) => b.id === selectedBrandId) || null;
+  const detectedIndustry = selectedBrandObj
+    ? detectBrandIndustry(selectedBrandObj)
+    : INDUSTRY_PROFILE_LIST[INDUSTRY_PROFILE_LIST.length - 1];
+  const activeIndustry =
+    getIndustryProfileById(selectedIndustryId) || detectedIndustry;
+
+  useEffect(() => {
+    if (selectedBrandObj) {
+      const next = detectBrandIndustry(selectedBrandObj);
+      setSelectedIndustryId(next.id);
+      setSelectedHighlights(next.highlightOptions.slice(0, 2));
+    }
+  }, [selectedBrandId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (managedLlm?.enabled && writingMode === "builtin" && !hasLlmKey) {
+      setWritingMode("managed_llm");
+    }
+  }, [managedLlm?.enabled]); // eslint-disable-line react-hooks/exhaustive-deps
   const externalPromptPackText = selectedBrandObj
     ? buildExternalPromptPack({
         brand: selectedBrandObj,
@@ -279,6 +306,8 @@ export function StudioView({
             .split(/\n+/)
             .map((s) => s.trim())
             .filter(Boolean),
+          industryId: activeIndustry.id,
+          industryHighlights: selectedHighlights,
           writingTone,
           outputLanguage,
           writingMode,
@@ -580,6 +609,62 @@ export function StudioView({
                       <p className="mt-1 line-clamp-1 text-xs text-slate-500">{b.oneLiner}</p>
                     </button>
                   ))}
+                </div>
+              )}
+
+              {/* Auto-Detected Industry + 1-Click Industry Highlights (reduces manual typing cleanly) */}
+              {selectedBrandObj && (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700">
+                      自动识别行业与默认亮点（可点选切换，免手写）
+                    </span>
+                    <select
+                      aria-label="切换品牌所属行业"
+                      value={activeIndustry.id}
+                      onChange={(e) => {
+                        const nextId = e.target.value as IndustryId;
+                        setSelectedIndustryId(nextId);
+                        const nextProf = getIndustryProfileById(nextId);
+                        if (nextProf) {
+                          setSelectedHighlights(nextProf.highlightOptions.slice(0, 2));
+                        }
+                      }}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 outline-none focus:border-slate-500"
+                    >
+                      {INDUSTRY_PROFILE_LIST.map((ind) => (
+                        <option key={ind.id} value={ind.id}>
+                          {ind.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {activeIndustry.highlightOptions.map((hl) => {
+                      const active = selectedHighlights.includes(hl);
+                      return (
+                        <button
+                          key={hl}
+                          type="button"
+                          onClick={() =>
+                            setSelectedHighlights((prev) =>
+                              prev.includes(hl)
+                                ? prev.filter((item) => item !== hl)
+                                : [...prev, hl]
+                            )
+                          }
+                          className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                            active
+                              ? "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {hl}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

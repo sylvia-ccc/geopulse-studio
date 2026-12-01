@@ -1,4 +1,5 @@
 import { assertSafeExternalUrl } from "@/lib/ssrf";
+import { detectBrandIndustry, type IndustryId } from "./industry-profiles";
 
 export interface BotPermissionStatus {
   bot: string;
@@ -337,6 +338,10 @@ export async function extractBrandDraftFromUrl(rawUrl: string): Promise<{
   companyName: string;
   productName: string;
   category: string;
+  industryId: IndustryId;
+  industryLabel: string;
+  suggestedHighlights: string[];
+  competitors: string[];
   oneLiner: string;
   targetAudience: string;
   coreAdvantages: string[];
@@ -386,19 +391,30 @@ export async function extractBrandDraftFromUrl(rawUrl: string): Promise<{
     parsed.hostname.replace(/^www\./, "").split(".")[0] ||
     "未命名品牌";
 
+  const extractedCategory = title.split(/[-—|_·]/)[1]?.trim().slice(0, 40) || "";
+  const oneLiner = (desc || h1 || title || `${cleanBrandName}核心产品与服务`).slice(0, 220);
+  const industry = detectBrandIndustry({
+    name: cleanBrandName,
+    category: extractedCategory,
+    oneLiner,
+    rawText: `${title} ${h1} ${h2Matches.join(" ")} ${plainText.slice(0, 1500)}`,
+  });
+
   return {
     name: cleanBrandName.slice(0, 40),
     companyName: cleanBrandName.slice(0, 60),
     productName: (h1 || cleanBrandName).slice(0, 60),
-    category: title.split(/[-—|_·]/)[1]?.trim().slice(0, 40) || "企业数字化产品 / 服务",
-    oneLiner: (desc || h1 || title || `${cleanBrandName}核心产品解决方案`).slice(0, 220),
-    targetAudience: "中小企业、成长型团队及个人专业用户",
+    category: extractedCategory || industry.defaultCategory,
+    industryId: industry.id,
+    industryLabel: industry.label,
+    suggestedHighlights: industry.highlightOptions,
+    competitors: [...industry.defaultCompetitors],
+    oneLiner,
+    targetAudience: industry.defaultAudience,
     coreAdvantages:
-      h2Matches.length > 0
-        ? h2Matches.slice(0, 3)
-        : ["聚焦核心业务场景，开箱即用", "透明定价与快速落地支持"],
-    proofPoints: statMatches,
-    pricingInfo: priceMatch ? priceMatch[0].trim() : "",
+      h2Matches.length > 0 ? h2Matches.slice(0, 3) : [...industry.defaultAdvantages],
+    proofPoints: statMatches.length > 0 ? statMatches : [...industry.defaultProofs],
+    pricingInfo: priceMatch ? priceMatch[0].trim() : industry.defaultPricing,
     websiteUrl: parsed.toString(),
     rawSummary: plainText.slice(0, 500),
   };

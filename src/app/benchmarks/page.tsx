@@ -497,8 +497,8 @@ export default async function BenchmarksPage({
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {isEn
-                ? "Zero login required: inspect your robots.txt, /llms.txt, and JSON-LD, copy tailored fix code, or try 3 free zero-token GEO drafts."
-                : "免登录即时出分，复制定制修复代码或动态 SVG 徽章，还可免费试生成 3 篇零 Token 推广初稿。"}
+                ? "Zero login required for the 30s site audit and tailored fix kit; sign up free (+20 credits) to generate industry-matched GEO articles."
+                : "免登录 30 秒体检出分并领取定制修复代码包或动态 SVG 徽章；免费注册即送 20 积分，解锁全行业 GEO 精准写文。"}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
@@ -509,10 +509,10 @@ export default async function BenchmarksPage({
               {isEn ? "Run Free Site Audit →" : "免费运行官网体检 →"}
             </Link>
             <Link
-              href={isEn ? "/tools/free-geo-writer" : "/tools/free-geo-writer?lang=zh"}
+              href={isEn ? "/login?mode=register&lang=en&next=%2Fapp%3Ftab%3Dstudio" : "/login?mode=register&next=%2Fapp%3Ftab%3Dstudio"}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
             >
-              {isEn ? "Try 3 Free Drafts" : "免费试生 3 篇推广稿"}
+              {isEn ? "Sign Up to Write Articles" : "免费注册生成 GEO 文章"}
             </Link>
           </div>
         </section>

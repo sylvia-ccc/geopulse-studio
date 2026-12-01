@@ -4,6 +4,7 @@ import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
 import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import {
   getManagedLlmPublicConfig,
+  getManagedLlmUsageSummary,
   testManagedLlmConnection,
   updateManagedLlmConfig,
 } from "@/lib/managed-llm";
@@ -16,7 +17,10 @@ export async function GET(req: NextRequest) {
   if (!hasAdminPermission(actor, "billing")) {
     return forbiddenAdminPermissionResponse("平台托管大模型配置");
   }
-  return NextResponse.json({ config: getManagedLlmPublicConfig() });
+  return NextResponse.json({
+    config: getManagedLlmPublicConfig(),
+    usage: getManagedLlmUsageSummary(),
+  });
 }
 
 const patchSchema = z.object({

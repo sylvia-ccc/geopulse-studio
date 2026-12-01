@@ -386,22 +386,22 @@ export default async function PublicProofPage({
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {isEn
-                ? "Start free with no login: audit your crawler access or generate 3 zero-token structured GEO drafts right now."
-                : "免登录即可免费体验官网 AI 爬虫体检，或零 Token 试生成 3 篇结构化推广初稿。"}
+                ? "Start with a free 30-second website audit (no login), or create a free account (+20 credits) for industry-matched GEO drafting."
+                : "免登录 30 秒免费体检官网 AI 收录分；免费注册即送 20 积分，解锁全行业 GEO 精准写文与多平台分发。"}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <Link
-              href={isEn ? "/audit?lang=en&mode=article" : "/audit?mode=article"}
+              href={isEn ? "/audit?lang=en" : "/audit"}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-700"
             >
-              {isEn ? "Try 3 Free Drafts →" : "免费试生 3 篇推广稿 →"}
+              {isEn ? "Run Free 30s Audit →" : "免费 30 秒体检官网 →"}
             </Link>
             <Link
-              href={isEn ? "/?lang=en#pricing" : "/#pricing"}
+              href={isEn ? "/login?mode=register&lang=en&next=%2Fapp%3Ftab%3Dstudio" : "/login?mode=register&next=%2Fapp%3Ftab%3Dstudio"}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-4 py-2.5 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
             >
-              {isEn ? "View Hosted Plans" : "查看商用方案"}
+              {isEn ? "Sign Up to Write (+20 Credits)" : "免费注册写文（送 20 积分）"}
             </Link>
           </div>
         </section>

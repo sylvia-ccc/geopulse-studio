@@ -82,10 +82,16 @@ export function BrandsView({
           d.coreAdvantages?.length > 0 ? d.coreAdvantages.join("\n") : prev.coreAdvantagesText,
         proofPointsText:
           d.proofPoints?.length > 0 ? d.proofPoints.join("\n") : prev.proofPointsText,
+        competitorsText:
+          d.competitors?.length > 0 ? d.competitors.join("、") : prev.competitorsText,
         pricingInfo: d.pricingInfo || prev.pricingInfo,
         websiteUrl: d.websiteUrl || normalized,
       }));
-      onNotify("已从官网自动提取品牌实体信息，请核对补充后保存");
+      onNotify(
+        d.industryLabel
+          ? `已自动识别行业【${d.industryLabel}】并提取官网实体信息与行业亮点，请核对后保存`
+          : "已从官网自动提取品牌实体信息，请核对补充后保存"
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "官网抓取失败", "error");
     } finally {

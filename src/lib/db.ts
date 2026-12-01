@@ -387,6 +387,24 @@ function openDatabase(): SqliteDatabase {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS demand_radar_status_score ON demand_radar_items(status, intent_score DESC, published_at DESC);
+
+    CREATE TABLE IF NOT EXISTS llm_usage_logs (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      user_email TEXT NOT NULL DEFAULT '',
+      article_id TEXT NOT NULL DEFAULT '',
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      prompt_tokens INTEGER NOT NULL DEFAULT 0,
+      completion_tokens INTEGER NOT NULL DEFAULT 0,
+      total_tokens INTEGER NOT NULL DEFAULT 0,
+      estimated_cost_usd REAL NOT NULL DEFAULT 0,
+      credits_charged INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'success',
+      error_message TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS llm_usage_logs_created ON llm_usage_logs(created_at DESC);
   `);
 
   // Safe forward migrations for existing production SQLite databases

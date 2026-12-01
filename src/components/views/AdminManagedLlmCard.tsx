@@ -16,6 +16,32 @@ interface ManagedLlmConfig {
   source: "admin_db" | "env" | "none";
 }
 
+interface ManagedLlmUsageSummary {
+  today: { calls: number; totalTokens: number; estimatedCostUsd: number; creditsCharged: number };
+  last7d: { calls: number; totalTokens: number; estimatedCostUsd: number; creditsCharged: number };
+  last30d: { calls: number; totalTokens: number; estimatedCostUsd: number; creditsCharged: number };
+  allTime: {
+    calls: number;
+    successCalls: number;
+    failedCalls: number;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    creditsCharged: number;
+    estimatedRevenueUsd: number;
+    grossMarginPct: number;
+  };
+  recentLogs: Array<{
+    id: string;
+    userEmail: string;
+    model: string;
+    totalTokens: number;
+    estimatedCostUsd: number;
+    creditsCharged: number;
+    status: "success" | "failed_refunded";
+    createdAt: string;
+  }>;
+}
+
 const PRESETS: Record<ManagedProvider, { label: string; baseUrl: string; model: string }> = {
   deepseek: {
     label: "DeepSeek（推荐 · 约 $0.002/篇）",
@@ -49,6 +75,7 @@ export function AdminManagedLlmCard({ onNotify, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [cfg, setCfg] = useState<ManagedLlmConfig | null>(null);
+  const [usage, setUsage] = useState<ManagedLlmUsageSummary | null>(null);
 
   const [enabled, setEnabled] = useState(false);
   const [provider, setProvider] = useState<ManagedProvider>("deepseek");
@@ -63,8 +90,12 @@ export function AdminManagedLlmCard({ onNotify, onSaved }: Props) {
     try {
       const res = await fetch("/api/admin/managed-llm", { cache: "no-store" });
       if (!res.ok) return;
-      const json = (await res.json()) as { config: ManagedLlmConfig };
+      const json = (await res.json()) as {
+        config: ManagedLlmConfig;
+        usage?: ManagedLlmUsageSummary;
+      };
       setCfg(json.config);
+      setUsage(json.usage || null);
       setEnabled(json.config.enabled);
       setProvider(json.config.provider);
       setBaseUrl(json.config.baseUrl);
@@ -298,6 +329,106 @@ export function AdminManagedLlmCard({ onNotify, onSaved }: Props) {
           }`}
         >
           {testResult.message}
+        </div>
+      )}
+
+      {/* Calm, Transparent Token Usage & Credit Margin Ledger */}
+      {usage && (
+        <div className="mt-5 border-t border-slate-100 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-bold text-slate-800">
+              托管大模型 Token 消耗与积分收支监控
+            </h3>
+            <span className="text-[11px] text-slate-500">
+              参考积分价值 $0.10/分 · 实时统计真实 API Token 与积分毛利
+            </span>
+          </div>
+          <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] text-slate-500">今日 24h 消耗</div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                {usage.today.totalTokens.toLocaleString()} tokens
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                {usage.today.calls} 次 · 约 ${usage.today.estimatedCostUsd.toFixed(4)} · 收{" "}
+                {usage.today.creditsCharged} 分
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] text-slate-500">近 7 天消耗</div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                {usage.last7d.totalTokens.toLocaleString()} tokens
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                {usage.last7d.calls} 次 · 约 ${usage.last7d.estimatedCostUsd.toFixed(4)} · 收{" "}
+                {usage.last7d.creditsCharged} 分
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] text-slate-500">累计 Token 与估算 API 成本</div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                ${usage.allTime.estimatedCostUsd.toFixed(4)}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                共 {usage.allTime.totalTokens.toLocaleString()} tokens（成功{" "}
+                {usage.allTime.successCalls} / 退款 {usage.allTime.failedCalls}）
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+              <div className="text-[11px] text-slate-500">累计实收积分与估算毛利</div>
+              <div className="mt-0.5 font-mono text-sm font-bold text-slate-900">
+                {usage.allTime.creditsCharged} 分（≈ ${usage.allTime.estimatedRevenueUsd.toFixed(2)}）
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                {usage.allTime.creditsCharged > 0
+                  ? `估算毛利率 ${usage.allTime.grossMarginPct}%`
+                  : "暂无外部付费调用"}
+              </div>
+            </div>
+          </div>
+
+          {usage.recentLogs.length > 0 && (
+            <div className="mt-3 max-h-48 overflow-y-auto rounded-lg border border-slate-200">
+              <table className="w-full text-left text-[11px]">
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-2.5 py-1.5">用户</th>
+                    <th className="px-2.5 py-1.5">模型</th>
+                    <th className="px-2.5 py-1.5 text-right">Tokens</th>
+                    <th className="px-2.5 py-1.5 text-right">API 成本</th>
+                    <th className="px-2.5 py-1.5 text-right">扣分</th>
+                    <th className="px-2.5 py-1.5 text-right">状态 / 时间</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {usage.recentLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="px-2.5 py-1.5 text-slate-700">{log.userEmail}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-slate-600">{log.model}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono text-slate-700">
+                        {log.totalTokens.toLocaleString()}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-mono text-slate-600">
+                        ${log.estimatedCostUsd.toFixed(5)}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold text-slate-800">
+                        {log.creditsCharged}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-right text-slate-500">
+                        {log.status === "success" ? "成功" : "已退分"} ·{" "}
+                        {new Date(log.createdAt).toLocaleString("zh-CN", {
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </div>

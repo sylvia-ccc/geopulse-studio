@@ -12,7 +12,7 @@ import {
 import { generateGeoArticle } from "@/lib/geo/generator";
 import { auditGeoContent } from "@/lib/geo/scorer";
 import { blendEngineWeights, normalizeWeights } from "@/lib/geo/weights";
-import { getManagedLlmRuntimeConfig } from "@/lib/managed-llm";
+import { getManagedLlmRuntimeConfig, recordManagedLlmUsage } from "@/lib/managed-llm";
 import { adjustUserCredits } from "@/lib/marketplace";
 import type { AIEngineId, WeightVector } from "@/types/geo";
 
@@ -41,6 +41,17 @@ const generateSchema = z.object({
   targetPersona: z.string().max(160).optional().default(""),
   focusCompetitor: z.string().max(120).optional().default(""),
   mustIncludeFacts: z.array(z.string().max(260)).max(8).optional().default([]),
+  industryId: z
+    .enum([
+      "cultural_creative",
+      "consumer_ecommerce",
+      "manufacturing_b2b",
+      "local_service_edu",
+      "software_saas",
+      "general_business",
+    ])
+    .optional(),
+  industryHighlights: z.array(z.string().max(120)).max(6).optional().default([]),
   writingTone: z
     .enum(["authoritative_data", "pitfall_guide", "executive_brief", "technical_sop"])
     .optional()
@@ -98,6 +109,7 @@ export async function POST(req: NextRequest) {
     let creditsBalanceAfter = user.creditsBalance ?? 0;
     let chargedTxId = "";
     let managedModelName = "";
+    let managedProviderName = "";
 
     if (resolvedMode === "byok") {
       if (!hasOwnByokKey) {
@@ -126,6 +138,7 @@ export async function POST(req: NextRequest) {
         );
       }
       managedModelName = managed.model;
+      managedProviderName = managed.provider;
       const chargeCost = isSuperAdminUser(user) ? 0 : managed.creditCost;
       if (chargeCost > 0) {
         const deduct = adjustUserCredits({
@@ -169,6 +182,8 @@ export async function POST(req: NextRequest) {
         targetPersona: parsed.data.targetPersona,
         focusCompetitor: parsed.data.focusCompetitor,
         mustIncludeFacts: parsed.data.mustIncludeFacts,
+        industryId: parsed.data.industryId,
+        industryHighlights: parsed.data.industryHighlights,
         writingTone: parsed.data.writingTone,
         outputLanguage: parsed.data.outputLanguage,
         user: llmUserOverride,
@@ -199,6 +214,18 @@ export async function POST(req: NextRequest) {
         });
         if (ref.ok) creditsBalanceAfter = ref.balanceAfter;
       }
+      recordManagedLlmUsage({
+        userId: user.id,
+        userEmail: user.email,
+        provider: managedProviderName || "custom",
+        model: managedModelName || "unknown",
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        creditsCharged: 0,
+        status: "failed_refunded",
+        errorMessage: generated.llmNote || "upstream degraded",
+      });
       return NextResponse.json(
         {
           error:
@@ -248,6 +275,21 @@ export async function POST(req: NextRequest) {
       generationMode: generated.generationMode,
       publishedAt: parsed.data.autoPublish ? now : null,
     });
+
+    if (resolvedMode === "managed_llm") {
+      recordManagedLlmUsage({
+        userId: user.id,
+        userEmail: user.email,
+        articleId: article.id,
+        provider: managedProviderName || "custom",
+        model: managedModelName || "unknown",
+        promptTokens: generated.llmUsage?.promptTokens || 0,
+        completionTokens: generated.llmUsage?.completionTokens || 0,
+        totalTokens: generated.llmUsage?.totalTokens || 0,
+        creditsCharged,
+        status: "success",
+      });
+    }
 
     if (parsed.data.autoPublish) {
       createPublishLog(user.id, {

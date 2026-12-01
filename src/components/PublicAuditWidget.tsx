@@ -94,6 +94,7 @@ export function PublicAuditWidget({
   >("comparison_matrix");
   const [trialRemaining, setTrialRemaining] = useState<number>(3);
   const [trialLimit, setTrialLimit] = useState<number>(3);
+  const [trialAuthenticated, setTrialAuthenticated] = useState<boolean>(false);
   const [trialResult, setTrialResult] = useState<ZeroTokenTrialResult | null>(null);
   const [copiedTrialKey, setCopiedTrialKey] = useState<string | null>(null);
   const [refCode, setRefCode] = useState("");
@@ -171,9 +172,12 @@ export function PublicAuditWidget({
     fetch("/api/public/try-generate")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d && typeof d.remaining === "number") {
-          setTrialRemaining(d.remaining);
-          setTrialLimit(typeof d.limit === "number" ? d.limit : 3);
+        if (d) {
+          setTrialAuthenticated(Boolean(d.authenticated));
+          if (typeof d.remaining === "number") {
+            setTrialRemaining(d.remaining);
+            setTrialLimit(typeof d.limit === "number" ? d.limit : 3);
+          }
         }
       })
       .catch(() => {});
@@ -351,13 +355,21 @@ export function PublicAuditWidget({
               setError("");
             }}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 transition ${
-              mode === "article" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-600"
+              mode === "article" ? "bg-white text-indigo-700 shadow-xs" : "text-slate-600"
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            {locale === "en"
-              ? `Free Article (${trialRemaining}/${trialLimit})`
-              : `免 Token 生文 (${trialRemaining}/${trialLimit})`}
+            {trialAuthenticated ? (
+              <Sparkles className="h-3.5 w-3.5" />
+            ) : (
+              <Lock className="h-3.5 w-3.5" />
+            )}
+            {trialAuthenticated
+              ? locale === "en"
+                ? `Write Article (${trialRemaining}/${trialLimit})`
+                : `生成 GEO 文章 (${trialRemaining}/${trialLimit})`
+              : locale === "en"
+                ? "Write GEO Article (Sign Up)"
+                : "生成 GEO 文章（需注册）"}
           </button>
           <button
             type="button"
@@ -380,7 +392,82 @@ export function PublicAuditWidget({
       </p>
 
       <form onSubmit={handleRun} className="mt-5 space-y-4">
-        {mode === "article" ? (
+        {mode === "article" && !trialAuthenticated ? (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-700">
+                <Lock className="h-3.5 w-3.5 text-indigo-600" />
+                {locale === "en" ? "Free Registration Required" : "免费注册后解锁写文"}
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {locale === "en"
+                  ? "Website 30s audit stays 100% free without login"
+                  : "官网 30 秒体检与邮箱修复包仍免登录免费使用"}
+              </span>
+            </div>
+            <h3 className="mt-3 text-base font-bold text-slate-900 sm:text-lg">
+              {locale === "en"
+                ? "Create a free account to generate industry-matched GEO articles"
+                : "30 秒免费注册账号，解锁全行业 GEO 精准写文与多平台分发"}
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+              {locale === "en"
+                ? "GeoPulse auto-detects your industry from your website (cultural creative, ecommerce, manufacturing, local services, SaaS) and matches domain highlights automatically — no generic templates."
+                : "注册后系统会自动识别您的官网所属行业（文创 IP、消费电商、工业制造、本地服务、企业软件等）并一键匹配行业核心卖点，避免行业错位；新账号即送体验积分，可直接体验平台大模型深度精写。"}
+            </p>
+            <ul className="mt-4 grid gap-2 text-xs text-slate-700 sm:grid-cols-3">
+              <li className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white p-3">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  {locale === "en"
+                    ? "Auto industry detection & 1-click domain highlights"
+                    : "自动识别品牌行业 + 一键勾选行业亮点，减少手动填写"}
+                </span>
+              </li>
+              <li className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white p-3">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  {locale === "en"
+                    ? "0 credits for structured drafts · 2 credits/article for Managed LLM"
+                    : "0-Token 结构化初稿 0 积分；平台大模型精写 2 积分/篇"}
+                </span>
+              </li>
+              <li className="flex items-start gap-2 rounded-xl border border-slate-200/80 bg-white p-3">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  {locale === "en"
+                    ? "Host on /p/ + /llms.txt & syndicate across 9 official APIs"
+                    : "永久保存文章，一键托管 /p/ 专栏、/llms.txt 与 9 平台联发"}
+                </span>
+              </li>
+            </ul>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Link
+                href={`/login?mode=register&next=${encodeURIComponent("/app?tab=studio")}${locale === "en" ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700"
+              >
+                {locale === "en" ? "Sign Up Free (+20 Credits)" : "免费注册并开始写文（送 20 积分）"}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href={`/login?next=${encodeURIComponent("/app?tab=studio")}${locale === "en" ? "&lang=en" : ""}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                {locale === "en" ? "Already have an account? Sign in" : "已有账号？立即登录"}
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("site");
+                  setError("");
+                }}
+                className="text-xs font-semibold text-slate-500 underline underline-offset-4 hover:text-indigo-600"
+              >
+                {locale === "en" ? "← Run free 30s website audit first" : "← 先免费 30 秒体检官网"}
+              </button>
+            </div>
+          </div>
+        ) : mode === "article" ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs text-emerald-900">
               <span>
@@ -562,33 +649,35 @@ export function PublicAuditWidget({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="max-w-xl text-xs text-slate-500">
-            {mode === "article"
-              ? locale === "en"
-                ? "Produces a structured Markdown draft, Schema.org JSON-LD, and an Expert Prompt Pack locally with zero server LLM token cost."
-                : "本地即时输出结构化 Markdown 推广初稿、Schema.org JSON-LD 与免费专家提示词包，不消耗任何大模型额度。"
-              : mode === "content"
-                ? copy.contentHelp
-                : copy.siteHelp}
-          </span>
-          <button
-            type="submit"
-            disabled={loading || (mode === "article" && trialRemaining <= 0)}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : mode === "article" ? <Sparkles className="h-4 w-4" /> : <Search className="h-4 w-4" />}
-            {loading
-              ? copy.loading
-              : mode === "article"
+        {!(mode === "article" && !trialAuthenticated) && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="max-w-xl text-xs text-slate-500">
+              {mode === "article"
                 ? locale === "en"
-                  ? `Generate Free Draft (${trialRemaining} left)`
-                  : `免费生成推广初稿（剩 ${trialRemaining} 次）`
+                  ? "Produces an industry-matched Markdown draft, Schema.org JSON-LD, and an Expert Prompt Pack locally with zero server LLM token cost."
+                  : "本地即时输出行业适配的 Markdown 推广初稿、Schema.org JSON-LD 与专家提示词包，不消耗任何大模型额度。"
                 : mode === "content"
-                  ? copy.runContent
-                  : copy.run}
-          </button>
-        </div>
+                  ? copy.contentHelp
+                  : copy.siteHelp}
+            </span>
+            <button
+              type="submit"
+              disabled={loading || (mode === "article" && trialRemaining <= 0)}
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : mode === "article" ? <Sparkles className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+              {loading
+                ? copy.loading
+                : mode === "article"
+                  ? locale === "en"
+                    ? `Generate Draft (${trialRemaining} left)`
+                    : `生成推广初稿（剩 ${trialRemaining} 次）`
+                  : mode === "content"
+                    ? copy.runContent
+                    : copy.run}
+            </button>
+          </div>
+        )}
       </form>
 
       {/* Zero-Token Trial Article Output */}
