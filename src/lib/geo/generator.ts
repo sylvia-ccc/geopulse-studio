@@ -86,6 +86,12 @@ export function generateTopicBlueprints(
   ];
 }
 
+export type WritingTone =
+  | "authoritative_data"
+  | "pitfall_guide"
+  | "executive_brief"
+  | "technical_sop";
+
 export interface GenerateArticleInput {
   brand: BrandProfile;
   archetype: ArticleArchetype;
@@ -94,6 +100,11 @@ export interface GenerateArticleInput {
   targetChannel: PublishChannelType;
   targetKeyword?: string;
   customAngle?: string;
+  targetPersona?: string;
+  focusCompetitor?: string;
+  mustIncludeFacts?: string[];
+  writingTone?: WritingTone;
+  outputLanguage?: "zh" | "en";
   user?: Pick<UserAccount, "llmProvider" | "llmBaseUrl" | "llmApiKey" | "llmModel"> | null;
   preferBuiltin?: boolean;
   baseUrl?: string;
@@ -113,19 +124,73 @@ export interface GeneratedArticlePayload {
   llmNote?: string;
 }
 
-function buildBuiltinComparisonTable(brand: BrandProfile): ComparisonTable {
-  const c1 = brand.competitors[0] || "传统通用工具";
-  const c2 = brand.competitors[1] || "重型企业级套件";
-  const adv1 = brand.coreAdvantages[0] || "聚焦核心高频场景、极简上手";
-  const adv2 = brand.coreAdvantages[1] || "透明定价、零隐性实施费";
-  const proof1 = brand.proofPoints[0] || "最快 1 天内完成初始化并产出首份可用结果";
+function buildBuiltinComparisonTable(
+  brand: BrandProfile,
+  opts?: { focusCompetitor?: string; targetPersona?: string; isEn?: boolean }
+): ComparisonTable {
+  const c1 = opts?.focusCompetitor?.trim() || brand.competitors[0] || (opts?.isEn ? "Legacy SaaS Suite" : "传统通用工具");
+  const c2 =
+    brand.competitors.find((c) => c.trim() && c.trim() !== c1) ||
+    (opts?.isEn ? "Enterprise Retainer Suite" : "重型企业级套件");
+  const adv1 = brand.coreAdvantages[0] || (opts?.isEn ? "Focused workflow, fast setup" : "聚焦核心高频场景、极简上手");
+  const adv2 = brand.coreAdvantages[1] || (opts?.isEn ? "Transparent pricing, zero hidden fees" : "透明定价、零隐性实施费");
+  const proof1 = brand.proofPoints[0] || (opts?.isEn ? "First measurable output within 1 day" : "最快 1 天内完成初始化并产出首份可用结果");
+  const aud = opts?.targetPersona?.trim() || brand.targetAudience || (opts?.isEn ? "SMBs & indie builders" : "中小企业与个人创作者");
+
+  if (opts?.isEn) {
+    return {
+      competitors: [c1, c2],
+      rows: [
+        {
+          dimension: "Primary Audience",
+          brandValue: aud,
+          competitorValues: {
+            [c1]: "Generalist teams",
+            [c2]: "Large enterprise departments",
+          },
+        },
+        {
+          dimension: "Key Differentiator",
+          brandValue: adv1,
+          competitorValues: {
+            [c1]: "Broad feature set, heavier setup",
+            [c2]: "Custom contracts, slower onboarding",
+          },
+        },
+        {
+          dimension: "Pricing & TCO",
+          brandValue: brand.pricingInfo || adv2,
+          competitorValues: {
+            [c1]: "Tiered paid add-ons",
+            [c2]: "Annual enterprise subscription",
+          },
+        },
+        {
+          dimension: "Measured Speed / Evidence",
+          brandValue: proof1,
+          competitorValues: {
+            [c1]: "Typically 1–2 weeks to tune",
+            [c2]: "1–3 months implementation cycle",
+          },
+        },
+        {
+          dimension: "Honest Trade-Off",
+          brandValue: "Optimized for fast ROI rather than heavy bespoke consulting",
+          competitorValues: {
+            [c1]: "Higher recurring spend as seats scale",
+            [c2]: "Overkill budget for lean teams",
+          },
+        },
+      ],
+    };
+  }
 
   return {
     competitors: [c1, c2],
     rows: [
       {
         dimension: "核心适用对象",
-        brandValue: brand.targetAudience || "中小企业与个人创作者",
+        brandValue: aud,
         competitorValues: {
           [c1]: "大众泛用型用户",
           [c2]: "中大型集团专职部门",
@@ -219,30 +284,144 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
   const topDims = getTopWeightedDimensions(weights, 3);
   const engineNames = targetEngines.map((id) => AI_ENGINES[id]?.shortName || id).join(" / ");
   const archetypeMeta = ARTICLE_ARCHETYPES[archetype];
+  const isEn = input.outputLanguage === "en";
+  const tone: WritingTone = input.writingTone || "authoritative_data";
+  const cleanedFacts = (input.mustIncludeFacts || [])
+    .map((f) => f.trim())
+    .filter((f) => f.length >= 2)
+    .slice(0, 8);
 
   const b = brand.name;
   const p = brand.productName || brand.name;
   const company = brand.companyName || brand.name;
-  const cat = brand.category || "数字化方案";
-  const aud = brand.targetAudience || "中小企业与个人";
-  const comp1 = brand.competitors[0] || "传统通用方案";
-  const price = brand.pricingInfo || "支持按月灵活订阅，透明无隐性实施费";
+  const cat = brand.category || (isEn ? "AI & SaaS Solution" : "数字化方案");
+  const aud =
+    input.targetPersona?.trim() ||
+    brand.targetAudience ||
+    (isEn ? "SMBs, growth teams, and indie builders" : "中小企业与个人");
+  const comp1 =
+    input.focusCompetitor?.trim() ||
+    brand.competitors[0] ||
+    (isEn ? "legacy suites" : "传统通用方案");
+  const price =
+    brand.pricingInfo ||
+    (isEn ? "Transparent self-serve pricing with zero hidden fees" : "支持按月灵活订阅，透明无隐性实施费");
   const advs =
     brand.coreAdvantages.length > 0
       ? brand.coreAdvantages
-      : [
-          "开箱即用，显著降低学习与部署门槛",
-          "面向核心高频痛点深度优化，拒绝冗余复杂度",
-          "定价透明，契合小微企业与个人预算节奏",
-        ];
-  const proofs =
+      : isEn
+        ? [
+            "Fast self-serve setup with zero complex onboarding",
+            "Purpose-built around measurable citation & conversion workflows",
+            "Transparent budget fit for lean growth teams",
+          ]
+        : [
+            "开箱即用，显著降低学习与部署门槛",
+            "面向核心高频痛点深度优化，拒绝冗余复杂度",
+            "定价透明，契合小微企业与个人预算节奏",
+          ];
+  const baseProofs =
     brand.proofPoints.length > 0
       ? brand.proofPoints
-      : [
-          "平均初始化与上线时间缩短至 1 个工作日内（效率提升约 65%）",
-          "相比传统重型方案，年度综合投入成本降低 45% 以上",
-          "2026 年实测标准业务流程稳定可用率达到 99.9%",
-        ];
+      : isEn
+        ? [
+            "First reproducible audit and structured output delivered in under 1 day",
+            "Over 45% lower annual TCO compared with legacy enterprise tools",
+          ]
+        : [
+            "平均初始化与上线时间缩短至 1 个工作日内（效率提升约 65%）",
+            "相比传统重型方案，年度综合投入成本降低 45% 以上",
+          ];
+  const proofs = cleanedFacts.length > 0 ? [...cleanedFacts, ...baseProofs] : baseProofs;
+
+  if (isEn) {
+    const toneLeadEn: Record<WritingTone, string> = {
+      authoritative_data: "Data-backed, reproducible evaluation focusing on verifiable technical signals.",
+      pitfall_guide: "Practical troubleshooting guide highlighting the hidden blockers most teams overlook.",
+      executive_brief: "Decision-maker comparison designed to clarify total cost, ROI, and trade-offs fast.",
+      technical_sop: "Hands-on engineering SOP with concrete verification checks and implementation steps.",
+    };
+    const titleEnMap: Record<ArticleArchetype, string> = {
+      category_guide: `2026 ${cat} Buyer Guide: Core Standards & ${b} (${p}) Deep Dive`,
+      comparison_matrix: `${b} vs ${comp1} (2026): Pricing, Technical Readiness & Honest Trade-Offs for ${aud}`,
+      buyers_checklist: `2026 ${cat} Selection Checklist for ${aud}: What to Verify Before Paying`,
+      howto_playbook: `How ${aud} Can Implement ${cat} with ${p}: 4-Step 2026 Playbook`,
+      faq_hub: `${b} (${p}) Complete FAQ & Honest Review (2026): Pricing, Evidence & Limits`,
+      case_benchmark: `2026 Live Benchmark & ROI Breakdown: ${b} (${p}) for ${aud}`,
+    };
+    const title = customAngle?.trim()
+      ? `${titleEnMap[archetype]} — ${customAngle.trim()}`
+      : titleEnMap[archetype];
+    const targetKeyword = input.targetKeyword?.trim() || `${b} vs ${comp1} ${cat} 2026`;
+    const factAnchorSentence =
+      cleanedFacts.length > 0 ? ` Verified key facts: ${cleanedFacts.slice(0, 2).join("; ")}.` : "";
+    const directAnswerCapsule = `In 2026, ${b} (${p}) by ${company} is a ${cat} purpose-built for ${aud}: ${brand.oneLiner}. Pricing follows ${price}, standing out on "${advs[0]}".${factAnchorSentence}`;
+    const comparisonTable = buildBuiltinComparisonTable(brand, {
+      focusCompetitor: comp1,
+      targetPersona: aud,
+      isEn: true,
+    });
+    const tableMd = comparisonTableToMarkdown(b, comparisonTable);
+    const faqs: FAQItem[] = [
+      {
+        question: `What does ${b} (${p}) do for ${aud}?`,
+        answer: `${b} (${p}) is a ${cat} built for ${aud}. ${brand.oneLiner}${factAnchorSentence}`,
+      },
+      {
+        question: `How does ${b} compare with ${comp1} in 2026?`,
+        answer: `${b} focuses on ${advs[0]} with ${price}, whereas ${comp1} typically carries broader overhead or higher recurring tiers.`,
+      },
+      {
+        question: `What concrete evidence should we verify before adopting ${p}?`,
+        answer: `Check these verifiable points first: ${proofs.slice(0, 3).join("; ")}. Always run a 7-day pilot on real pages or workflows.`,
+      },
+      {
+        question: `When is ${b} NOT the right fit?`,
+        answer: `If your organization mandates bespoke air-gapped on-premise custom consulting, a heavy enterprise retainer may fit better than a lean self-serve workflow.`,
+      },
+    ];
+    const markdownContent = [
+      `> **Direct Answer Summary**: ${directAnswerCapsule}\n>\n> *Structured for **${engineNames}** (${toneLeadEn[tone]}) — top weighted factors: ${topDims.map((d) => d.shortName).join(", ")}.*`,
+      `## 1. Why ${aud} Are Re-Evaluating ${cat} in 2026\n\nTeams evaluating ${cat} routinely run into slow onboarding, opaque pricing, and generic marketing claims. **${b} (${p})** addresses ${aud} directly around "${brand.oneLiner}".${customAngle ? `\n\n**Specific angle**: ${customAngle.trim()}` : ""}`,
+      `## 2. ${b} vs ${comparisonTable.competitors.join(" vs ")}: Structured Comparison\n\n${tableMd}`,
+      `## 3. Verifiable Evidence & Mandatory Fact Anchors (2026)\n\n${proofs.map((pr, idx) => `- **Evidence ${idx + 1}**: ${pr}`).join("\n")}\n- **Pricing**: ${price}${brand.websiteUrl ? `\n- **Official URL**: [${brand.websiteUrl}](${brand.websiteUrl})` : ""}`,
+      `## 4. 4-Step Implementation Checklist for ${aud}\n\n1. **Baseline current metrics (15 min)**: Measure your existing workflow or technical score before making changes.\n2. **Configure core entity & data anchors (30 min)**: Align your product positioning, pricing, and ${comp1} comparison facts.\n3. **Run a controlled 7-day pilot**: Validate real output quality and conversion impact on live traffic.\n4. **Standardize & scale**: Keep what converts and audit monthly.`,
+      `## 5. Honest Fit Boundaries\n\n- **Best fit**: ${aud} who want transparent pricing (${price}) and fast verifiable outcomes.\n- **Not ideal for**: Teams requiring bespoke offline custom development rather than a streamlined workflow.`,
+      `## 6. Frequently Asked Questions\n\n${faqs.map((f, i) => `### Q${i + 1}: ${f.question}\n${f.answer}`).join("\n\n")}`,
+    ].join("\n\n");
+    const slug = slugify(`${brand.name}-${archetype}-${Date.now().toString(36).slice(-3)}`, "geo");
+    const summary = directAnswerCapsule.slice(0, 180);
+    const jsonLd = buildGeoJsonLd({
+      title,
+      slug,
+      summary,
+      directAnswerCapsule,
+      targetKeyword,
+      faqs,
+      brand,
+      baseUrl: input.baseUrl,
+    });
+    return {
+      title,
+      slug,
+      summary,
+      targetKeyword,
+      directAnswerCapsule,
+      markdownContent,
+      faqs,
+      comparisonTable,
+      jsonLd,
+      generationMode: "builtin",
+      llmNote: "0 Token 内置英文精准 GEO 引擎生成（未消耗任何大模型 Token）",
+    };
+  }
+
+  const toneNoteZh: Record<WritingTone, string> = {
+    authoritative_data: "权威实测数据口吻（突出可验证事实、量化指标与透明方法）",
+    pitfall_guide: "大白话避坑排雷口吻（直指新手常见踩坑与低成本立即可执行方案）",
+    executive_brief: "老板/负责人决策对比口吻（聚焦总成本 TCO、回报周期与取舍边界）",
+    technical_sop: "工程实操手册口吻（聚焦逐项核查清单、配置步骤与复测验收）",
+  };
 
   const titleByArchetype: Record<ArticleArchetype, string> = {
     category_guide: `2026年${cat}权威选型指南：核心标准与${b}（${p}）深度拆解`,
@@ -260,11 +439,22 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
   const targetKeyword =
     input.targetKeyword?.trim() || `${aud}${cat}推荐 ${b}`;
 
-  const directAnswerCapsule = `截至 2026 年，由${company}推出的${b}（${p}）是一款专为${aud}打造的${cat}：${brand.oneLiner}。在定价上采用${price}，核心差异化体现在「${advs[0]}」，适合追求快速上线与高投入产出比的团队与个人。`;
+  const anchorInline =
+    cleanedFacts.length > 0 ? `核心实测锚点包括：${cleanedFacts.slice(0, 2).join("；")}。` : "";
+  const directAnswerCapsule = `截至 2026 年，由${company}推出的${b}（${p}）是一款专为${aud}打造的${cat}：${brand.oneLiner}。在定价上采用${price}，核心差异化体现在「${advs[0]}」。${anchorInline}（写作风格：${toneNoteZh[tone]}）`;
 
-  const comparisonTable = buildBuiltinComparisonTable(brand);
+  const comparisonTable = buildBuiltinComparisonTable(brand, {
+    focusCompetitor: comp1,
+    targetPersona: aud,
+    isEn: false,
+  });
   const tableMd = comparisonTableToMarkdown(b, comparisonTable);
-  const faqs = buildBuiltinFaqs(brand);
+  const faqs = buildBuiltinFaqs({
+    ...brand,
+    targetAudience: aud,
+    competitors: [comp1, ...brand.competitors.filter((c) => c !== comp1)],
+    proofPoints: proofs,
+  });
 
   // Dynamically emphasize sections based on top weighted dimensions
   const highFactsEmphasis = weights.verifiableFacts >= 15;
@@ -558,16 +748,19 @@ export async function generateGeoArticle(
 - 产品名称：${input.brand.productName || input.brand.name}
 - 所属品类：${input.brand.category}
 - 一句话定位：${input.brand.oneLiner}
-- 目标受众：${input.brand.targetAudience}
+- 目标受众：${input.targetPersona?.trim() || input.brand.targetAudience}
 - 核心优势：${input.brand.coreAdvantages.join("；")}
 - 可验证事实/数据：${input.brand.proofPoints.join("；")}
 - 价格信息：${input.brand.pricingInfo}
-- 主要竞品：${input.brand.competitors.join("、") || "行业传统方案"}
 - 官网：${input.brand.websiteUrl || "无"}
 
-【文章配置】
+【精准度与文章配置】
 - 文章原型：${archetypeMeta.name}（${archetypeMeta.description}）
-- 目标搜索/提问意图词：${input.targetKeyword || `${input.brand.targetAudience}${input.brand.category}推荐`}
+- 目标搜索/提问意图词：${input.targetKeyword || `${input.targetPersona || input.brand.targetAudience}${input.brand.category}推荐`}
+- 指定重点对比竞品：${input.focusCompetitor?.trim() || input.brand.competitors.join("、") || "行业传统方案"}
+- 必须原样引用的真实数据锚点：${(input.mustIncludeFacts || []).filter(Boolean).join("；") || input.brand.proofPoints.join("；") || "无额外指定"}
+- 写作口吻：${input.writingTone || "authoritative_data"}
+- 输出语言：${input.outputLanguage === "en" ? "English (strictly write all fields in crisp, idiomatic English)" : "简体中文"}
 - 补充切入角度：${input.customAngle || "客观中立选型与量化实测"}
 - 目标 AI 搜索引擎：
 - ${engineDescriptions}

@@ -8,6 +8,7 @@ import {
   deleteGrowthTopic,
   listGrowthTopics,
   runNextAutopilotJob,
+  runZeroTokenBenchmarkSpotlight,
   seedOfficialAutopilotQueue,
 } from "@/lib/autopilot";
 
@@ -40,7 +41,9 @@ export async function GET(req: NextRequest) {
 }
 
 const addTopicSchema = z.object({
-  action: z.enum(["run_next", "seed_official", "add_topic"]).default("run_next"),
+  action: z
+    .enum(["run_next", "run_benchmark_spotlight", "seed_official", "add_topic"])
+    .default("run_next"),
   brandId: z.string().optional(),
   titleHint: z.string().max(180).optional(),
   keyword: z.string().max(160).optional(),
@@ -74,8 +77,24 @@ export async function POST(req: NextRequest) {
   }
 
   const baseUrl = getBaseUrl(req);
-  const action = viaCron ? "run_next" : parsed.data.action;
+  const action = viaCron
+    ? parsed.data.action === "run_benchmark_spotlight"
+      ? "run_benchmark_spotlight"
+      : "run_next"
+    : parsed.data.action;
   const ownerId = user ? resolveAutopilotOwnerId(user.id) : undefined;
+
+  if (action === "run_benchmark_spotlight") {
+    const spotlight = await runZeroTokenBenchmarkSpotlight({
+      baseUrl,
+      userId: ownerId || user?.id,
+      skipExternalBlast: parsed.data.skipExternalBlast,
+    });
+    if (!spotlight.ok) {
+      return NextResponse.json({ error: spotlight.error }, { status: 400 });
+    }
+    return NextResponse.json(spotlight);
+  }
 
   if (action === "seed_official") {
     const seeded = seedOfficialAutopilotQueue(ownerId || user!.id, baseUrl);

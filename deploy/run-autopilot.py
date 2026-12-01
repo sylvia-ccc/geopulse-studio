@@ -59,6 +59,12 @@ def main():
             with urlopen(request, timeout=120) as response:
                 payload = json.loads(response.read(131072))
             measurement["queueAttempt"] = {"ok":bool(payload.get("ok")),"ran":bool(payload.get("ran")),"topicId":payload.get("topic",{}).get("id"),"status":payload.get("topic",{}).get("status")}
+            # If queue had no ready-to-publish verified article, run 0-token 60-site benchmark spotlight automatically
+            if not payload.get("ran") or payload.get("topic", {}).get("status") == "review_pending":
+                spot_req = Request("http://127.0.0.1:3100/api/cron/autopilot", data=b'{"action":"run_benchmark_spotlight"}', headers={"Content-Type":"application/json", "Authorization":f"Bearer {secret}", "x-geopulse-test":"1"}, method="POST")
+                with urlopen(spot_req, timeout=120) as spot_res:
+                    spot_payload = json.loads(spot_res.read(131072))
+                measurement["spotlightAttempt"] = {"ok":bool(spot_payload.get("ok")),"ran":bool(spot_payload.get("ran")),"slug":spot_payload.get("articleSlug"),"urlsCount":len(spot_payload.get("publishedUrls",[])),"skippedCount":len(spot_payload.get("skippedChannels",[]))}
         except (HTTPError, URLError, TimeoutError, ValueError) as error:
             # No automatic retry: the upstream may have accepted a publication.
             measurement["queueAttempt"] = {"ok":False,"errorType":type(error).__name__,"httpStatus":getattr(error,"code",None),"retry":False}

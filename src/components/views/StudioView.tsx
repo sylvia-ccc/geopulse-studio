@@ -23,7 +23,8 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react";
-import { markdownToCleanHtml } from "@/lib/geo/generator";
+import { markdownToCleanHtml, type WritingTone } from "@/lib/geo/generator";
+import { buildCompanionSocialPosts } from "@/lib/geo/channel-weights";
 import { buildExternalPromptPack } from "@/lib/geo/prompt-pack";
 import type {
   AIEngineId,
@@ -99,6 +100,11 @@ export function StudioView({
   const [targetChannel, setTargetChannel] = useState<PublishChannelType>("geo_hub");
   const [targetKeyword, setTargetKeyword] = useState("");
   const [customAngle, setCustomAngle] = useState("");
+  const [targetPersona, setTargetPersona] = useState("");
+  const [focusCompetitor, setFocusCompetitor] = useState("");
+  const [mustIncludeFactsText, setMustIncludeFactsText] = useState("");
+  const [writingTone, setWritingTone] = useState<WritingTone>("authoritative_data");
+  const [outputLanguage, setOutputLanguage] = useState<"zh" | "en">("zh");
   const [autoPublish, setAutoPublish] = useState(false);
   const [blueprints, setBlueprints] = useState<TopicBlueprint[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
@@ -142,7 +148,8 @@ export function StudioView({
     blendEngineWeights(["doubao", "deepseek", "chatgpt"])
   );
   const [editStatus, setEditStatus] = useState<"draft" | "published">("draft");
-  const [editorTab, setEditorTab] = useState<"markdown" | "preview" | "faq" | "schema">("markdown");
+  const [editorTab, setEditorTab] = useState<"markdown" | "preview" | "faq" | "schema" | "tweets">("markdown");
+  const [copiedTweetKey, setCopiedTweetKey] = useState<string | null>(null);
   const [audit, setAudit] = useState<GeoAuditResult | null>(null);
   const [auditing, setAuditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -250,6 +257,14 @@ export function StudioView({
           targetChannel,
           targetKeyword,
           customAngle,
+          targetPersona,
+          focusCompetitor,
+          mustIncludeFacts: mustIncludeFactsText
+            .split(/\n+/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+          writingTone,
+          outputLanguage,
           autoPublish,
         }),
       });
@@ -724,6 +739,82 @@ export function StudioView({
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500"
                 />
               </div>
+
+              {/* Precision Writing Booster Card (works in both 0-Token & BYOK LLM modes) */}
+              <div className="mt-4 space-y-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-extrabold text-indigo-900">
+                    精准写文增强卡（0 Token 本地引擎 &amp; BYOK 大模型双模式均生效）
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    拒绝空泛模板 · 强制注入真实数据锚点
+                  </span>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      精准读者画像 / 细分场景
+                    </label>
+                    <input
+                      value={targetPersona}
+                      onChange={(e) => setTargetPersona(e.target.value)}
+                      placeholder="例：10人以内跨境独立站老板 / 制造业外贸负责人"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      指定核心对比竞品（优先列入对比表第 1 列）
+                    </label>
+                    <input
+                      value={focusCompetitor}
+                      onChange={(e) => setFocusCompetitor(e.target.value)}
+                      placeholder="例：Profound / Scrunch AI / 传统外包代运营"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      写作口吻风格
+                    </label>
+                    <select
+                      value={writingTone}
+                      onChange={(e) => setWritingTone(e.target.value as WritingTone)}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                    >
+                      <option value="authoritative_data">权威实测数据报告风（推荐）</option>
+                      <option value="pitfall_guide">大白话避坑排雷风（适合公众号/知乎）</option>
+                      <option value="executive_brief">老板决策对比风（聚焦成本与 ROI）</option>
+                      <option value="technical_sop">技术实操手册风（适合开发者社区）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                      输出语言
+                    </label>
+                    <select
+                      value={outputLanguage}
+                      onChange={(e) => setOutputLanguage(e.target.value as "zh" | "en")}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                    >
+                      <option value="zh">简体中文精写（DeepSeek / 豆包 / 公众号）</option>
+                      <option value="en">English 出海精写（ChatGPT / Perplexity / DEV.to）</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
+                    必须原样写入正文的真实数据 / 卖点锚点（每行 1 条，直接植入首段直答与证据块）
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={mustIncludeFactsText}
+                    onChange={(e) => setMustIncludeFactsText(e.target.value)}
+                    placeholder={"例如：\n60 家官网实测均值 79/100，硅基流动 94 分 vs DeepSeek 58 分\n30 秒免费官网体检免注册，直接送复制即用 robots.txt / llms.txt 修复代码包\n$1 新手体验包可实测 9 大官方渠道自动分发"}
+                    className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs leading-relaxed outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1162,6 +1253,18 @@ export function StudioView({
                       <Code2 className="h-3.5 w-3.5" />
                       JSON-LD Schema
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditorTab("tweets")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+                        editorTab === "tweets"
+                          ? "bg-emerald-600 text-white"
+                          : "text-emerald-700 hover:bg-emerald-50"
+                      }`}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      配套短推文（0 Token）
+                    </button>
                   </div>
 
                   {editorTab === "markdown" && (
@@ -1270,6 +1373,76 @@ export function StudioView({
                       />
                     </div>
                   )}
+
+                  {editorTab === "tweets" && (() => {
+                    const origin =
+                      typeof window !== "undefined" ? window.location.origin : "https://geo.workagentpro.com";
+                    const tweetPack = buildCompanionSocialPosts({
+                      title: editTitle || "GEO Article",
+                      directAnswerCapsule: editCapsule || editSummary,
+                      canonicalUrl: `${origin}/p/${editSlug}`,
+                      auditUrl: `${origin}/audit?utm_source=social_companion&utm_campaign=30s_ai_audit`,
+                      targetKeyword: editKeyword,
+                    });
+                    const cards = [
+                      {
+                        key: "bluesky",
+                        label: "Bluesky 短推（权重 72 · 严格 ≤300 字）",
+                        body: tweetPack.bluesky,
+                      },
+                      {
+                        key: "mastodon",
+                        label: "Mastodon 短推（权重 68 · 严格 ≤500 字含 #Tag）",
+                        body: tweetPack.mastodon,
+                      },
+                      {
+                        key: "telegram",
+                        label: "Telegram 频道快讯（权重 65 · 带核心结论与直达链）",
+                        body: tweetPack.telegram,
+                      },
+                      {
+                        key: "wechatShare",
+                        label: "微信群 / 朋友圈转发短文案（零广告味引流）",
+                        body: tweetPack.wechatShare,
+                      },
+                    ];
+                    return (
+                      <div className="space-y-3">
+                        <p className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900">
+                          长文（70% 引用权重）上线后，立刻发这 4 条配套短推文（30% 发现触发权重），可在 1 分钟内把新 URL 推给搜索爬虫与社媒读者，全部 0 Token 实时生成。
+                        </p>
+                        {cards.map((c) => (
+                          <div key={c.key} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-800">
+                                {c.label} · {c.body.length} 字符
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await navigator.clipboard.writeText(c.body);
+                                  setCopiedTweetKey(c.key);
+                                  onNotify(`已复制「${c.label}」`);
+                                  setTimeout(() => setCopiedTweetKey(null), 2000);
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700"
+                              >
+                                {copiedTweetKey === c.key ? (
+                                  <Check className="h-3 w-3" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                                {copiedTweetKey === c.key ? "已复制" : "一键复制"}
+                              </button>
+                            </div>
+                            <pre className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-200 bg-white p-2.5 font-sans text-xs leading-relaxed text-slate-800">
+                              {c.body}
+                            </pre>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Right 5 cols: Live GEO Diagnostic & One-Click Fix Panel */}

@@ -13,6 +13,9 @@ import {
 import { buildGeoJsonLd } from "./geo/schema";
 import { buildVerifiedAutopilotContent } from "./autopilot-content";
 import { submitUrlsToIndexNow } from "./indexnow";
+import { BENCHMARK_OBSERVATIONS, BENCHMARK_SNAPSHOT_DATE, type BenchmarkSiteObservation } from "./geo/benchmarks-dataset";
+import { evaluateChannelPacing } from "./geo/channel-weights";
+import { inspectGeoArticleSafety } from "./content-safety";
 
 function makeCleanSlug(title: string): string {
   const ascii = title
@@ -394,8 +397,15 @@ export async function runNextAutopilotJob(params: {
 
     if (!params.skipExternalBlast) {
       const autoAccounts = listPlatformAccounts(false).filter((a) => a.deliveryMode === "auto_api");
-      const targetIds = topic.targetAccountIds.length > 0 ? [...new Set(topic.targetAccountIds)] :
-        autoAccounts.filter((a) => a.platformType !== "geo_network" && a.platformType !== "qiita").map((a) => a.id);
+      let targetIds: string[];
+      if (topic.targetAccountIds.length > 0) {
+        targetIds = [...new Set(topic.targetAccountIds)];
+      } else {
+        const candidates = autoAccounts.filter(
+          (a) => a.platformType !== "geo_network" && a.platformType !== "qiita"
+        );
+        targetIds = selectAntiBanPacedAccounts(candidates, topic.language).eligible.map((a) => a.id);
+      }
       const accounts: PlatformAccountWithSecret[] = [];
       for (const id of targetIds) {
         const account = getPlatformAccountWithSecret(id);
@@ -468,4 +478,464 @@ export async function runNextAutopilotJob(params: {
     );
     return { ok: false, error: message };
   }
+}
+
+export function selectAntiBanPacedAccounts<
+  T extends { id: string; platformType: string; name: string },
+>(
+  candidates: T[],
+  articleLanguage: "zh" | "en",
+  nowDate = new Date()
+): { eligible: T[]; skipped: Array<{ name: string; platformType: string; reason: string }> } {
+  const db = getDb();
+  const utcDayPrefix = nowDate.toISOString().slice(0, 10);
+  const utcHour = nowDate.getUTCHours();
+  const eligible: T[] = [];
+  const skipped: Array<{ name: string; platformType: string; reason: string }> = [];
+
+  for (const acc of candidates) {
+    const todayRow = db
+      .prepare(
+        "SELECT COUNT(*) AS cnt FROM distribution_orders WHERE platform_account_id = ? AND status = 'published' AND substr(created_at, 1, 10) = ?"
+      )
+      .get(acc.id, utcDayPrefix) as { cnt?: number } | undefined;
+    const lastRow = db
+      .prepare(
+        "SELECT created_at FROM distribution_orders WHERE platform_account_id = ? AND status = 'published' ORDER BY created_at DESC LIMIT 1"
+      )
+      .get(acc.id) as { created_at?: string } | undefined;
+
+    const publishedTodayCount = Number(todayRow?.cnt || 0);
+    const hoursSinceLastPublish = lastRow?.created_at
+      ? Math.max(0, (nowDate.getTime() - Date.parse(lastRow.created_at)) / 3600_000)
+      : null;
+
+    const decision = evaluateChannelPacing({
+      platformType: acc.platformType,
+      articleLanguage,
+      publishedTodayCount,
+      hoursSinceLastPublish:
+        hoursSinceLastPublish !== null && Number.isFinite(hoursSinceLastPublish)
+          ? hoursSinceLastPublish
+          : null,
+      utcHour,
+    });
+
+    if (decision.eligible) {
+      eligible.push(acc);
+    } else {
+      skipped.push({ name: acc.name, platformType: acc.platformType, reason: decision.reason });
+    }
+  }
+
+  return { eligible, skipped };
+}
+
+interface BenchmarkSpotlightSpec {
+  slug: string;
+  language: "en" | "zh";
+  leaderDomain: string;
+  challengerDomain: string;
+  sectorLabel: string;
+  title: string;
+  keyword: string;
+}
+
+const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
+  {
+    slug: "ai-crawler-benchmark-zapier-vs-lemonsqueezy-2026",
+    language: "en",
+    leaderDomain: "zapier.com",
+    challengerDomain: "lemonsqueezy.com",
+    sectorLabel: "Growth & Payments SaaS",
+    title: "Zapier (100/100) vs Lemon Squeezy (61/100): What Live AI Crawler Audits Show About SaaS /llms.txt & JSON-LD",
+    keyword: "zapier vs lemon squeezy ai crawler llms.txt benchmark 2026",
+  },
+  {
+    slug: "cn-ai-audit-siliconflow-vs-deepseek-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "siliconflow.cn",
+    challengerDomain: "deepseek.com",
+    sectorLabel: "国产与开源 AI 大模型平台",
+    title: "硅基流动（94 分）vs DeepSeek（58 分）：国产 AI 官网 /llms.txt 与 JSON-LD 实测差距拆解",
+    keyword: "硅基流动 DeepSeek 官网 AI 收录分 llms.txt 实测 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-flyio-vs-canva-2026",
+    language: "en",
+    leaderDomain: "fly.io",
+    challengerDomain: "canva.com",
+    sectorLabel: "Cloud & Design Platforms",
+    title: "Fly.io (100/100) vs Canva (24/100): How Blocking GPTBot & Skipping /llms.txt Changes AI Search Readiness",
+    keyword: "fly.io vs canva gptbot claudebot robots.txt benchmark 2026",
+  },
+  {
+    slug: "cn-ai-audit-dify-vs-coze-ssr-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "dify.ai",
+    challengerDomain: "coze.cn",
+    sectorLabel: "AI 智能体与应用开发平台",
+    title: "Dify（83 分）vs 扣子 Coze（44 分）：为什么纯前端渲染官网容易被 AI 搜索引擎漏抓？",
+    keyword: "Dify 扣子 Coze 官网 AI 收录 SSR llms.txt 实测 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-mistral-vs-openai-2026",
+    language: "en",
+    leaderDomain: "mistral.ai",
+    challengerDomain: "openai.com",
+    sectorLabel: "Foundation AI Labs",
+    title: "Mistral AI (94/100) vs OpenAI (61/100): Technical AI Search Readiness Audit of Root Domains (2026)",
+    keyword: "mistral vs openai llms.txt json-ld ai crawler audit 2026",
+  },
+  {
+    slug: "cn-saas-audit-mailchimp-vs-intercom-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "mailchimp.com",
+    challengerDomain: "intercom.com",
+    sectorLabel: "跨境营销与自动化 SaaS",
+    title: "Mailchimp（94 分）vs Intercom（60 分）：出海 SaaS 官网配齐 JSON-LD 到底差多少分？",
+    keyword: "出海 SaaS Mailchimp Intercom GEO JSON-LD 实测 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-supabase-vs-figma-2026",
+    language: "en",
+    leaderDomain: "supabase.com",
+    challengerDomain: "figma.com",
+    sectorLabel: "Developer & Design SaaS",
+    title: "Supabase (100/100) vs Figma (48/100): Live robots.txt, /llms.txt & Schema.org Readiness Comparison",
+    keyword: "supabase vs figma ai crawler audit robots.txt 2026",
+  },
+  {
+    slug: "cn-cloud-audit-railway-vs-miro-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "railway.com",
+    challengerDomain: "miro.com",
+    sectorLabel: "云原生与在线协作工具",
+    title: "Railway（94 分）vs Miro（58 分）：2026 云原生与协作 SaaS 官网 AI 可见度技术底座对比",
+    keyword: "Railway Miro 官网 GEO 收录 llms.txt 对比 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-klaviyo-vs-paddle-2026",
+    language: "en",
+    leaderDomain: "klaviyo.com",
+    challengerDomain: "paddle.com",
+    sectorLabel: "E-Commerce & Billing Infrastructure",
+    title: "Klaviyo (91/100) vs Paddle (61/100): Why E-Commerce SaaS Leads /llms.txt Adoption in 2026",
+    keyword: "klaviyo vs paddle ecommerce saas llms.txt geo benchmark 2026",
+  },
+  {
+    slug: "cn-ai-audit-cohere-vs-zhipuai-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "cohere.com",
+    challengerDomain: "zhipuai.cn",
+    sectorLabel: "企业级大模型平台",
+    title: "Cohere（91 分）vs 智谱 GLM（57 分）：企业级 AI 官网补齐 /llms.txt 与结构化标签实测",
+    keyword: "Cohere 智谱 GLM 官网 GEO llms.txt 实测 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-make-vs-airtable-2026",
+    language: "en",
+    leaderDomain: "make.com",
+    challengerDomain: "airtable.com",
+    sectorLabel: "Workflow Automation SaaS",
+    title: "Make (94/100) vs Airtable (61/100): Technical Checklist for Getting Automation SaaS Cited by AI",
+    keyword: "make vs airtable ai search readiness llms.txt checklist 2026",
+  },
+  {
+    slug: "cn-cloud-audit-render-vs-datadog-llms-txt-2026",
+    language: "zh",
+    leaderDomain: "render.com",
+    challengerDomain: "datadoghq.com",
+    sectorLabel: "云基础设施与可观测性",
+    title: "Render（92 分）vs Datadog（69 分）：为什么有 /llms.txt 却少了 JSON-LD 依然丢 20 多分？",
+    keyword: "Render Datadog 官网 JSON-LD llms.txt AI 收录 2026",
+  },
+];
+
+function formatObsRow(obs: BenchmarkSiteObservation, base: string, zh: boolean): string {
+  const yn = (v: boolean) => (zh ? (v ? "已部署" : "缺失") : v ? "Yes" : "No");
+  const allow = (v: boolean) => (zh ? (v ? "放行" : "拦截") : v ? "Allowed" : "Blocked");
+  const checkUrl = `${base}/check/${encodeURIComponent(obs.domain)}${zh ? "?lang=zh" : ""}`;
+  return `| ${obs.name} (\`${obs.domain}\`) | **${obs.score}/100 (${obs.grade})** | ${yn(obs.hasLlmsTxt)} | ${yn(obs.hasJsonLd)} | ${yn(obs.isSsrRich)} | ${allow(obs.gptBotAllowed)} / ${allow(obs.oaiSearchBotAllowed)} | [${zh ? "现场复测" : "Re-audit"}](${checkUrl}) |`;
+}
+
+/**
+ * 100% Zero-Token, Zero-Hallucination Scheduled Publisher powered directly by our
+ * reproducible 60-site live HTTP benchmark dataset + anti-ban channel pacing.
+ * Safe for unattended 24/7 server-native Linux crontab execution (0 LLM & 0 Agent tokens).
+ */
+export async function runZeroTokenBenchmarkSpotlight(params: {
+  baseUrl: string;
+  userId?: string;
+  skipExternalBlast?: boolean;
+}): Promise<
+  | {
+      ok: true;
+      ran: boolean;
+      articleSlug?: string;
+      language?: "en" | "zh";
+      geoScore?: number;
+      publishedUrls?: string[];
+      skippedChannels?: Array<{ name: string; platformType: string; reason: string }>;
+      message: string;
+    }
+  | { ok: false; error: string }
+> {
+  const db = getDb();
+  const configuredOwner = process.env.ADMIN_EMAIL?.trim()
+    ? findUserByEmail(process.env.ADMIN_EMAIL.trim())
+    : null;
+  const targetUserId =
+    params.userId ||
+    (configuredOwner?.role === "admin" && configuredOwner.email !== "demo@geopulse.ai"
+      ? configuredOwner.id
+      : undefined);
+  if (!targetUserId) {
+    return { ok: false, error: "未找到管理员账号以执行 0-Token 基准巡航" };
+  }
+
+  const brand =
+    listBrandsByUser(targetUserId).find((item) => item.name === "GeoPulse Studio") ||
+    listBrandsByUser(targetUserId)[0];
+  if (!brand) {
+    return { ok: false, error: "未找到可用品牌档案" };
+  }
+
+  const existingSlugs = new Set(
+    db
+      .prepare("SELECT slug FROM articles")
+      .all()
+      .map((r) => String(r.slug || ""))
+  );
+
+  const nextSpec = ZERO_TOKEN_BENCHMARK_SPOTLIGHTS.find((s) => !existingSlugs.has(s.slug));
+  if (!nextSpec) {
+    return {
+      ok: true,
+      ran: false,
+      message: "全部 12 篇 0-Token 真实基准专题已发布完毕，无重复发布",
+    };
+  }
+
+  const leader = BENCHMARK_OBSERVATIONS.find((o) => o.domain === nextSpec.leaderDomain);
+  const challenger = BENCHMARK_OBSERVATIONS.find((o) => o.domain === nextSpec.challengerDomain);
+  if (!leader || !challenger) {
+    return { ok: false, error: "基准实测数据集中未找到对应域名观测记录" };
+  }
+
+  const cleanBase = params.baseUrl.replace(/\/$/, "");
+  const zh = nextSpec.language === "zh";
+  const peerRows = BENCHMARK_OBSERVATIONS.filter(
+    (o) =>
+      o.category === leader.category &&
+      o.domain !== leader.domain &&
+      o.domain !== challenger.domain
+  ).slice(0, 3);
+  const tableRows = [leader, challenger, ...peerRows].map((o) => formatObsRow(o, cleanBase, zh));
+
+  const capsule = zh
+    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} GeoPulse 开源引擎对 60 家真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
+    : `In GeoPulse Studio's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across 60 websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
+
+  const auditLink = `${cleanBase}/audit?${zh ? "" : "lang=en&"}utm_source=zero_token_spotlight&utm_campaign=${encodeURIComponent(nextSpec.slug)}`;
+  const benchLink = `${cleanBase}/benchmarks${zh ? "?lang=zh" : ""}`;
+
+  const markdown = zh
+    ? `## 一、实测背景：为什么同赛道的官网 AI 可见度分能差出 ${leader.score - challenger.score} 分？
+
+我们在 **${BENCHMARK_SNAPSHOT_DATE}** 使用 MIT 开源的 GeoPulse 检测引擎，对 60 家全球真实网站执行了统一口径的实时 HTTP 扫描。本文聚焦「**${nextSpec.sectorLabel}**」赛道，用可现场复测的一手数据拆解 **${leader.name}（${leader.score}/100）** 与 **${challenger.name}（${challenger.score}/100）** 的技术底座差异。
+
+> 注：本评分衡量的是根域名公开页面的技术可读性配置（\`robots.txt\` 爬虫放行、\`/llms.txt\`、\`/sitemap.xml\`、Schema JSON-LD 与首屏 SSR HTML），不代表品牌知名度或商业体量，也不构成搜索排名保证。
+
+## 二、同赛道实测对照表（支持逐站一键现场复测）
+
+| 网站域名 | 技术实测分 | /llms.txt | JSON-LD | 首屏 SSR | GPTBot / OAI-SearchBot | 一键复测 |
+| --- | --- | --- | --- | --- | --- | --- |
+${tableRows.join("\n")}
+
+完整 60 家跨行业实测总榜（含公开 JSON 数据集）：[点击查看 60 站行业实测报告](${benchLink})
+
+## 三、从 ${leader.name} 与 ${challenger.name} 的对比中，普通企业可直接抄作业的 3 步修复
+
+1. **先把检索爬虫与训练爬虫分开配置**：确保 \`robots.txt\` 与 CDN 防火墙显式放行 \`OAI-SearchBot\` 与 \`PerplexityBot\`（即使你选择拦截训练爬虫）。
+2. **根目录上线 \`/llms.txt\` 与 \`/sitemap.xml\`**：用清晰的 Markdown 写明品牌一句话定位、核心产品、价格与文档目录，降低 AI 理解偏差。
+3. **在首屏服务端 HTML 中嵌入规范 Schema.org JSON-LD**：避免纯前端客户端渲染导致轻量 AI 爬虫抓到空壳页面。
+
+## 四、30 秒免费测一测你自己的官网（免注册 · 邮箱秒发修复代码包）
+
+想知道你的官网在 DeepSeek、豆包、ChatGPT Search 眼中的真实技术得分？打开 [GeoPulse 免费 30 秒官网体检](${auditLink})，输入域名即可查看逐项得分，并一键把专属可复制 \`robots.txt\` + \`/llms.txt\` 修复代码包秒发到你的邮箱。`
+    : `## 1. Why Technical AI Crawler Readiness Varies by ${leader.score - challenger.score} Points Inside ${nextSpec.sectorLabel}
+
+On **${BENCHMARK_SNAPSHOT_DATE}**, we ran GeoPulse Studio's open-source HTTP auditor across 60 live root domains. Within **${nextSpec.sectorLabel}**, **${leader.name} (${leader.score}/100)** and **${challenger.name} (${challenger.score}/100)** show how concrete root-level technical choices affect machine readability.
+
+> Scope note: Scores reflect observable technical signals (\`robots.txt\` bot permissions, \`/llms.txt\`, \`/sitemap.xml\`, Schema.org JSON-LD, and server-rendered HTML) at snapshot time — not brand authority or guaranteed AI rankings.
+
+## 2. Live Reproducible Sector Comparison (${BENCHMARK_SNAPSHOT_DATE})
+
+| Website | Technical Score | /llms.txt | JSON-LD | SSR HTML | GPTBot / OAI-SearchBot | Verify Live |
+| --- | --- | --- | --- | --- | --- | --- |
+${tableRows.join("\n")}
+
+Explore all 60 websites & open JSON dataset: [60-Site AI Crawler Benchmark](${benchLink})
+
+## 3. 3 Practical Remediation Steps Any Team Can Ship Today
+
+1. **Separate Search Bots from Training Bots**: Keep \`OAI-SearchBot\` and \`PerplexityBot\` explicitly allowed in \`robots.txt\` and your CDN WAF, even if you disallow training crawlers.
+2. **Publish a Concise Root \`/llms.txt\`**: Link directly to your pricing, product comparison, documentation, and FAQ pages in plain Markdown.
+3. **Serve Valid Schema.org JSON-LD in Raw SSR HTML**: Ensure \`Organization\` and \`FAQPage\` structured data appear in the initial HTTP payload without requiring client-side hydration.
+
+## 4. Audit Your Own Domain in 30 Seconds (Free, No Signup)
+
+Run a live check at [GeoPulse Free 30s Website Audit](${auditLink}) to inspect your exact crawler rules and email yourself a tailored copy-paste \`robots.txt\` & \`/llms.txt\` starter kit.`;
+
+  const faqs = zh
+    ? [
+        {
+          question: `${leader.name}（${leader.score} 分）为什么在技术实测中领先 ${challenger.name}（${challenger.score} 分）？`,
+          answer: `在 ${BENCHMARK_SNAPSHOT_DATE} 实时 HTTP 检测中，${leader.name} 的 /llms.txt（${leader.hasLlmsTxt ? "已部署" : "缺失"}）与 JSON-LD（${leader.hasJsonLd ? "已嵌入" : "缺失"}）等技术指标更完整；任何读者均可在 GeoPulse 公开页点击「现场复测」实时核验最新状态。`,
+        },
+        {
+          question: "如何免费检测我自己的官网有没有缺失 /llms.txt 或拦截 AI 爬虫？",
+          answer: `访问 ${cleanBase}/audit 无需注册，输入域名 30 秒即可看到 6 大 AI 爬虫放行情况并免费领取针对你官网的修复代码包。`,
+        },
+      ]
+    : [
+        {
+          question: `Why did ${leader.name} (${leader.score}/100) outscore ${challenger.name} (${challenger.score}/100)?`,
+          answer: `During our ${BENCHMARK_SNAPSHOT_DATE} live HTTP audit, ${leader.name} shipped stronger root technical signals (/llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}). You can re-test either domain live anytime on GeoPulse Studio.`,
+        },
+        {
+          question: "How can I check my own website's AI crawler readiness for free?",
+          answer: `Visit ${cleanBase}/audit?lang=en with zero signup required. You get an immediate 0–100 breakdown plus copy-paste robots.txt and /llms.txt templates.`,
+        },
+      ];
+
+  const engines = ["doubao", "deepseek", "chatgpt", "perplexity", "gemini"] as const;
+  const weights = blendEngineWeights([...engines]);
+  const summary = capsule.slice(0, 178);
+  const jsonLd = buildGeoJsonLd({
+    title: nextSpec.title,
+    slug: nextSpec.slug,
+    summary,
+    directAnswerCapsule: capsule,
+    targetKeyword: nextSpec.keyword,
+    faqs,
+    publishedAt: new Date().toISOString(),
+    brand,
+    baseUrl: cleanBase,
+  });
+
+  const safety = inspectGeoArticleSafety(
+    {
+      title: nextSpec.title,
+      summary,
+      directAnswerCapsule: capsule,
+      markdownContent: markdown,
+      faqs,
+    },
+    { brand, mode: "publish", isAdmin: true }
+  );
+  if (!safety.passed) {
+    return { ok: false, error: "内容安全防火墙拦截了自动专题生成" };
+  }
+
+  const audit = auditGeoContent({
+    title: nextSpec.title,
+    slug: nextSpec.slug,
+    summary,
+    targetKeyword: nextSpec.keyword,
+    directAnswerCapsule: capsule,
+    markdownContent: markdown,
+    faqs,
+    jsonLd,
+    brand,
+    weights,
+  });
+
+  const article = createArticle(targetUserId, {
+    brandId: brand.id,
+    title: nextSpec.title,
+    slug: nextSpec.slug,
+    summary,
+    archetype: "case_benchmark",
+    targetEngines: [...engines],
+    customWeights: weights,
+    targetChannel: "geo_hub",
+    targetKeyword: nextSpec.keyword,
+    directAnswerCapsule: capsule,
+    markdownContent: markdown,
+    faqs,
+    comparisonTable: null,
+    jsonLd,
+    geoScore: audit.overallScore,
+    engineScores: audit.engineScores,
+    dimensionScores: audit.dimensionScores,
+    status: "published",
+    generationMode: "builtin",
+    publishedAt: new Date().toISOString(),
+  });
+
+  const primaryUrl = `${cleanBase}/p/${article.slug}`;
+  const publishedUrls: string[] = [primaryUrl];
+  let skippedChannels: Array<{ name: string; platformType: string; reason: string }> = [];
+
+  if (!params.skipExternalBlast) {
+    const autoAccounts = listPlatformAccounts(false).filter(
+      (a) =>
+        a.deliveryMode === "auto_api" &&
+        a.platformType !== "geo_network" &&
+        a.platformType !== "qiita"
+    );
+    const pacing = selectAntiBanPacedAccounts(autoAccounts, nextSpec.language);
+    skippedChannels = pacing.skipped;
+    const accounts: PlatformAccountWithSecret[] = [];
+    for (const acc of pacing.eligible) {
+      const full = getPlatformAccountWithSecret(acc.id);
+      if (full && full.enabled && full.deliveryMode === "auto_api") {
+        accounts.push(full);
+      }
+    }
+    if (accounts.length > 0) {
+      const blast = await submitGlobalBlastOrder({
+        userId: targetUserId,
+        article,
+        accounts,
+        customerNote: `Zero-Token Benchmark Spotlight (${nextSpec.slug})`,
+        baseUrl: cleanBase,
+        adminFreeOps: true,
+      });
+      if (blast.ok) {
+        for (const r of blast.results) {
+          if (r.status === "published" && r.publishedUrl && !publishedUrls.includes(r.publishedUrl)) {
+            publishedUrls.push(r.publishedUrl);
+          }
+        }
+      }
+    }
+    void submitUrlsToIndexNow({
+      baseUrl: cleanBase,
+      urls: [primaryUrl, `${cleanBase}/benchmarks`, `${cleanBase}/hub`, `${cleanBase}/llms.txt`],
+    }).catch(() => undefined);
+  }
+
+  createPublishLog(targetUserId, {
+    articleId: article.id,
+    channelType: "geo_hub",
+    channelName: "0-Token 服务器定时实测专题引擎",
+    status: "success",
+    httpStatus: 200,
+    externalUrl: primaryUrl,
+    message: `0 Token 自动发布《${article.title}》，智能限频外发 ${publishedUrls.length} 个公开入口`,
+  });
+
+  return {
+    ok: true,
+    ran: true,
+    articleSlug: article.slug,
+    language: nextSpec.language,
+    geoScore: article.geoScore,
+    publishedUrls,
+    skippedChannels,
+    message: `0-Token 实测专题已发布：${article.slug}（共 ${publishedUrls.length} 个公开入口，跳过 ${skippedChannels.length} 个冷却/语言不匹配渠道）`,
+  };
 }

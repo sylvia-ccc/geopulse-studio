@@ -35,6 +35,14 @@ const generateSchema = z.object({
     .default("geo_hub"),
   targetKeyword: z.string().max(160).optional().default(""),
   customAngle: z.string().max(240).optional().default(""),
+  targetPersona: z.string().max(160).optional().default(""),
+  focusCompetitor: z.string().max(120).optional().default(""),
+  mustIncludeFacts: z.array(z.string().max(260)).max(8).optional().default([]),
+  writingTone: z
+    .enum(["authoritative_data", "pitfall_guide", "executive_brief", "technical_sop"])
+    .optional()
+    .default("authoritative_data"),
+  outputLanguage: z.enum(["zh", "en"]).optional().default("zh"),
   preferBuiltin: z.boolean().optional().default(false),
   autoPublish: z.boolean().optional().default(false),
 });
@@ -86,6 +94,11 @@ export async function POST(req: NextRequest) {
       targetChannel: parsed.data.targetChannel,
       targetKeyword: parsed.data.targetKeyword,
       customAngle: parsed.data.customAngle,
+      targetPersona: parsed.data.targetPersona,
+      focusCompetitor: parsed.data.focusCompetitor,
+      mustIncludeFacts: parsed.data.mustIncludeFacts,
+      writingTone: parsed.data.writingTone,
+      outputLanguage: parsed.data.outputLanguage,
       user: forceBuiltinZeroToken ? null : user,
       preferBuiltin: forceBuiltinZeroToken ? true : parsed.data.preferBuiltin,
       baseUrl,

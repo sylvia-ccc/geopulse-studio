@@ -43,6 +43,7 @@ import { MonitorView } from "./views/MonitorView";
 import { SiteAuditView } from "./views/SiteAuditView";
 import { AdminView } from "./views/AdminView";
 import { SettingsView } from "./views/SettingsView";
+import { PageGuideBanner } from "./PageGuideBanner";
 
 interface MeResponse {
   user: {
@@ -435,6 +436,7 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          <PageGuideBanner pageKey={tab} onNavigate={navigateTab} />
           {tab === "dashboard" && (
             <DashboardView
               brands={brands}
