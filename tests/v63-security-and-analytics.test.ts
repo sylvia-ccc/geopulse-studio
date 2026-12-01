@@ -137,8 +137,8 @@ describe("v6.3.0 redemption code security hardening & executive analytics", () =
     const json = await allowed.json();
     expect(json.overview.aiCrawlerHits).toBeGreaterThanOrEqual(2);
     expect(json.overview.humanPageViews).toBeGreaterThanOrEqual(1);
-    expect(json.indexing.programmaticCheckPages).toBe(30);
-    expect(json.indexing.totalSitemapUrls).toBeGreaterThanOrEqual(42);
+    expect(json.indexing.programmaticCheckPages).toBeGreaterThanOrEqual(60);
+    expect(json.indexing.totalSitemapUrls).toBeGreaterThanOrEqual(72);
     const gpt = json.indexing.crawlerCoverage.find((b: { botName: string }) => b.botName === "GPTBot");
     expect(gpt.hits).toBeGreaterThanOrEqual(2);
     expect(gpt.distinctPaths).toBeGreaterThanOrEqual(2);

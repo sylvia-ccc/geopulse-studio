@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   BENCHMARK_OBSERVATIONS,
+  BENCHMARK_REPORTS,
   BENCHMARK_SNAPSHOT_DATE,
   SELF_BENCHMARK_REFERENCE,
   computeBenchmarkSummary,
@@ -23,20 +24,24 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 AI Crawler & /llms.txt Benchmark: 30 Top AI SaaS & SEO Agencies Audited — GeoPulse Studio",
+  title: "2026 AI Crawler & /llms.txt Benchmark: 60 Top AI, SaaS, E-Commerce & Cloud Sites Audited — GeoPulse Studio",
   description:
-    "Live reproducible audit of 30 major AI platforms, SaaS tools, and SEO agencies for /llms.txt, Schema.org JSON-LD, GPTBot, OAI-SearchBot, PerplexityBot, and ClaudeBot permissions.",
+    "Live reproducible multi-industry audit of 60 major AI model labs (DeepSeek, Kimi, SiliconFlow, OpenAI), SaaS/growth tools (Zapier, Klaviyo, Shopify), cloud/design platforms (Fly.io, Canva, Figma), and SEO agencies.",
   keywords: [
     "llms.txt adoption rate 2026",
     "AI crawler benchmark 2026",
+    "DeepSeek Kimi SiliconFlow GEO audit",
     "GPTBot robots.txt study",
-    "SaaS GEO benchmark",
+    "SaaS GEO benchmark 60 websites",
     "AI search readiness dataset",
   ],
 };
 
 const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
-  ai_dev: { en: "AI & Dev Platform", zh: "AI 与开发平台" },
+  ai_dev: { en: "AI & Dev Platform", zh: "全球 AI 与开发平台" },
+  cn_ai: { en: "China & Open-Weight AI", zh: "国产与开源 AI 模型" },
+  ecommerce_growth: { en: "E-Commerce & Growth SaaS", zh: "跨境增长与支付 SaaS" },
+  cloud_devtools: { en: "Cloud & Collaboration", zh: "云原生与协作设计" },
   saas_seo: { en: "SaaS & SEO Tool", zh: "SaaS 与 SEO 工具" },
   agency: { en: "SEO / GEO Agency", zh: "SEO / GEO 代理机构" },
   self: { en: "Self-Audit Ref", zh: "本站自测参照" },
@@ -45,18 +50,34 @@ const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
 export default async function BenchmarksPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ lang?: string }>;
+  searchParams?: Promise<{ lang?: string; report?: string }>;
 }) {
   const sp = searchParams ? await searchParams : {};
   const isEn = sp?.lang !== "zh";
-  const baseUrl = (process.env.APP_URL || "https://geo.workagentpro.com").replace(/\/$/, "");
-  const summary = computeBenchmarkSummary(BENCHMARK_OBSERVATIONS);
-  const sorted = [...BENCHMARK_OBSERVATIONS].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  const rawReport = (sp?.report || "all").trim().toLowerCase();
+  const activeReport =
+    BENCHMARK_REPORTS.find((r) => r.id === rawReport) || BENCHMARK_REPORTS[0];
+  const filteredRows =
+    activeReport.id === "all"
+      ? BENCHMARK_OBSERVATIONS
+      : BENCHMARK_OBSERVATIONS.filter((row) => row.category === activeReport.id);
 
-  const pageUrl = `${baseUrl}/benchmarks${isEn ? "" : "?lang=zh"}`;
+  const baseUrl = (process.env.APP_URL || "https://geo.workagentpro.com").replace(/\/$/, "");
+  const summary = computeBenchmarkSummary(filteredRows);
+  const sorted = [...filteredRows].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+
+  const buildReportHref = (reportId: string, zhMode: boolean) => {
+    const qs = new URLSearchParams();
+    if (zhMode) qs.set("lang", "zh");
+    if (reportId !== "all") qs.set("report", reportId);
+    const str = qs.toString();
+    return str ? `/benchmarks?${str}` : "/benchmarks";
+  };
+
+  const pageUrl = `${baseUrl}${buildReportHref(activeReport.id, !isEn)}`;
   const shareText = isEn
-    ? `We ran a live AI crawler audit on 30 top AI SaaS & SEO agency websites (${BENCHMARK_SNAPSHOT_DATE}): ${summary.llmsTxtPercent}% serve /llms.txt, ${summary.jsonLdPercent}% embed JSON-LD. Supabase, Cloudflare, Resend, Mintlify & Cal.com hit 100/100 — while OpenAI (61), Anthropic (61) & Figma (48, blocks GPTBot/ClaudeBot) trail behind. Full dataset:`
-    : `我们用开源工具实测了全球 30 家知名 AI SaaS 与 SEO 机构官网（${BENCHMARK_SNAPSHOT_DATE}）：${summary.llmsTxtPercent}% 已部署 /llms.txt，${summary.jsonLdPercent}% 有 JSON-LD。Supabase/Cloudflare/Resend 拿满分 100，OpenAI 与 Anthropic 仅 61 分，Figma 拦截了 GPTBot 和 ClaudeBot。完整可复测榜单：`;
+    ? `2026 Live AI Crawler & /llms.txt Report (${activeReport.titleEn}, n=${summary.sampleSize}): ${summary.llmsTxtPercent}% serve /llms.txt, avg score ${summary.averageScore}/100. ${activeReport.findingEn} Full reproducible dataset:`
+    : `2026 实时官网 AI 爬虫与 /llms.txt 实测报告（${activeReport.titleZh}，样本 n=${summary.sampleSize}）：${summary.llmsTxtPercent}% 已部署 /llms.txt，平均分 ${summary.averageScore}/100。${activeReport.findingZh} 完整可复测榜单：`;
 
   const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
     `${shareText} ${pageUrl}?utm_source=x&utm_medium=benchmark_share #GEO #AISEO`
@@ -135,7 +156,7 @@ export default async function BenchmarksPage({
           </div>
           <div className="flex items-center gap-3 text-xs font-semibold">
             <Link
-              href={isEn ? "/benchmarks?lang=zh" : "/benchmarks"}
+              href={buildReportHref(activeReport.id, isEn)}
               className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700 hover:border-indigo-300"
             >
               {isEn ? "中文" : "EN"}
@@ -167,15 +188,15 @@ export default async function BenchmarksPage({
               : `开源可复现一手实测研究 · ${BENCHMARK_SNAPSHOT_DATE} 实时抓取（样本 n = ${summary.sampleSize}）`}
           </div>
           <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-4xl">
-            {isEn
-              ? "2026 AI Crawler & /llms.txt Benchmark: 30 Top AI SaaS & SEO Agencies Audited"
-              : "2026 全球 30 家头部 AI SaaS 与 SEO 机构官网 AI 爬虫 & /llms.txt 实测基准榜"}
+            {isEn ? activeReport.titleEn : activeReport.titleZh}
           </h1>
           <p className="mt-2.5 max-w-3xl text-sm leading-relaxed text-slate-300">
-            {isEn
-              ? "We ran GeoPulse Studio's open-source technical checker across 30 major AI developer platforms, SaaS/SEO leaders, and boutique GEO agencies. Every row is independently reproducible with a 1-click live re-audit and open JSON dataset."
-              : "我们使用 GeoPulse Studio 开源检测引擎对 30 家全球知名 AI 平台、SaaS/SEO 巨头与精品 GEO 机构官网进行了实时检测。每条记录均附「一键现场复测」链接与公开 JSON 数据集，绝无虚构分数。"}
+            {isEn ? activeReport.subtitleEn : activeReport.subtitleZh}
           </p>
+          <div className="mt-3 rounded-xl border border-emerald-400/30 bg-emerald-950/50 px-4 py-3 text-xs leading-relaxed text-emerald-100">
+            <strong className="text-emerald-300">{isEn ? "Key Report Finding: " : "本行业报告核心实测发现："}</strong>
+            {isEn ? activeReport.findingEn : activeReport.findingZh}
+          </div>
           <div className="mt-5 flex flex-wrap gap-3 text-xs">
             <a
               href={xShareUrl}
@@ -205,6 +226,41 @@ export default async function BenchmarksPage({
           </div>
         </section>
 
+        {/* Multi-Industry Report Switcher Tabs */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-extrabold text-slate-900">
+              {isEn
+                ? "Browse 7 Live-Audited Vertical Reports (60 Websites Total):"
+                : "切换查看 7 份不同行业官网实测专项报告（共 60 家真实官网）："}
+            </span>
+            <Link
+              href={isEn ? "/audit?lang=en" : "/audit"}
+              className="font-bold text-indigo-600 hover:underline"
+            >
+              {isEn ? "Run 30s audit on your own domain →" : "30 秒测测你的官网能排第几 →"}
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {BENCHMARK_REPORTS.map((rep) => {
+              const isActive = rep.id === activeReport.id;
+              return (
+                <Link
+                  key={rep.id}
+                  href={buildReportHref(rep.id, !isEn)}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                    isActive
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50"
+                  }`}
+                >
+                  {isEn ? rep.titleEn : rep.titleZh}
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Headline KPI Cards */}
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
@@ -223,7 +279,7 @@ export default async function BenchmarksPage({
                 : `${summary.jsonLdCount}/${summary.sampleSize} 家首页嵌入结构化实体数据`,
             },
             {
-              label: isEn ? "Average Readiness Score" : "30 站平均技术就绪分",
+              label: isEn ? "Average Readiness Score" : `${summary.sampleSize} 站平均技术就绪分`,
               value: `${summary.averageScore}/100`,
               sub: isEn
                 ? `${summary.perfect100Count} sites achieved a perfect 100/100 (Grade S)`
@@ -233,8 +289,8 @@ export default async function BenchmarksPage({
               label: isEn ? "Explicit AI Bot Blocks" : "明确拦截 AI 训练爬虫",
               value: `${summary.gptBotBlockedCount}/${summary.sampleSize}`,
               sub: isEn
-                ? "Figma blocks GPTBot & ClaudeBot while allowing OAI-SearchBot"
-                : "Figma 拦截 GPTBot/ClaudeBot，但放行 OAI-SearchBot",
+                ? "Canva (24) & Figma (48) explicitly block GPTBot & ClaudeBot"
+                : "Canva（24分）与 Figma（48分）明确拦截 GPTBot/ClaudeBot",
             },
           ].map((kpi) => (
             <div key={kpi.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
@@ -285,8 +341,8 @@ export default async function BenchmarksPage({
             <div>
               <h2 className="text-base font-extrabold text-slate-900">
                 {isEn
-                  ? `Complete 30-Domain Live Audit Table (${BENCHMARK_SNAPSHOT_DATE})`
-                  : `完整 30 家官网实测明细表（${BENCHMARK_SNAPSHOT_DATE}）`}
+                  ? `Complete ${summary.sampleSize}-Domain Live Audit Table (${BENCHMARK_SNAPSHOT_DATE})`
+                  : `完整 ${summary.sampleSize} 家官网实测明细表（${BENCHMARK_SNAPSHOT_DATE}）`}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 {isEn

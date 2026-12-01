@@ -130,7 +130,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v6.7 · MIT
+                v6.8 · MIT
               </span>
             </div>
           </Link>
@@ -140,7 +140,7 @@ export default async function LandingPage({
               {isEn ? "Free Audit & 3x Trial" : "免费体检 & 3次试生文"}
             </a>
             <Link href={isEn ? "/benchmarks" : "/benchmarks?lang=zh"} className="hover:text-indigo-600">
-              {isEn ? "30-Site Benchmark" : "30站实测榜"}
+              {isEn ? "60-Site Industry Reports" : "60站多行业实测榜"}
             </Link>
             <Link href={isEn ? "/proof?lang=en" : "/proof"} className="hover:text-indigo-600">
               {isEn ? "Live Proof" : "真实实证"}
