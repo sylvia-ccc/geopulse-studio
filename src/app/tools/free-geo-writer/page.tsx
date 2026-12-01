@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/tools/free-geo-writer" },
-  title: "Industry-Aware GEO Article & Schema.org JSON-LD Generator — WorkAgent GEO",
+  title: "Industry-Aware GEO Article & Schema.org JSON-LD Generator",
   description:
     "Auto-detect your brand industry from your website and generate structured bilingual GEO articles with valid Schema.org JSON-LD. Free 30-second website audit without login; create a free account (+20 starter credits) to generate articles.",
   keywords: [

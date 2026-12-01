@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 Cross-Industry AI Search Readiness Index: 80 Global Leaders Audited — WorkAgent GEO",
+  title: "2026 Cross-Industry AI Search Readiness Index: 80 Global Leaders Audited",
   description:
     "Live reproducible 10-industry AI crawler & /llms.txt benchmark of 80 flagship websites across AI/SaaS, Cultural Creative (POP MART, LEGO, MoMA), Consumer Hardware/DTC (Anker 95, DJI 61), EV/Manufacturing (Siemens 89, BYD 53, Tesla 40), and EdTech/Services.",
   keywords: [

@@ -5,7 +5,7 @@ import { listAllPublicBrands, listPublishedArticles } from "@/lib/db";
 import { AI_ENGINES } from "@/lib/geo/weights";
 
 export const dynamic = "force-dynamic";
-const title = "Public GEO Guides & Brand Directory | WorkAgent GEO";
+const title = "Public GEO Guides & Brand Directory";
 const description =
   "Browse published technical GEO guides, structured brand documentation, FAQs, and machine-readable /llms.txt indexes.";
 export const metadata: Metadata = {

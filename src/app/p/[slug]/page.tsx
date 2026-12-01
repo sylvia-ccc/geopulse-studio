@@ -33,13 +33,13 @@ export async function generateMetadata(context: {
   const { slug } = await context.params;
   const article = getPublishedArticleBySlug(slug);
   if (!article) {
-    return { title: "Article Not Found — WorkAgent GEO" };
+    return { title: "Article Not Found" };
   }
   const canonical = `/p/${encodeURIComponent(article.slug)}`;
   const image = `/api/og?title=${encodeURIComponent(article.title)}`;
   return {
     alternates: { canonical },
-    title: `${article.title} — WorkAgent GEO Hub`,
+    title: article.title,
     description: article.summary || article.directAnswerCapsule,
     keywords: article.targetKeyword,
     openGraph: {

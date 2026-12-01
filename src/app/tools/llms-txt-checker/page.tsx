@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/tools/llms-txt-checker" },
-  title: "Free llms.txt Checker, Validator & Generator (2026) — WorkAgent GEO",
+  title: "Free llms.txt Checker, Validator & Generator (2026)",
   description:
     "Inspect any website for a live /llms.txt index, validate structure, check AI crawler access, and copy a tailored /llms.txt remediation snippet with no login.",
   keywords: ["llms.txt checker", "llms.txt validator", "llms.txt generator", "free GEO audit", "AI search readiness"],

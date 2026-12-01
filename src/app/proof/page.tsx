@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/proof" },
-  title: "Live GEO Proof & Search Visibility Log — WorkAgent GEO",
+  title: "Live GEO Proof & Search Visibility Log",
   description:
     "Live non-test production telemetry, UA-claimed crawler observations, and timestamped cross-platform search visibility audits for geo.workagentpro.com.",
 };

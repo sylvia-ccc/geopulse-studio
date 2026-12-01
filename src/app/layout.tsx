@@ -3,8 +3,26 @@ import "./globals.css";
 
 const APP_URL = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://geo.workagentpro.com";
 
+const VERIFICATION_OTHER: Record<string, string> = {};
+if (process.env.BING_SITE_VERIFICATION) {
+  VERIFICATION_OTHER["msvalidate.01"] = process.env.BING_SITE_VERIFICATION;
+}
+if (process.env.BAIDU_SITE_VERIFICATION) {
+  VERIFICATION_OTHER["baidu-site-verification"] = process.env.BAIDU_SITE_VERIFICATION;
+}
+
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
+  ...(process.env.GOOGLE_SITE_VERIFICATION || Object.keys(VERIFICATION_OTHER).length > 0
+    ? {
+        verification: {
+          ...(process.env.GOOGLE_SITE_VERIFICATION
+            ? { google: process.env.GOOGLE_SITE_VERIFICATION }
+            : {}),
+          ...(Object.keys(VERIFICATION_OTHER).length > 0 ? { other: VERIFICATION_OTHER } : {}),
+        },
+      }
+    : {}),
   alternates: {
     types: {
       "application/rss+xml": `${APP_URL.replace(/\/$/, "")}/rss.xml`,

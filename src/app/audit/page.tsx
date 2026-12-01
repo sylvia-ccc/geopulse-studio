@@ -14,7 +14,7 @@ export async function generateMetadata(context: {
   const copy = AUDIT_COPY[locale];
   const canonical = locale === "en" ? "/audit?lang=en" : "/audit";
   return {
-    title: `${copy.pageTitle} — WorkAgent GEO`,
+    title: copy.pageTitle,
     description: copy.pageDescription,
     alternates: {
       canonical,
