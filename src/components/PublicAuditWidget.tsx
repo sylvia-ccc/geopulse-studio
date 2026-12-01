@@ -23,6 +23,7 @@ import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
 import type { ZeroTokenTrialResult } from "@/lib/geo/public-trial";
 import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
 import { buildBadgeEmbedSnippets } from "@/lib/geo/badge";
+import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { buildAuditSocialPack } from "@/lib/geo/social-pack";
 import { extractReferrerHost } from "@/lib/attribution";
 
@@ -872,6 +873,25 @@ export function PublicAuditWidget({
                       : "一键将体检结果分享至 X 或 Telegram 社群："}
                   </span>
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const shareUrl = `https://geo.workagentpro.com/audit?url=${encodeURIComponent(siteReport.origin)}&auto=1&lang=${locale}&utm_source=share_report&utm_medium=copy_link`;
+                        await navigator.clipboard.writeText(shareUrl);
+                        setCopiedTrialKey("share_link");
+                        setTimeout(() => setCopiedTrialKey(null), 2000);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 font-bold text-white hover:bg-emerald-500"
+                    >
+                      {copiedTrialKey === "share_link" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      {copiedTrialKey === "share_link"
+                        ? locale === "en"
+                          ? "Link Copied!"
+                          : "已复制分享链接"
+                        : locale === "en"
+                          ? "Copy Live Audit Link"
+                          : "复制微信/飞书分享链接"}
+                    </button>
                     <a
                       href={sharePack.xIntentUrl}
                       target="_blank"
@@ -940,6 +960,40 @@ export function PublicAuditWidget({
               </div>
             );
           })()}
+
+          {/* Post-Audit Peak-Intent $1 Starter Pack Conversion Card */}
+          <div className="flex flex-col justify-between gap-3 rounded-xl border-2 border-emerald-400/70 bg-gradient-to-r from-emerald-50 via-white to-indigo-50 px-4 py-3.5 sm:flex-row sm:items-center">
+            <div className="space-y-0.5">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+                <Sparkles className="h-3.5 w-3.5" />
+                {locale === "en"
+                  ? "New Account Offer · Limit 1 per Account"
+                  : "体检专属加速 · 新账号限购 1 次"}
+              </div>
+              <div className="text-sm font-black text-slate-900">
+                {locale === "en"
+                  ? `Boost ${siteReport.origin} AI citations for $1 (10 Publishing Credits)`
+                  : `仅需 $1 领取新手体验包（+10 积分），立即为 ${siteReport.origin} 铺设外部高权 AI 引用`}
+              </div>
+              <p className="text-[11px] text-slate-600">
+                {locale === "en"
+                  ? "Auto-creates your account if new, then credits +10 instantly via Stripe Webhook so you can syndicate authority articles today."
+                  : "未注册将自动建号并直达 Stripe，付款秒到账 +10 积分，可立刻体验全球公开渠道官方 API 分发。"}
+              </p>
+            </div>
+            <div className="w-full shrink-0 sm:w-56">
+              <StripeCheckoutButton
+                sku="credits_10"
+                locale={locale}
+                label={
+                  locale === "en"
+                    ? "Claim $1 Starter Pack (+10) →"
+                    : "领取 $1 新手体验包 (+10) →"
+                }
+                className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
+              />
+            </div>
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white">
             <span className="font-semibold">{copy.workspace}</span>
