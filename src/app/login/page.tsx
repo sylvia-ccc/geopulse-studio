@@ -19,10 +19,11 @@ function LoginFormInner() {
         ? "register"
         : "login";
   const initialRef = (searchParams.get("ref") || "").trim().toUpperCase().slice(0, 24);
+  const initialEmail = (searchParams.get("email") || "").trim().slice(0, 254);
 
   const [lang, setLang] = useState<"en" | "zh">(initialLang);
   const [mode, setMode] = useState<"login" | "register" | "checkout">(initialMode);
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [company, setCompany] = useState("");

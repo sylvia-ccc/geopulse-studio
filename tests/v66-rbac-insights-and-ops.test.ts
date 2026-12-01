@@ -282,6 +282,7 @@ describe("v6.6 multi-admin RBAC, admin free-ops, and actionable content growth i
     }
 
     // Even if adminFreeOps is passed for a regular user, credits MUST still be charged!
+    mktMod.adjustUserCredits({ userId: regularUser.id, delta: 20, reason: "test topup for distribution charge" });
     const custStart = dbMod.findUserById(regularUser.id)!.creditsBalance;
     const custOrder = await mktMod.submitDistributionOrder({
       userId: regularUser.id,

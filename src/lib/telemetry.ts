@@ -14,6 +14,41 @@ const AI_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
     })),
 ];
 
+// Non-AI social previewers, generic search crawlers, and HTTP clients that should NOT pollute human article_view metrics.
+const GENERAL_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
+  { name: "facebookexternalhit", regex: /facebookexternalhit|meta-externalagent/i },
+  { name: "ElevenlabsCrawler", regex: /elevenlabscrawler/i },
+  { name: "Baiduspider", regex: /baiduspider/i },
+  { name: "Amazonbot", regex: /amazonbot/i },
+  { name: "YandexBot", regex: /yandexbot|yandex/i },
+  { name: "ShapBot", regex: /shapbot/i },
+  { name: "SkytabBot", regex: /skytabbot/i },
+  { name: "LivelapBot", regex: /livelapbot/i },
+  { name: "trendictionbot", regex: /trendictionbot/i },
+  { name: "KeenableBot", regex: /keenablebot/i },
+  { name: "Applebot", regex: /applebot/i },
+  { name: "DuckDuckBot", regex: /duckduckbot/i },
+  { name: "AhrefsBot", regex: /ahrefsbot/i },
+  { name: "SemrushBot", regex: /semrushbot/i },
+  { name: "PetalBot", regex: /petalbot/i },
+  { name: "SogouSpider", regex: /sogou/i },
+  { name: "360Spider", regex: /360spider|haosouspider/i },
+  { name: "YisouSpider", regex: /yisouspider/i },
+  { name: "SocialPreviewBot", regex: /twitterbot|linkedinbot|slackbot|telegrambot|whatsapp|discordbot/i },
+  { name: "HttpClientBot", regex: /^(?:undici|curl\/|python-requests|go-http-client|axios\/|node-fetch|wget\/|java\/|okhttp)/i },
+  { name: "HeadlessBot", regex: /headlesschrome|playwright|puppeteer/i },
+  { name: "GenericCrawler", regex: /(?:^|[^a-z])(?:crawler|spider|scraper|slurp|bot)(?:$|[^a-z])/i },
+];
+
+export function detectGeneralBotFromUserAgent(ua: string): string {
+  const clean = (ua || "").trim();
+  if (!clean) return "EmptyUA";
+  for (const p of GENERAL_BOT_PATTERNS) {
+    if (p.regex.test(clean)) return p.name;
+  }
+  return "";
+}
+
 export function isTelemetryPrefetch(headers?: Pick<Headers, "get">): boolean {
   if (!headers) return false;
   return headers.get("next-router-prefetch") === "1" ||
@@ -100,6 +135,7 @@ export function detectAiBotFromUserAgent(ua: string): string {
 export function recordTelemetryEvent(params: {
   eventType:
     | "ai_crawler_hit"
+    | "bot_noise"
     | "public_audit"
     | "inbound_lead"
     | "outreach_click"
@@ -117,8 +153,15 @@ export function recordTelemetryEvent(params: {
   try {
     pruneTelemetryEvents();
     const userAgent = params.userAgent || params.headers?.get("user-agent") || "";
-    const botName = detectAiBotFromUserAgent(userAgent);
-    const finalType = botName && ["article_view", "llms_fetch"].includes(params.eventType) ? "ai_crawler_hit" : params.eventType;
+    const aiBotName = detectAiBotFromUserAgent(userAgent);
+    const generalBotName = aiBotName ? "" : detectGeneralBotFromUserAgent(userAgent);
+    const botName = aiBotName || generalBotName;
+    let finalType = params.eventType;
+    if (aiBotName && ["article_view", "llms_fetch"].includes(params.eventType)) {
+      finalType = "ai_crawler_hit";
+    } else if (generalBotName && ["article_view", "report_view", "llms_fetch"].includes(params.eventType)) {
+      finalType = "bot_noise";
+    }
     const refererHeader = params.referer || params.headers?.get("referer") || "";
     const attr = sanitizeAttribution(params.attribution, refererHeader);
     getDb()

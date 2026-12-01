@@ -17,7 +17,7 @@ describe("v4.0 Managed Distribution Marketplace, Credits & Growth Pack", () => {
     const demo = dbMod.findUserByEmail("demo@geopulse.ai");
     expect(demo).not.toBeNull();
     expect(demo!.role).toBe("user");
-    expect(demo!.creditsBalance).toBe(20);
+    expect(demo!.creditsBalance).toBe(6);
     vi.stubEnv("ADMIN_EMAIL", "marketplace-owner@example.test");
     const { user: owner } = dbMod.provisionConfiguredOwner({
       email: "marketplace-owner@example.test",
@@ -28,7 +28,7 @@ describe("v4.0 Managed Distribution Marketplace, Credits & Growth Pack", () => {
     expect(owner.role).toBe("admin");
     expect(dbMod.findUserById(demo!.id)!.role).toBe("user");
     expect(owner.creditsBalance).toBe(demo!.creditsBalance);
-    mkt.adjustUserCredits({ userId: owner.id, delta: 180, reason: "Marketplace test starting wallet" });
+    mkt.adjustUserCredits({ userId: owner.id, delta: 194, reason: "Marketplace test starting wallet" });
     expect(dbMod.findUserById(owner.id)!.creditsBalance).toBe(200);
 
 

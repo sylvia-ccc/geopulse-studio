@@ -362,7 +362,7 @@ export default async function LandingPage({
                     href={registerHref}
                     className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400"
                   >
-                    {isEn ? "Create Free Account (+20 Credits)" : "免费注册账号（即送 20 积分）"}
+                    {isEn ? "Create Free Account (+6 Credits)" : "免费注册账号（即送 6 积分 · 够写 3 篇精写）"}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 )}
@@ -413,8 +413,8 @@ export default async function LandingPage({
           </h2>
           <p className="mt-1.5 text-sm text-slate-600">
             {isEn
-              ? "Paste your homepage URL below for a free 30s AI readiness scan and email fix kit; create a free account (+20 credits) to unlock industry-matched GEO article writing."
-              : "在下方输入你的官网网址免登录免费开测并领取修复代码包；免费注册账号（送 20 积分）即可解锁全行业精准写稿与多平台分发。"}
+              ? "Paste your homepage URL below for a free 30s AI readiness scan and email fix kit; create a free account (+6 credits) to unlock industry-matched GEO article writing."
+              : "在下方输入你的官网网址免登录免费开测并解锁修复代码包；免费注册账号（送 6 积分，够体验 3 篇大模型行业精写）即可解锁写稿与多平台分发。"}
           </p>
         </div>
         <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
@@ -767,8 +767,8 @@ export default async function LandingPage({
             </h3>
             <span className="text-xs text-slate-500">
               {isEn
-                ? "New accounts start with +20 free credits · $1 Starter Pack = 10 credits ($0.10/credit)"
-                : "新用户免费注册即送 20 积分 · 新手体验包 $1 = 10 积分（约 $0.10 / 积分）"}
+                ? "New accounts start with +6 free credits (3 LLM drafts) · $1 Starter Pack = 10 credits ($0.10/credit)"
+                : "新用户免费注册送 6 积分（够试写 3 篇行业大模型精写）· 新手体验包 $1 = 10 积分（约 ¥7）"}
             </span>
           </div>
           <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
@@ -856,6 +856,28 @@ export default async function LandingPage({
             </div>
           </div>
         )}
+
+        {/* Domestic CN WeChat / Alipay Credit-Code Purchase Strip */}
+        <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-xs text-slate-600 md:flex-row md:items-center">
+          <div>
+            <div className="font-bold text-slate-900">
+              {isEn
+                ? "Need local invoicing, WeChat Pay / Alipay, or bulk team credit codes?"
+                : "国内用户没有外币信用卡？支持微信 / 支付宝购积分卡密，自助秒到账"}
+            </div>
+            <p className="mt-0.5 text-slate-500">
+              {isEn
+                ? `Contact ${siteConfig.contactWechatOrEmail} for instant activation or credit codes, then redeem inside your workspace.`
+                : `联系 ${siteConfig.contactWechatOrEmail} 获取官方充值卡密（支持 ¥7 体验 10 积分 / ¥199 得 100 积分），登录工作台后在「发码兑换」框输入立即到账。`}
+            </p>
+          </div>
+          <Link
+            href="/login?mode=register&next=%2Fapp%3Ftab%3Dmarketplace"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 font-semibold text-slate-800 hover:bg-slate-100"
+          >
+            {isEn ? "Redeem Code in Workspace →" : "去工作台兑换卡密 →"}
+          </Link>
+        </div>
 
         {/* Commercial Contact & Acquisition Banner */}
         <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white md:flex-row md:items-center">

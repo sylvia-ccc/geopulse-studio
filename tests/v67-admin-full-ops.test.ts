@@ -64,7 +64,7 @@ describe("v6.7 full admin operations: infinite owner credits, credits_grant RBAC
     );
     expect(selfTopUp.status).toBe(200);
     const topUpJson = await selfTopUp.json();
-    expect(topUpJson.balanceAfter).toBe(1_000_020);
+    expect(topUpJson.balanceAfter).toBe(1_000_006);
 
     // 2. Create normal customer + collaborator with ONLY `users` (read-only, no credits_grant)
     const customer = dbMod.createUser({
@@ -137,7 +137,7 @@ describe("v6.7 full admin operations: infinite owner credits, credits_grant RBAC
       })
     );
     expect(okGrant.status).toBe(200);
-    expect(dbMod.findUserById(customer.id)!.creditsBalance).toBe(270);
+    expect(dbMod.findUserById(customer.id)!.creditsBalance).toBe(256);
 
     // Granter STILL cannot modify Super Admin credits or reset passwords or delete accounts
     const blockedSuperTouch = await usersRoute.PATCH(

@@ -108,7 +108,7 @@ export function PublicAuditWidget({
   const [contactIntent, setContactIntent] = useState<"audit_followup" | "agency_pilot">(
     "audit_followup"
   );
-  const [consent, setConsent] = useState(false);
+  const [consent, setConsent] = useState(true);
   const [captureBusy, setCaptureBusy] = useState(false);
   const [captureMessage, setCaptureMessage] = useState("");
   const [captureError, setCaptureError] = useState("");
@@ -122,7 +122,7 @@ export function PublicAuditWidget({
       setAuditToken("");
       setCaptureMessage("");
       setCaptureError("");
-      setConsent(false);
+      setConsent(true);
       try {
         const params =
           typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -199,7 +199,7 @@ export function PublicAuditWidget({
     setAuditToken("");
     setCaptureMessage("");
     setCaptureError("");
-    setConsent(false);
+    setConsent(true);
     try {
       const params =
         typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -276,7 +276,7 @@ export function PublicAuditWidget({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          companyName,
+          companyName: companyName.trim() || siteReport?.origin || "",
           contactIntent,
           locale,
           consent,
@@ -446,7 +446,7 @@ export function PublicAuditWidget({
                 href={`/login?mode=register&next=${encodeURIComponent("/app?tab=studio")}${locale === "en" ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700"
               >
-                {locale === "en" ? "Sign Up Free (+20 Credits)" : "免费注册并开始写文（送 20 积分）"}
+                {locale === "en" ? "Sign Up Free (+6 Credits)" : "免费注册并开始写文（送 6 积分）"}
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
@@ -873,66 +873,79 @@ export function PublicAuditWidget({
             </div>
           </div>
 
-          {/* Above-the-Fold Instant Fix-Kit Email Lead Magnet (directly below score + bots for mobile/WeChat conversion) */}
+          {/* Above-the-Fold 1-Field Instant Fix-Kit Email Unlock (optimized for mobile/WeChat conversion) */}
           {auditToken && (
             <form
               onSubmit={handleCapture}
-              className="space-y-3 rounded-2xl border-2 border-indigo-400/80 bg-gradient-to-br from-indigo-50 via-white to-emerald-50/80 p-4 shadow-sm"
+              className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-4 shadow-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-extrabold text-indigo-800">
-                  <Sparkles className="h-3.5 w-3.5" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                  <Lock className="h-3.5 w-3.5" />
                   {locale === "en"
-                    ? "Instant Email Delivery · Tailored Fix Kit"
-                    : "免费秒发到邮箱 · 含可复制修复代码包"}
+                    ? "1-Step Email Unlock · Tailored Fix Kit"
+                    : "填邮箱 1 秒免费解锁完整修复包"}
                 </span>
-                <span className="font-mono text-xs font-bold text-slate-600">
+                <span className="font-mono text-xs font-semibold text-slate-500">
                   {siteReport.origin} · {siteReport.overallScore}/100
                 </span>
               </div>
-              <h3 className="text-sm font-black text-slate-900 sm:text-base">
+              <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                 {locale === "en"
-                  ? `Email me the ${siteReport.overallScore}/100 → 90+ copy-paste fix kit (robots.txt + /llms.txt)`
-                  : `你的官网当前 ${siteReport.overallScore}/100 分：免费把《专属修复代码包 + 完整诊断报告》秒发到我邮箱`}
+                  ? `Unlock all ${siteReport.totalRecommendations} issues + copy-paste robots.txt & /llms.txt code`
+                  : `官网当前 ${siteReport.overallScore}/100 分：输入邮箱免费解锁全部 ${siteReport.totalRecommendations} 条丢分项与复制即用修复代码`}
               </h3>
               <p className="text-xs leading-relaxed text-slate-600">
                 {locale === "en"
-                  ? "Receive tailored robots.txt, /llms.txt starter template, full gap checklist, and 1-click re-audit link in your inbox right away."
-                  : "填一下邮箱，系统立刻通过官方邮件通道发送针对你官网的 robots.txt + /llms.txt 复制即用修复模板与逐条丢分清单，方便直接转发技术/建站人员 3 分钟修好。"}
+                  ? "Enter your email once — we unlock the full fix kit on this page immediately and send a copy to your inbox to forward to your web developer."
+                  : "只需填一个常用邮箱（QQ / 企业邮箱均可），立即在当前页面解锁全部修复代码，并同步发送一份到邮箱方便直接转发技术 3 分钟改好。"}
               </p>
               {captureMessage ? (
-                <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-bold text-emerald-800">
-                  {captureMessage}
-                </p>
+                <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5">
+                  <p role="status" className="text-xs font-bold text-emerald-800">
+                    ✓ {captureMessage}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <Link
+                      href={`/login?mode=register&email=${encodeURIComponent(email.trim())}&next=${encodeURIComponent("/app?tab=studio")}${locale === "en" ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`}
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                    >
+                      {locale === "en"
+                        ? "Continue with this email (+6 free credits) →"
+                        : "用此邮箱 10 秒注册（送 6 积分写行业文章）→"}
+                    </Link>
+                  </div>
+                </div>
               ) : (
                 <>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      {copy.email}
-                      <input
-                        type="email"
-                        required
-                        maxLength={254}
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                        placeholder="you@company.com"
-                      />
-                    </label>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      {copy.company}
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                        placeholder={locale === "en" ? "Your Company / Brand (optional)" : "公司或品牌名（选填）"}
-                      />
-                    </label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="email"
+                      required
+                      maxLength={254}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-sm focus:border-indigo-500 focus:bg-white focus:outline-none"
+                      placeholder={
+                        locale === "en"
+                          ? "Enter work email (e.g. you@company.com)"
+                          : "输入常用邮箱（QQ / 163 / 企业邮箱均可）"
+                      }
+                    />
+                    <button
+                      type="submit"
+                      disabled={!consent || captureBusy || loading}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {captureBusy
+                        ? copy.saving
+                        : locale === "en"
+                          ? "Unlock & Email Fix Kit →"
+                          : "立即解锁并发送到邮箱 →"}
+                    </button>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <label className="flex max-w-md items-start gap-2 text-[11px] leading-snug text-slate-600">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <label className="flex items-start gap-2 leading-snug">
                       <input
                         type="checkbox"
                         required
@@ -942,17 +955,14 @@ export function PublicAuditWidget({
                       />
                       <span>{copy.consent}</span>
                     </label>
-                    <button
-                      type="submit"
-                      disabled={!consent || captureBusy || loading}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-50"
+                    <Link
+                      href={`/login?mode=register&next=${encodeURIComponent("/app?tab=studio")}${locale === "en" ? "&lang=en" : ""}`}
+                      className="font-semibold text-indigo-600 hover:underline"
                     >
-                      {captureBusy
-                        ? copy.saving
-                        : locale === "en"
-                          ? "Send Free Fix Kit →"
-                          : "免费秒发修复包到邮箱 →"}
-                    </button>
+                      {locale === "en"
+                        ? "Prefer workspace? Free sign up (+6 credits)"
+                        : "手机不方便收邮件？直接注册领 6 积分 →"}
+                    </Link>
                   </div>
                 </>
               )}
@@ -967,61 +977,101 @@ export function PublicAuditWidget({
           {siteReport.topRecommendations.length > 0 ? (
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-800">
-                {copy.shown} {siteReport.topRecommendations.length} {copy.of}{" "}
-                {siteReport.totalRecommendations} {copy.findingsCount}
+                {captureMessage
+                  ? locale === "en"
+                    ? `Unlocked ${siteReport.topRecommendations.length} of ${siteReport.totalRecommendations} findings`
+                    : `已解锁 ${siteReport.topRecommendations.length} / ${siteReport.totalRecommendations} 条核心丢分诊断`
+                  : locale === "en"
+                    ? `Showing priority issue #1 of ${siteReport.totalRecommendations} (enter email above to unlock all)`
+                    : `展示第 1 条最严重丢分项（共 ${siteReport.totalRecommendations} 项，上方填邮箱免费解锁全部）`}
               </div>
-              {siteReport.topRecommendations.map((r, i) => (
+              {(captureMessage
+                ? siteReport.topRecommendations
+                : siteReport.topRecommendations.slice(0, 1)
+              ).map((r, i) => (
                 <div key={r.id || i} className="rounded-xl bg-white p-3 text-xs shadow-2xs">
                   <div className="font-bold text-slate-900">{r.title}</div>
                   <div className="mt-0.5 text-slate-600">{r.detail}</div>
                 </div>
               ))}
+              {!captureMessage && siteReport.topRecommendations.length > 1 && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white/70 px-3.5 py-2.5 text-xs text-slate-500">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 text-slate-400" />
+                    {locale === "en"
+                      ? `${siteReport.topRecommendations.length - 1} more prioritized issues + tailored fix code locked`
+                      : `还有 ${siteReport.topRecommendations.length - 1} 条丢分原因与定制修复代码已折叠，上方输入邮箱即刻免费查看`}
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-xs text-slate-600">{copy.noFindings}</p>
           )}
 
           {siteReport.remediationPreview && (
-            <div className="space-y-2 rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xs">
+            <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Code2 className="h-4 w-4 text-indigo-600" />
-                  <span className="text-xs font-extrabold text-slate-900">
+                  <span className="text-xs font-bold text-slate-900">
                     {locale === "en"
-                      ? `Tailored Fix Preview (1 of ${siteReport.remediationTotalCount || 1}): ${siteReport.remediationPreview.title}`
-                      : `定制修复代码预览（展示 1 / ${siteReport.remediationTotalCount || 1} 项）：${siteReport.remediationPreview.title}`}
+                      ? `Tailored Fix Code (${siteReport.remediationTotalCount || 1} files): ${siteReport.remediationPreview.title}`
+                      : `专属修复代码包（共 ${siteReport.remediationTotalCount || 1} 份）：${siteReport.remediationPreview.title}`}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(siteReport.remediationPreview!.code);
-                    setCopiedPreview(true);
-                    setTimeout(() => setCopiedPreview(false), 2000);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-slate-800"
-                >
-                  {copiedPreview ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                  {copiedPreview
-                    ? locale === "en"
-                      ? "Copied"
-                      : "已复制"
-                    : locale === "en"
-                      ? `Copy ${siteReport.remediationPreview.filename}`
-                      : `复制 ${siteReport.remediationPreview.filename}`}
-                </button>
+                {captureMessage ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(siteReport.remediationPreview!.code);
+                      setCopiedPreview(true);
+                      setTimeout(() => setCopiedPreview(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-bold text-emerald-300 hover:bg-slate-800"
+                  >
+                    {copiedPreview ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                    {copiedPreview
+                      ? locale === "en"
+                        ? "Copied"
+                        : "已复制"
+                      : locale === "en"
+                        ? `Copy ${siteReport.remediationPreview.filename}`
+                        : `复制 ${siteReport.remediationPreview.filename}`}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                    <Lock className="h-3 w-3" />
+                    {locale === "en" ? "Unlock via email above" : "上方填邮箱免费解锁复制"}
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-600">
                 {siteReport.remediationPreview.summary}
               </p>
-              <pre className="max-h-56 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
-                {siteReport.remediationPreview.code}
-              </pre>
+              {captureMessage ? (
+                <pre className="max-h-56 overflow-auto rounded-xl bg-slate-950 p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
+                  {siteReport.remediationPreview.code}
+                </pre>
+              ) : (
+                <div className="relative overflow-hidden rounded-xl bg-slate-950 p-3">
+                  <pre className="max-h-24 select-none overflow-hidden font-mono text-[11px] leading-relaxed text-emerald-300/60 blur-[2px]">
+                    {siteReport.remediationPreview.code.split("\n").slice(0, 6).join("\n")}
+                  </pre>
+                  <div className="absolute inset-0 flex items-center justify-center bg-slate-950/55 px-4 text-center">
+                    <span className="rounded-lg bg-white/95 px-3 py-1.5 text-[11px] font-bold text-slate-900 shadow-xs">
+                      {locale === "en"
+                        ? "Enter your email above to unlock full copy-paste code & inbox delivery"
+                        : "在上方输入邮箱，立即免费解锁完整代码并同步发送到邮箱"}
+                    </span>
+                  </div>
+                </div>
+              )}
               {(siteReport.remediationTotalCount || 0) > 1 && (
-                <p className="text-[11px] text-indigo-700">
+                <p className="text-[11px] text-slate-500">
                   {locale === "en"
-                    ? `Sign in to the workspace to unlock all ${siteReport.remediationTotalCount} tailored fix snippets, before/after score tracking, and downloadable Markdown / print-ready client audit reports.`
-                    : `登录工作台即可解锁全部 ${siteReport.remediationTotalCount} 项定制修复代码、历史前后对比与可打印 / Markdown 客户交付清单。`}
+                    ? `Free account (+6 credits) unlocks all ${siteReport.remediationTotalCount} fix snippets, score tracking, and industry-matched GEO article generation.`
+                    : `免费注册工作台（送 6 积分）还可保存全部 ${siteReport.remediationTotalCount} 份修复代码、历史复检对比与全行业 GEO 写文。`}
                 </p>
               )}
             </div>

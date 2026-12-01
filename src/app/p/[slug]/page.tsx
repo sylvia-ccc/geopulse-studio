@@ -250,8 +250,8 @@ export default async function PublicGeoArticlePage(context: {
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-300">
               {isEnglish
-                ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — then sign up free (+20 credits) to generate industry-matched GEO articles."
-                : "免登录即可免费体检 robots.txt、/llms.txt、HTML 首屏与 JSON-LD 配置；免费注册工作台（送 20 积分）即可解锁全行业 GEO 写文与 9 平台分发。"}
+                ? "Run a free, no-login check of robots.txt rules, /llms.txt, HTML readability, and JSON-LD — then sign up free (+6 credits) to generate industry-matched GEO articles."
+                : "免登录即可免费体检 robots.txt、/llms.txt、HTML 首屏与 JSON-LD 配置；免费注册工作台（送 6 积分）即可解锁全行业 GEO 写文与 9 平台分发。"}
             </p>
             <InlineQuickAuditBar
               locale={isEnglish ? "en" : "zh"}
@@ -270,7 +270,7 @@ export default async function PublicGeoArticlePage(context: {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-indigo-400"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                {isEnglish ? "Sign Up to Write (+20 Credits)" : "免费注册写文（送 20 积分）"}
+                {isEnglish ? "Sign Up to Write (+6 Credits)" : "免费注册写文（送 6 积分）"}
               </Link>
               <Link
                 href={isEnglish ? "/?lang=en#pricing" : "/#pricing"}

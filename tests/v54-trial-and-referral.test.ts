@@ -142,10 +142,10 @@ describe("v5.4 zero-token 3x trial (gated behind registration since v7.3) and or
     expect(regRes.status).toBe(201);
     const regData = await regRes.json();
     expect(regData.referralApplied).toBe(true);
-    expect(regData.bonusCredits).toBe(10);
-    // Default 20 starter credits + 10 referral bonus = 30
-    expect(regData.user.creditsBalance).toBe(30);
-    expect(db.findUserById(referrerId)!.creditsBalance).toBe(beforeBal + 20);
+    expect(regData.bonusCredits).toBe(4);
+    // Default 6 starter credits + 4 referral bonus = 10
+    expect(regData.user.creditsBalance).toBe(10);
+    expect(db.findUserById(referrerId)!.creditsBalance).toBe(beforeBal + 10);
 
     // Self-referral must not apply
     const selfAttempt = referralLib.applyReferralOnRegistration({
@@ -166,7 +166,7 @@ describe("v5.4 zero-token 3x trial (gated behind registration since v7.3) and or
     expect(meData.referral).toMatchObject({
       referralCode: referrerCode,
       referredCount: 1,
-      rewardedCreditsTotal: 20,
+      rewardedCreditsTotal: 10,
     });
   });
 });

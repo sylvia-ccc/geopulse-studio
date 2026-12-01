@@ -521,7 +521,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     expect(authJson.autoRegistered).toBe(true);
     expect(authJson.claimedPurchases.claimedCount).toBe(1);
     expect(authJson.claimedPurchases.totalCreditsAdded).toBe(10);
-    expect(authJson.user.creditsBalance).toBe(30);
+    expect(authJson.user.creditsBalance).toBe(16);
 
     // 3. Existing user with WRONG password must be strictly rejected (401)
     const badPwd = await checkoutAuthRoute.POST(

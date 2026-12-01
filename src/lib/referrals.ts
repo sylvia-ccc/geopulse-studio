@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import { DEMO_EMAIL } from "./auth";
 import { getDb, newId } from "./db";
 
-export const REFERRER_BONUS_CREDITS = 20;
-export const REFERRED_BONUS_CREDITS = 10;
+export const REFERRER_BONUS_CREDITS = 10;
+export const REFERRED_BONUS_CREDITS = 4;
 export const MAX_REWARDED_REFERRALS_PER_MONTH = 10;
 
 export interface UserReferralSummary {

@@ -336,6 +336,9 @@ export function MarketplaceView({
               )}
             </div>
           )}
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-300">
+            国内无外币信用卡？支持微信/支付宝联系管理员购官方积分卡密，在上方输入框输入即可秒到账。
+          </p>
         </div>
       </div>
 

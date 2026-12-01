@@ -418,7 +418,7 @@ function openDatabase(): SqliteDatabase {
   ensureColumn("users", "is_super_admin", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn("users", "admin_permissions_json", "TEXT NOT NULL DEFAULT '[\"*\"]'");
   ensureColumn("users", "plan_expires_at", "TEXT");
-  ensureColumn("users", "credits_balance", "INTEGER NOT NULL DEFAULT 20");
+  ensureColumn("users", "credits_balance", "INTEGER NOT NULL DEFAULT 6");
   ensureColumn("users", "referral_code", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("redemption_codes", "code_type", "TEXT NOT NULL DEFAULT 'plan'");
   ensureColumn("redemption_codes", "credits_amount", "INTEGER NOT NULL DEFAULT 0");
@@ -725,6 +725,8 @@ export function findUserByApiKey(apiKey: string): UserWithSecret | null {
   return row ? mapUser(row) : null;
 }
 
+export const NEW_USER_STARTER_CREDITS = 6;
+
 export function createUser(params: {
   email: string;
   password: string;
@@ -744,10 +746,10 @@ export function createUser(params: {
 
   getDb()
     .prepare(
-      `INSERT INTO users (id, email, password_hash, name, company, role, is_super_admin, admin_permissions_json, plan, api_key, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, '[]', ?, ?, ?)`
+      `INSERT INTO users (id, email, password_hash, name, company, role, is_super_admin, admin_permissions_json, plan, credits_balance, api_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, '[]', ?, ?, ?, ?)`
     )
-    .run(id, email, passwordHash, params.name.trim(), params.company?.trim() || "", role, plan, apiKey, now);
+    .run(id, email, passwordHash, params.name.trim(), params.company?.trim() || "", role, plan, NEW_USER_STARTER_CREDITS, apiKey, now);
 
   return findUserById(id)!;
 }
