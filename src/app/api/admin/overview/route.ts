@@ -17,11 +17,11 @@ import {
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (!hasAnyAdminPermission(user, ["billing", "users", "team_manage"])) {
+  if (!hasAnyAdminPermission(user, ["billing", "users", "credits_grant", "team_manage"])) {
     return forbiddenAdminPermissionResponse("商业运营与用户管理");
   }
 
-  const canSeeUsers = hasAnyAdminPermission(user, ["users", "team_manage"]);
+  const canSeeUsers = hasAnyAdminPermission(user, ["users", "credits_grant", "team_manage"]);
   const canSeeCodes = hasAdminPermission(user, "billing");
 
   return NextResponse.json({

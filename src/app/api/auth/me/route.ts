@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
-import { PLAN_QUOTAS, sanitizeUser } from "@/lib/auth";
+import { getEffectiveQuota, sanitizeUser } from "@/lib/auth";
 import {
   countUserArticlesThisMonth,
   listArticlesByUser,
@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   const channels = listPublishChannels(user.id);
   const citations = listCitationChecks(user.id);
   const articlesThisMonth = countUserArticlesThisMonth(user.id);
-  const quota = PLAN_QUOTAS[user.plan];
+  const quota = getEffectiveQuota(user);
 
   const publishedCount = articles.filter((a) => a.status === "published").length;
   const avgGeoScore =

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
-import { PLAN_QUOTAS } from "@/lib/auth";
+import { getEffectiveQuota } from "@/lib/auth";
 import {
   countUserArticlesThisMonth,
   createArticle,
@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "品牌档案不存在" }, { status: 404 });
     }
 
-    const quota = PLAN_QUOTAS[user.plan];
+    const quota = getEffectiveQuota(user);
     const used = countUserArticlesThisMonth(user.id);
     if (used + parsed.data.archetypes.length > quota.maxArticlesPerMonth) {
       return NextResponse.json(

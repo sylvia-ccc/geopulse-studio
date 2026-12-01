@@ -56,11 +56,13 @@ export async function GET(req: NextRequest) {
 
 const permEnum = z.enum([
   "analytics",
+  "users",
+  "credits_grant",
   "orders",
+  "content_manage",
   "channels",
   "billing",
   "autopilot",
-  "users",
 ]);
 
 const grantSchema = z.object({

@@ -5,6 +5,7 @@ import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admi
 import { getArticleById, getBrandById } from "@/lib/db";
 import { convertForChannel } from "@/lib/geo/generator";
 import {
+  approveAndDispatchDistributionOrder,
   fulfillDistributionOrder,
   getDistributionOrderById,
   listAllDistributionOrdersForAdmin,
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
 
 const actionSchema = z.object({
   orderId: z.string().min(1),
-  action: z.enum(["fulfill", "reject"]),
+  action: z.enum(["fulfill", "reject", "approve_and_dispatch"]),
   publishedUrl: z.string().max(300).optional().default(""),
   adminNote: z.string().max(300).optional().default(""),
 });
@@ -64,6 +65,18 @@ export async function PATCH(req: NextRequest) {
   const parsed = actionSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "工单操作参数有误" }, { status: 400 });
+  }
+
+  if (parsed.data.action === "approve_and_dispatch") {
+    const res = await approveAndDispatchDistributionOrder({
+      orderId: parsed.data.orderId,
+      adminNote: parsed.data.adminNote,
+      baseUrl: getBaseUrl(req),
+    });
+    if (!res.ok) {
+      return NextResponse.json({ error: res.error, order: res.order }, { status: 400 });
+    }
+    return NextResponse.json({ order: res.order, message: res.message });
   }
 
   if (parsed.data.action === "fulfill") {

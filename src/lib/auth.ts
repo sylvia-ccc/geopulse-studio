@@ -59,6 +59,21 @@ export const PLAN_QUOTAS: Record<PlanTier, PlanQuota> = {
   },
 };
 
+export function getEffectiveQuota(
+  user: Pick<UserAccount, "plan" | "role" | "isSuperAdmin" | "id" | "email">
+): PlanQuota {
+  if (!isDemoUser(user) && user.role === "admin" && user.isSuperAdmin) {
+    return {
+      ...PLAN_QUOTAS.enterprise,
+      label: "超级管理员无限版 (Unlimited)",
+      maxBrands: 999999,
+      maxArticlesPerMonth: 999999,
+      maxWebhooks: 999999,
+    };
+  }
+  return PLAN_QUOTAS[user.plan];
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const hash = crypto.scryptSync(password, salt, 64).toString("hex");

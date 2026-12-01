@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
-import { PLAN_QUOTAS } from "@/lib/auth";
+import { getEffectiveQuota } from "@/lib/auth";
 import {
   countUserArticlesThisMonth,
   createArticle,
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   if (!user) return unauthorizedResponse();
 
   try {
-    const quota = PLAN_QUOTAS[user.plan];
+    const quota = getEffectiveQuota(user);
     const usedThisMonth = countUserArticlesThisMonth(user.id);
     if (usedThisMonth >= quota.maxArticlesPerMonth) {
       return NextResponse.json(

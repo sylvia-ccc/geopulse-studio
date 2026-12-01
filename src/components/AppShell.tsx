@@ -328,7 +328,11 @@ export function AppShell() {
               <Coins className="h-3.5 w-3.5 text-amber-600" />
               发布积分
             </span>
-            <span>{me.user.creditsBalance ?? 0} 分</span>
+            <span>
+              {me.user.isSuperAdmin
+                ? `∞ ${(me.user.creditsBalance ?? 0).toLocaleString()} 分`
+                : `${me.user.creditsBalance ?? 0} 分`}
+            </span>
           </button>
 
           <div className="rounded-xl bg-slate-50 p-3 text-xs">
@@ -528,6 +532,7 @@ export function AppShell() {
           {tab === "admin" && me.user.role === "admin" && (
             <AdminView
               currentUser={{
+                id: me.user.id,
                 isSuperAdmin: me.user.isSuperAdmin,
                 adminPermissions: me.user.adminPermissions,
               }}

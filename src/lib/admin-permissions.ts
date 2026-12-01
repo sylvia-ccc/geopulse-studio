@@ -4,11 +4,13 @@ import { isDemoUser } from "./auth";
 
 export const DELEGABLE_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
   "analytics",
+  "users",
+  "credits_grant",
   "orders",
+  "content_manage",
   "channels",
   "billing",
   "autopilot",
-  "users",
 ] as const;
 
 export const ALL_ADMIN_PERMISSIONS: readonly AdminPermission[] = [
@@ -51,8 +53,18 @@ export const ADMIN_PERMISSION_META: readonly AdminPermissionMeta[] = [
   },
   {
     id: "users",
-    label: "用户资产与线索查看",
-    description: "查看平台注册用户、套餐等级、积分余额及留资线索明细",
+    label: "用户资产与线索管理",
+    description: "查看平台注册用户、积分流水与留资 CRM 线索状态跟进",
+  },
+  {
+    id: "credits_grant",
+    label: "加减积分与套餐调整",
+    description: "给任意普通用户直接充值/扣减积分、调整 Pro/Enterprise 套餐与到期日（全程写入账本流水）",
+  },
+  {
+    id: "content_manage",
+    label: "全站文章内容审核与上下架",
+    description: "查看全站所有用户的文章，执行安全自检、强制下架转草稿、重新上架或彻底删除违规内容",
   },
   {
     id: "team_manage",

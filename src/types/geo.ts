@@ -32,10 +32,12 @@ export type UserRole = "user" | "admin";
 export type AdminPermission =
   | "analytics"
   | "orders"
+  | "content_manage"
   | "channels"
   | "billing"
   | "autopilot"
   | "users"
+  | "credits_grant"
   | "team_manage";
 
 export type FunnelStage = "awareness" | "comparison" | "decision" | "trust";

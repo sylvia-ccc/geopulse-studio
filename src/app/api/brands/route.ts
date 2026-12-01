@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
-import { PLAN_QUOTAS } from "@/lib/auth";
+import { getEffectiveQuota } from "@/lib/auth";
 import { createBrand, listBrandsByUser } from "@/lib/db";
 
 const brandSchema = z.object({
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const existing = listBrandsByUser(user.id);
-    const quota = PLAN_QUOTAS[user.plan];
+    const quota = getEffectiveQuota(user);
     if (existing.length >= quota.maxBrands) {
       return NextResponse.json(
         { error: `当前套餐最多支持 ${quota.maxBrands} 个品牌档案，请在「系统设置」升级套餐` },

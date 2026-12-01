@@ -11,6 +11,7 @@ import {
   createBrand,
   createPublishLog,
   findUserById,
+  getArticleById,
   getBrandById,
   getDb,
   newId,
@@ -977,6 +978,89 @@ export function fulfillDistributionOrder(params: {
   });
 
   return getDistributionOrderById(params.orderId);
+}
+
+/**
+ * Admin one-click approve & dispatch for pending_review orders on auto_api channels
+ * (e.g., regulated brand-owned WeChat/Cnblogs/Telegram/GitHub Pages queued for safety review).
+ */
+export async function approveAndDispatchDistributionOrder(params: {
+  orderId: string;
+  adminNote?: string;
+  baseUrl: string;
+}): Promise<
+  | { ok: true; order: DistributionOrder; message: string }
+  | { ok: false; error: string; order?: DistributionOrder | null }
+> {
+  const existing = getDistributionOrderById(params.orderId);
+  if (!existing) return { ok: false, error: "工单不存在" };
+  if (existing.status !== "pending_review") {
+    return { ok: false, error: "仅「待审核」状态工单可执行审核通过并自动直发" };
+  }
+
+  const account = getPlatformAccountWithSecret(existing.platformAccountId);
+  if (!account || account.deliveryMode !== "auto_api") {
+    return { ok: false, error: "该工单所属渠道为纯人工渠道，请使用手动粘贴外链并「回传完成」" };
+  }
+
+  const article = getArticleById(existing.articleId);
+  if (!article) {
+    return { ok: false, error: "关联文章已被删除，无法执行发布" };
+  }
+  const brand = getBrandById(article.brandId);
+
+  const dispatch = await dispatchAutoApiOrder({
+    article,
+    brand,
+    account,
+    baseUrl: params.baseUrl,
+  });
+
+  if (dispatch.ok) {
+    const note = (params.adminNote || `管理员人工安全复核通过并自动 API 发出：${dispatch.message}`).trim();
+    getDb()
+      .prepare(
+        `UPDATE distribution_orders SET status = 'published', published_url = ?, admin_note = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .run(dispatch.publishedUrl, note, new Date().toISOString(), existing.id);
+
+    createPublishLog(existing.userId, {
+      articleId: article.id,
+      channelType: account.platformType,
+      channelName: account.name,
+      status: "success",
+      httpStatus: 200,
+      externalUrl: dispatch.publishedUrl,
+      message: note,
+    });
+
+    return {
+      ok: true,
+      order: getDistributionOrderById(existing.id)!,
+      message: `已审核放行并自动发布至 ${account.name}`,
+    };
+  }
+
+  if (existing.creditsCharged > 0) {
+    adjustUserCredits({
+      userId: existing.userId,
+      delta: existing.creditsCharged,
+      reason: `管理员放行自动发布失败自动退款：${account.name}`,
+      refId: existing.id,
+    });
+  }
+  getDb()
+    .prepare(
+      `UPDATE distribution_orders SET status = 'failed', admin_note = ?, updated_at = ? WHERE id = ?`
+    )
+    .run(`自动发布失败（已退还积分）：${dispatch.error}`, new Date().toISOString(), existing.id);
+
+  return {
+    ok: false,
+    error: `自动发布通道返回异常（已自动退还用户 ${existing.creditsCharged} 积分）：${dispatch.error}`,
+    order: getDistributionOrderById(existing.id),
+  };
 }
 
 export function rejectDistributionOrderAndRefund(params: {

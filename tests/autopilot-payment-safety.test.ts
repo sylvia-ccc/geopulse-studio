@@ -191,9 +191,10 @@ describe("Payment fulfillment atomicity", () => {
   });
 });
 
-it("reports the 6.5.0 health version", async () => {
+it("reports the current package health version", async () => {
   const route = await import("@/app/api/health/route");
+  const pkg = (await import("../package.json")).default;
   const response = await route.GET();
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ version: "6.5.0", database: "connected" });
+  expect(await response.json()).toMatchObject({ version: pkg.version, database: "connected" });
 });

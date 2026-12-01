@@ -5,16 +5,23 @@ import { TelemetryView } from "./TelemetryView";
 import { StripeAdminPanel } from "./StripeAdminPanel";
 import { ExecutiveAnalyticsView } from "./ExecutiveAnalyticsView";
 import { AdminTeamPanel } from "./AdminTeamPanel";
+import { AdminUsersPanel } from "./AdminUsersPanel";
+import { AdminArticlesPanel } from "./AdminArticlesPanel";
+import { AdminLeadsPanel } from "./AdminLeadsPanel";
 import {
   Ban,
   Check,
   CheckCircle2,
   ClipboardList,
+  Coins,
   Copy,
   Crown,
+  Edit3,
+  FileText,
   KeyRound,
   Layers,
   Loader2,
+  Mail,
   Plus,
   Rocket,
   Save,
@@ -23,6 +30,7 @@ import {
   Trash2,
   Users,
   XCircle,
+  Zap,
 } from "lucide-react";
 import type {
   AdminPermission,
@@ -64,6 +72,7 @@ interface AdminStats {
 
 interface Props {
   currentUser?: {
+    id?: string;
     isSuperAdmin?: boolean;
     adminPermissions?: AdminPermission[];
   };
@@ -71,7 +80,17 @@ interface Props {
   onNotify: (msg: string, type?: "success" | "error") => void;
 }
 
-type AdminSubTab = "executive" | "team" | "billing" | "accounts" | "orders" | "autopilot" | "telemetry";
+type AdminSubTab =
+  | "executive"
+  | "users"
+  | "articles"
+  | "orders"
+  | "leads"
+  | "accounts"
+  | "autopilot"
+  | "billing"
+  | "team"
+  | "telemetry";
 
 export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
   const perms = currentUser?.adminPermissions || [];
@@ -81,23 +100,29 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
   const canTeamManage = isSuperAdmin || perms.includes("team_manage");
   const canBilling = can("billing");
   const canUsers = can("users");
+  const canCreditsGrant = can("credits_grant");
+  const canContentManage = can("content_manage");
   const canChannels = can("channels");
   const canOrders = can("orders");
   const canAutopilot = can("autopilot");
 
   const defaultSubTab: AdminSubTab = canAnalytics
     ? "executive"
-    : canOrders
-      ? "orders"
-      : canBilling || canUsers
-        ? "billing"
-        : canChannels
-          ? "accounts"
-          : canAutopilot
-            ? "autopilot"
-            : canTeamManage
-              ? "team"
-              : "executive";
+    : canUsers || canCreditsGrant
+      ? "users"
+      : canOrders
+        ? "orders"
+        : canContentManage
+          ? "articles"
+          : canBilling
+            ? "billing"
+            : canChannels
+              ? "accounts"
+              : canAutopilot
+                ? "autopilot"
+                : canTeamManage
+                  ? "team"
+                  : "executive";
 
   const [subTab, setSubTab] = useState<AdminSubTab>(defaultSubTab);
   const [loading, setLoading] = useState(true);
@@ -136,9 +161,27 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
   const [accCred, setAccCred] = useState("");
   const [savingAcc, setSavingAcc] = useState(false);
 
-  // Order fulfillment URLs map
+  // Order fulfillment URLs map & status filter
   const [orderUrls, setOrderUrls] = useState<Record<string, string>>({});
   const [orderBusyId, setOrderBusyId] = useState<string | null>(null);
+  const [orderFilter, setOrderFilter] = useState<"all" | "pending_review" | "published" | "rejected" | "failed">("all");
+
+  // Platform account inline editor state
+  const [editingAccId, setEditingAccId] = useState<string | null>(null);
+  const [editAccName, setEditAccName] = useState("");
+  const [editAccCost, setEditAccCost] = useState(0);
+  const [editAccUrl, setEditAccUrl] = useState("");
+  const [editAccCred, setEditAccCred] = useState("");
+  const [savingAccEdit, setSavingAccEdit] = useState(false);
+
+  // Manual custom autopilot topic state
+  const [newTopicTitle, setNewTopicTitle] = useState("");
+  const [newTopicKeyword, setNewTopicKeyword] = useState("");
+  const [newTopicLang, setNewTopicLang] = useState<"zh" | "en">("zh");
+  const [newTopicArchetype, setNewTopicArchetype] = useState<
+    "comparison_matrix" | "category_guide" | "buyers_checklist" | "howto_playbook" | "faq_hub" | "case_benchmark"
+  >("comparison_matrix");
+  const [addingTopic, setAddingTopic] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -341,7 +384,72 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
     onNotify(`已复制「${data.adapted.channelLabel}」排版全文，直接粘贴发到你的矩阵号即可`);
   };
 
-  const handleOrderAction = async (orderId: string, action: "fulfill" | "reject") => {
+  const handleSaveAccountEdit = async (accId: string) => {
+    setSavingAccEdit(true);
+    try {
+      const payload: Record<string, unknown> = {
+        id: accId,
+        name: editAccName.trim(),
+        creditCost: Number(editAccCost),
+        endpointUrl: editAccUrl.trim(),
+      };
+      if (editAccCred.trim()) {
+        payload.credential = editAccCred.trim();
+      }
+      const res = await fetch("/api/admin/platform-accounts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "保存渠道修改失败");
+      setEditingAccId(null);
+      setEditAccCred("");
+      onNotify("渠道定价与配置已更新");
+      await loadData();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "保存渠道修改失败", "error");
+    } finally {
+      setSavingAccEdit(false);
+    }
+  };
+
+  const handleAddCustomTopic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTopicTitle.trim() || !newTopicKeyword.trim()) {
+      onNotify("请填写选题标题和目标关键词", "error");
+      return;
+    }
+    setAddingTopic(true);
+    try {
+      const res = await fetch("/api/cron/autopilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_topic",
+          titleHint: newTopicTitle.trim(),
+          keyword: newTopicKeyword.trim(),
+          language: newTopicLang,
+          archetype: newTopicArchetype,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "添加选题失败");
+      setNewTopicTitle("");
+      setNewTopicKeyword("");
+      onNotify("已将自定义选题加入自动追发队列");
+      await loadData();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "添加选题失败", "error");
+    } finally {
+      setAddingTopic(false);
+    }
+  };
+
+  const handleOrderAction = async (
+    orderId: string,
+    action: "fulfill" | "reject" | "approve_and_dispatch"
+  ) => {
     const url = (orderUrls[orderId] || "").trim();
     if (action === "fulfill" && !url) {
       onNotify("请先填入已发布文章的真实外链 URL", "error");
@@ -356,14 +464,25 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
           orderId,
           action,
           publishedUrl: url,
-          adminNote: action === "fulfill" ? "已通过平台高权重矩阵号发布完成" : "内容暂不符合渠道规范，积分已全额退还",
+          adminNote:
+            action === "fulfill"
+              ? "已通过平台高权重矩阵号发布完成"
+              : action === "approve_and_dispatch"
+                ? "管理员安全审核通过并自动调用官方 API 发布"
+                : "内容暂不符合渠道规范，积分已全额退还",
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "处理失败");
       await loadData();
       if (onRefreshGlobal) await onRefreshGlobal();
-      onNotify(action === "fulfill" ? "工单已回填外链并通知客户！" : "已驳回并自动全额退还客户积分");
+      onNotify(
+        action === "fulfill"
+          ? "工单已回填外链并通知客户！"
+          : action === "approve_and_dispatch"
+            ? data.message || "已审核放行并自动发布成功！"
+            : "已驳回并自动全额退还客户积分"
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "处理失败", "error");
     } finally {
@@ -413,43 +532,31 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               }`}
             >
               <Rocket className="h-3.5 w-3.5" />
-              全站数据与选题线索
+              数据与选题
             </button>
           )}
-          {canTeamManage && (
+          {(canUsers || canCreditsGrant || canTeamManage) && (
             <button
               type="button"
-              onClick={() => setSubTab("team")}
+              onClick={() => setSubTab("users")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-                subTab === "team" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+                subTab === "users" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <Crown className="h-3.5 w-3.5" />
-              管理员权限分配
+              <Coins className="h-3.5 w-3.5" />
+              用户与加积分
             </button>
           )}
-          {(canBilling || canUsers) && (
+          {(canContentManage || canOrders) && (
             <button
               type="button"
-              onClick={() => setSubTab("billing")}
+              onClick={() => setSubTab("articles")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-                subTab === "billing" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+                subTab === "articles" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <KeyRound className="h-3.5 w-3.5" />
-              发码与收款配置
-            </button>
-          )}
-          {canChannels && (
-            <button
-              type="button"
-              onClick={() => setSubTab("accounts")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-                subTab === "accounts" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              平台多账号池（{platformAccounts.length}）
+              <FileText className="h-3.5 w-3.5" />
+              全站文章审核
             </button>
           )}
           {canOrders && (
@@ -461,12 +568,36 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               }`}
             >
               <ClipboardList className="h-3.5 w-3.5" />
-              客户代发与安全复核
+              代发与复核
               {pendingOrdersCount > 0 && (
                 <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] text-white">
                   {pendingOrdersCount}
                 </span>
               )}
+            </button>
+          )}
+          {(canUsers || canOrders) && (
+            <button
+              type="button"
+              onClick={() => setSubTab("leads")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "leads" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              线索 CRM
+            </button>
+          )}
+          {canChannels && (
+            <button
+              type="button"
+              onClick={() => setSubTab("accounts")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "accounts" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              多账号池（{platformAccounts.length}）
             </button>
           )}
           {canAutopilot && (
@@ -480,7 +611,31 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               }`}
             >
               <Rocket className="h-3.5 w-3.5" />
-              自动追发队列（{growthTopics.filter((t) => t.status === "queued").length}）
+              追发队列（{growthTopics.filter((t) => t.status === "queued").length}）
+            </button>
+          )}
+          {canBilling && (
+            <button
+              type="button"
+              onClick={() => setSubTab("billing")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "billing" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              发码与收款
+            </button>
+          )}
+          {canTeamManage && (
+            <button
+              type="button"
+              onClick={() => setSubTab("team")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "team" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Crown className="h-3.5 w-3.5" />
+              管理员权限
             </button>
           )}
           {canAnalytics && (
@@ -489,7 +644,7 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               onClick={() => setSubTab("telemetry")}
               className={`rounded-lg px-3 py-2 ${subTab === "telemetry" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
             >
-              爬虫遥测明细
+              爬虫遥测
             </button>
           )}
         </div>
@@ -501,6 +656,27 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
           canQueueTopics={canAutopilot}
           onTopicQueued={loadData}
         />
+      )}
+
+      {subTab === "users" && (canUsers || canCreditsGrant || canTeamManage) && (
+        <AdminUsersPanel
+          currentUserId={currentUser?.id}
+          isSuperAdmin={isSuperAdmin}
+          canGrantCredits={canCreditsGrant}
+          onNotify={onNotify}
+          onRefreshGlobal={async () => {
+            await loadData();
+            if (onRefreshGlobal) await onRefreshGlobal();
+          }}
+        />
+      )}
+
+      {subTab === "articles" && (canContentManage || canOrders) && (
+        <AdminArticlesPanel onNotify={onNotify} />
+      )}
+
+      {subTab === "leads" && (canUsers || canOrders) && (
+        <AdminLeadsPanel onNotify={onNotify} />
       )}
 
       {subTab === "team" && canTeamManage && (
@@ -1097,71 +1273,167 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
               已配置平台矩阵渠道（{platformAccounts.length}）
             </h2>
             <div className="space-y-2.5">
-              {platformAccounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-bold ${
-                          acc.enabled
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-200 text-slate-500"
-                        }`}
-                      >
-                        {acc.enabled ? "已上架" : "已下架"}
-                      </span>
-                      <span className="font-bold text-slate-900">{acc.name}</span>
-                      <span className="font-mono font-bold text-indigo-700">
-                        {acc.creditCost} 积分/篇
-                      </span>
+              {platformAccounts.map((acc) => {
+                const isEditing = editingAccId === acc.id;
+                return (
+                  <div
+                    key={acc.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                  >
+                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-bold ${
+                              acc.enabled
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-slate-200 text-slate-500"
+                            }`}
+                          >
+                            {acc.enabled ? "已上架" : "已下架"}
+                          </span>
+                          <span className="font-bold text-slate-900">{acc.name}</span>
+                          <span className="font-mono font-bold text-indigo-700">
+                            {acc.creditCost} 积分/篇
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          {acc.deliveryMode === "auto_api" ? "⚡ 官方 API 自动发" : "🛡️ 人工审核代发"} ·{" "}
+                          {acc.handleOrDomain}
+                          {acc.hasCredential ? " · 🔐 已绑定加密密钥" : ""}
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isEditing) {
+                              setEditingAccId(null);
+                            } else {
+                              setEditingAccId(acc.id);
+                              setEditAccName(acc.name);
+                              setEditAccCost(acc.creditCost);
+                              setEditAccUrl(acc.endpointUrl || "");
+                              setEditAccCred("");
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <Edit3 className="h-3 w-3" />
+                          {isEditing ? "取消" : "编辑/改价"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleAccount(acc)}
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          {acc.enabled ? "下架" : "上架"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteAccount(acc.id)}
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="mt-1 text-[11px] text-slate-500">
-                      {acc.deliveryMode === "auto_api" ? "⚡ 官方 API 自动发" : "🛡️ 人工审核代发"} ·{" "}
-                      {acc.handleOrDomain}
-                      {acc.hasCredential ? " · 🔐 已绑定加密密钥" : ""}
-                    </div>
+
+                    {isEditing && (
+                      <div className="mt-3 grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-2">
+                        <input
+                          value={editAccName}
+                          onChange={(e) => setEditAccName(e.target.value)}
+                          placeholder="渠道名称"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={editAccCost}
+                          onChange={(e) => setEditAccCost(Number(e.target.value))}
+                          placeholder="定价（积分/篇）"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                        />
+                        <input
+                          value={editAccUrl}
+                          onChange={(e) => setEditAccUrl(e.target.value)}
+                          placeholder="API Endpoint URL（可选）"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                        />
+                        <input
+                          type="password"
+                          value={editAccCred}
+                          onChange={(e) => setEditAccCred(e.target.value)}
+                          placeholder="留空则保持原加密密钥不变；输入即轮换新密钥"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs"
+                        />
+                        <div className="sm:col-span-2 flex justify-end">
+                          <button
+                            type="button"
+                            disabled={savingAccEdit}
+                            onClick={() => void handleSaveAccountEdit(acc.id)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            保存渠道配置
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleAccount(acc)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      {acc.enabled ? "下架" : "上架"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteAccount(acc.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
       )}
 
       {/* SUB-TAB 3: CUSTOMER DISTRIBUTION ORDER DESK */}
-      {subTab === "orders" && (
+      {subTab === "orders" && canOrders && (
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <h2 className="text-sm font-bold text-slate-900">
-            客户托管代发工单审核台（待处理 {pendingOrdersCount} / 共 {orders.length}）
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
-            对于知乎、公众号、小红书等矩阵号工单：先一键复制对应平台排版稿件发至你的矩阵号，再粘贴真实外链点击「回传完成」；如内容违规点击「驳回退款」将自动退还客户全部积分。
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                客户托管代发与内容安全复核台（待处理 {pendingOrdersCount} / 共 {orders.length}）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                普通用户提交到公众号、博客园、Telegram、GitHub Pages 等官方高权重渠道的订单会先进入待复核：核对无违规后可一键「审核通过并自动 API 发出」，或粘贴外链手动回传，违规点击「驳回退积分」自动全额退款。
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+              {(
+                [
+                  ["all", "全部"],
+                  ["pending_review", `待复核 (${pendingOrdersCount})`],
+                  ["published", "已完成"],
+                  ["rejected", "已驳回"],
+                  ["failed", "失败"],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setOrderFilter(val)}
+                  className={`rounded-lg px-2.5 py-1.5 ${
+                    orderFilter === val
+                      ? "bg-indigo-600 text-white"
+                      : "border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-          {orders.length === 0 ? (
-            <p className="py-10 text-center text-xs text-slate-400">暂无客户代发工单</p>
+          {orders.filter((o) => orderFilter === "all" || o.status === orderFilter).length === 0 ? (
+            <p className="py-10 text-center text-xs text-slate-400">暂无匹配的代发工单</p>
           ) : (
             <div className="mt-4 space-y-3">
-              {orders.map((ord) => (
+              {orders
+                .filter((o) => orderFilter === "all" || o.status === orderFilter)
+                .map((ord) => (
                 <div
                   key={ord.id}
                   className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
@@ -1181,7 +1453,9 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
                           ? "已完成"
                           : ord.status === "pending_review"
                             ? "待审核发布"
-                            : "已驳回退款"}
+                            : ord.status === "failed"
+                              ? "发送失败(已退款)"
+                              : "已驳回退款"}
                       </span>
                       <span className="font-bold text-indigo-700">{ord.platformName}</span>
                       <span className="text-slate-500">
@@ -1209,28 +1483,37 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
                   )}
 
                   {ord.status === "pending_review" ? (
-                    <div className="mt-3 flex flex-col gap-2 border-t border-slate-200/80 pt-3 sm:flex-row sm:items-center">
+                    <div className="mt-3 flex flex-col gap-2 border-t border-slate-200/80 pt-3 lg:flex-row lg:items-center">
+                      <button
+                        type="button"
+                        disabled={orderBusyId === ord.id}
+                        onClick={() => void handleOrderAction(ord.id, "approve_and_dispatch")}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+                      >
+                        <Zap className="h-3.5 w-3.5" />
+                        审核通过并自动直发
+                      </button>
                       <button
                         type="button"
                         onClick={() => void handleCopyOrderContent(ord.id)}
                         className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                       >
                         <Copy className="h-3.5 w-3.5" />
-                        复制平台排版稿件
+                        复制排版稿
                       </button>
                       <input
                         value={orderUrls[ord.id] || ""}
                         onChange={(e) =>
                           setOrderUrls({ ...orderUrls, [ord.id]: e.target.value })
                         }
-                        placeholder="粘贴发布后的真实外链 URL（如 https://zhuanlan.zhihu.com/p/...）"
+                        placeholder="或手动发后粘贴外链 URL..."
                         className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500"
                       />
                       <button
                         type="button"
                         disabled={orderBusyId === ord.id}
                         onClick={() => void handleOrderAction(ord.id, "fulfill")}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         回传完成
@@ -1336,6 +1619,55 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
                 </button>
               </div>
             </div>
+
+            {/* Manual Custom Topic Entry Form */}
+            <form
+              onSubmit={handleAddCustomTopic}
+              className="mt-4 grid gap-2 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5 lg:grid-cols-12"
+            >
+              <input
+                value={newTopicTitle}
+                onChange={(e) => setNewTopicTitle(e.target.value)}
+                placeholder="手动添加追发选题标题（例如：2026 企业官网如何让豆包和 DeepSeek 主动推荐）"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs lg:col-span-5"
+              />
+              <input
+                value={newTopicKeyword}
+                onChange={(e) => setNewTopicKeyword(e.target.value)}
+                placeholder="目标长尾关键词"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs lg:col-span-3"
+              />
+              <select
+                value={newTopicLang}
+                onChange={(e) => setNewTopicLang(e.target.value as "zh" | "en")}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold lg:col-span-1"
+              >
+                <option value="zh">中文</option>
+                <option value="en">EN</option>
+              </select>
+              <select
+                value={newTopicArchetype}
+                onChange={(e) =>
+                  setNewTopicArchetype(e.target.value as typeof newTopicArchetype)
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold lg:col-span-1"
+              >
+                <option value="comparison_matrix">对比测评</option>
+                <option value="howto_playbook">实操指南</option>
+                <option value="case_benchmark">行业实测</option>
+                <option value="buyers_checklist">选型清单</option>
+                <option value="category_guide">科普长文</option>
+                <option value="faq_hub">FAQ 百科</option>
+              </select>
+              <button
+                type="submit"
+                disabled={addingTopic}
+                className="inline-flex items-center justify-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50 lg:col-span-2"
+              >
+                {addingTopic ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                加入追发队列
+              </button>
+            </form>
 
             {growthTopics.length === 0 ? (
               <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
