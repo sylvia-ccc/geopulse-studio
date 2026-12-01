@@ -48,23 +48,25 @@ describe("v5.8 30-Site GEO Benchmark Dataset & Dynamic Embeddable SVG Badges", (
     expect(embed.html).toContain("<img src=");
   });
 
-  it("serves the verified 60-site multi-industry benchmark dataset and indexes /benchmarks in /sitemap.xml", async () => {
+  it("serves the verified 80-site 10-industry benchmark dataset and indexes /benchmarks in /sitemap.xml", async () => {
     vi.stubEnv("APP_URL", "https://geo.workagentpro.com");
-    expect(BENCHMARK_OBSERVATIONS).toHaveLength(60);
+    expect(BENCHMARK_OBSERVATIONS).toHaveLength(80);
     const summary = computeBenchmarkSummary(BENCHMARK_OBSERVATIONS);
-    expect(summary.sampleSize).toBe(60);
+    expect(summary.sampleSize).toBe(80);
     expect(summary.llmsTxtPercent).toBeGreaterThan(0);
     expect(summary.llmsTxtPercent).toBeLessThanOrEqual(100);
 
     const apiRes = await getBenchmarksRoute();
     expect(apiRes.status).toBe(200);
     const json = await apiRes.json();
-    expect(json.summary.sampleSize).toBe(60);
+    expect(json.summary.sampleSize).toBe(80);
     expect(json.selfAuditReference.domain).toBe("geo.workagentpro.com");
-    expect(json.sites).toHaveLength(60);
+    expect(json.sites).toHaveLength(80);
     expect(json.sites.some((s: { domain: string }) => s.domain === "deepseek.com")).toBe(true);
-    expect(json.sites.some((s: { domain: string }) => s.domain === "canva.com")).toBe(true);
-    expect(json.sites.some((s: { domain: string }) => s.domain === "zapier.com")).toBe(true);
+    expect(json.sites.some((s: { domain: string }) => s.domain === "anker.com")).toBe(true);
+    expect(json.sites.some((s: { domain: string }) => s.domain === "siemens.com")).toBe(true);
+    expect(json.sites.some((s: { domain: string }) => s.domain === "popmart.com")).toBe(true);
+    expect(json.sites.some((s: { domain: string }) => s.domain === "tesla.com")).toBe(true);
 
     const smRes = await getSitemapRoute(
       new NextRequest("https://geo.workagentpro.com/sitemap.xml")

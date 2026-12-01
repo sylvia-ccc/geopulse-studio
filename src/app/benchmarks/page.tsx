@@ -24,16 +24,16 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 AI Crawler & /llms.txt Benchmark: 60 Top AI, SaaS, E-Commerce & Cloud Sites Audited — WorkAgent GEO",
+  title: "2026 Cross-Industry AI Search Readiness Index: 80 Global Leaders Audited — WorkAgent GEO",
   description:
-    "Live reproducible multi-industry audit of 60 major AI model labs (DeepSeek, Kimi, SiliconFlow, OpenAI), SaaS/growth tools (Zapier, Klaviyo, Shopify), cloud/design platforms (Fly.io, Canva, Figma), and SEO agencies.",
+    "Live reproducible 10-industry AI crawler & /llms.txt benchmark of 80 flagship websites across AI/SaaS, Cultural Creative (POP MART, LEGO, MoMA), Consumer Hardware/DTC (Anker 95, DJI 61), EV/Manufacturing (Siemens 89, BYD 53, Tesla 40), and EdTech/Services.",
   keywords: [
+    "WorkAgent GEO benchmark 2026",
     "llms.txt adoption rate 2026",
-    "AI crawler benchmark 2026",
+    "AI crawler benchmark 80 websites",
+    "Anker Siemens Tesla BYD POP MART GEO audit",
     "DeepSeek Kimi SiliconFlow GEO audit",
-    "GPTBot robots.txt study",
-    "SaaS GEO benchmark 60 websites",
-    "AI search readiness dataset",
+    "AI search readiness index",
   ],
 };
 
@@ -44,6 +44,10 @@ const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
   cloud_devtools: { en: "Cloud & Collaboration", zh: "云原生与协作设计" },
   saas_seo: { en: "SaaS & SEO Tool", zh: "SaaS 与 SEO 工具" },
   agency: { en: "SEO / GEO Agency", zh: "SEO / GEO 代理机构" },
+  cultural_creative: { en: "Cultural & Creative", zh: "文创 / 潮玩 / 博物馆" },
+  consumer_dtc: { en: "Consumer & DTC", zh: "出海硬件与 DTC 品牌" },
+  manufacturing_ev: { en: "EV & Manufacturing", zh: "新能源与智能制造" },
+  edtech_services: { en: "EdTech & Services", zh: "教育 / 医疗 / 咨询" },
   self: { en: "Self-Audit Ref", zh: "本站自测参照" },
 };
 

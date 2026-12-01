@@ -145,7 +145,7 @@ export default async function LandingPage({
               {isEn ? "Free 30s Audit" : "30 秒免费体检"}
             </a>
             <Link href={isEn ? "/benchmarks" : "/benchmarks?lang=zh"} className="hover:text-indigo-600">
-              {isEn ? "60-Site Industry Reports" : "60站多行业实测榜"}
+              {isEn ? "80-Site Industry Index" : "80站10行业实测榜"}
             </Link>
             <Link href={isEn ? "/proof?lang=en" : "/proof"} className="hover:text-indigo-600">
               {isEn ? "Live Proof" : "真实实证"}

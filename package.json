@@ -1,6 +1,6 @@
 {
   "name": "geopulse-studio",
-  "version": "7.5.0",
+  "version": "7.6.0",
   "private": true,
   "description": "WorkAgent GEO (formerly GeoPulse Studio) - Open-Source Commercial GEO Publishing System",
   "scripts": {
