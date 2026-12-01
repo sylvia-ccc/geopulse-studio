@@ -34,8 +34,14 @@ export async function generateMetadata(context: {
 
   const llmsState = item.hasLlmsTxt ? "Yes" : "No";
   const canonical = `/check/${encodeURIComponent(item.domain)}`;
-  const title = `Does ${item.name} Have /llms.txt? ${item.name} AI Crawler Audit (${item.score}/100) — 2026`;
-  const description = `Live ${item.auditedAt} HTTP audit of ${item.domain}: /llms.txt (${llmsState}), Schema.org JSON-LD (${item.hasJsonLd ? "Yes" : "No"}), OAI-SearchBot (${item.oaiSearchBotAllowed ? "Allowed" : "Blocked"}), GPTBot (${item.gptBotAllowed ? "Allowed" : "Blocked"}), score ${item.score}/100 (Grade ${item.grade}). Re-audit live free.`;
+  const cnMatch = item.name.match(/[（(]([^()（）]*[\u4e00-\u9fff][^()（）]*)[）)]/);
+  const cnAlias = cnMatch ? cnMatch[1].trim() : "";
+  const title = cnAlias
+    ? `${item.name} AI Search & /llms.txt Audit (${item.score}/100) — ${cnAlias} GEO 实测`
+    : `Does ${item.name} Have /llms.txt? ${item.name} AI Crawler Audit (${item.score}/100) — 2026`;
+  const description = cnAlias
+    ? `Live ${item.auditedAt} HTTP audit of ${item.name} (${item.domain}): ${item.score}/100 (Grade ${item.grade}), /llms.txt (${llmsState}), JSON-LD (${item.hasJsonLd ? "Yes" : "No"}), GPTBot (${item.gptBotAllowed ? "Allowed" : "Blocked"}). ${cnAlias} 官网 AI 搜索收录与 GEO 免费复测报告。`
+    : `Live ${item.auditedAt} HTTP audit of ${item.domain}: /llms.txt (${llmsState}), Schema.org JSON-LD (${item.hasJsonLd ? "Yes" : "No"}), OAI-SearchBot (${item.oaiSearchBotAllowed ? "Allowed" : "Blocked"}), GPTBot (${item.gptBotAllowed ? "Allowed" : "Blocked"}), score ${item.score}/100 (Grade ${item.grade}). Re-audit live free.`;
   const ogImage = `/api/og?title=${encodeURIComponent(`${item.name} AI Crawler Audit: ${item.score}/100`)}`;
 
   return {
@@ -48,6 +54,10 @@ export async function generateMetadata(context: {
       `${item.domain} robots.txt AI`,
       `${item.name} OAI-SearchBot`,
       `${item.name} GEO audit`,
+      ...(cnAlias
+        ? [`${cnAlias} GEO`, `${cnAlias} AI 搜索收录`, `${cnAlias} llms.txt`, `${cnAlias} 官网体检`]
+        : []),
+      "WorkAgent GEO",
       "free AI crawler audit",
     ],
     openGraph: {
@@ -159,6 +169,17 @@ export default async function DomainCheckReportPage(context: {
     .sort((a, b) => (a.category === item.category ? -1 : 1) - (b.category === item.category ? -1 : 1))
     .slice(0, 8);
 
+  const sectorPeers = BENCHMARK_OBSERVATIONS.filter((x) => x.category === item.category).sort(
+    (a, b) => b.score - a.score || a.name.localeCompare(b.name)
+  );
+  const sectorRankIdx = sectorPeers.findIndex((x) => x.domain === item.domain);
+  const sectorRank = sectorRankIdx >= 0 ? sectorRankIdx + 1 : null;
+  const sectorLeader = sectorPeers[0] || null;
+  const gapToLeader = sectorLeader ? Math.max(0, sectorLeader.score - item.score) : 0;
+  const claimAuditHref = `/audit?url=${encodeURIComponent(item.url)}&auto=1&lang=${isEn ? "en" : "zh"}&utm_source=check_claim&utm_medium=brand_owner_cta&utm_campaign=${encodeURIComponent(item.domain)}`;
+  const evergreenBadgeUrl = `${baseUrl}/api/badge?domain=${encodeURIComponent(item.domain)}`;
+  const badgeMarkdown = `[![${item.name} GEO Score ${item.score}/100](${evergreenBadgeUrl})](${pageUrl})`;
+
   const jsonLd = JSON.stringify({
     "@context": "https://schema.org",
     "@graph": [
@@ -195,7 +216,9 @@ export default async function DomainCheckReportPage(context: {
               className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-600"
             >
               <ArrowLeft className="h-4 w-4" />
-              {isEn ? "All 30 Benchmarks" : "返回 30 站实测榜"}
+              {isEn
+                ? `All ${BENCHMARK_OBSERVATIONS.length} Benchmarks`
+                : `返回 ${BENCHMARK_OBSERVATIONS.length} 站实测榜`}
             </Link>
             <span className="text-slate-300">/</span>
             <span className="font-mono text-xs font-bold text-slate-900">{item.domain}</span>
@@ -236,8 +259,8 @@ export default async function DomainCheckReportPage(context: {
               </h1>
               <p className="mt-2 max-w-2xl text-sm text-slate-300">
                 {isEn
-                  ? `Observed score: ${item.score}/100 (Grade ${item.grade}) · /llms.txt: ${item.hasLlmsTxt ? "Present" : "Missing"} · Schema.org JSON-LD: ${item.hasJsonLd ? "Present" : "Missing"} · TTFB: ${item.ttfbMs} ms.`
-                  : `实测得分：${item.score}/100（${item.grade} 级）· /llms.txt：${item.hasLlmsTxt ? "已部署" : "缺失"} · Schema.org JSON-LD：${item.hasJsonLd ? "完整" : "缺失"} · TTFB：${item.ttfbMs} ms。`}
+                  ? `Observed score: ${item.score}/100 (Grade ${item.grade})${sectorRank ? ` · #${sectorRank} of ${sectorPeers.length} in sector` : ""} · /llms.txt: ${item.hasLlmsTxt ? "Present" : "Missing"} · Schema.org JSON-LD: ${item.hasJsonLd ? "Present" : "Missing"} · TTFB: ${item.ttfbMs} ms.`
+                  : `实测得分：${item.score}/100（${item.grade} 级${sectorRank ? ` · 同行业第 ${sectorRank}/${sectorPeers.length} 名` : ""}）· /llms.txt：${item.hasLlmsTxt ? "已部署" : "缺失"} · Schema.org JSON-LD：${item.hasJsonLd ? "完整" : "缺失"} · TTFB：${item.ttfbMs} ms。`}
               </p>
             </div>
             <div className="flex flex-col items-end gap-2">
@@ -337,6 +360,61 @@ export default async function DomainCheckReportPage(context: {
                   )}
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Brand-Owner Claim / Fix CTA & Embeddable Live GEO Badge */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="space-y-2.5 lg:col-span-7">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
+                <Sparkles className="h-3 w-3" />
+                {isEn ? "For the Brand & Growth Team" : "品牌与增长团队专属入口"}
+              </div>
+              <h2 className="text-base font-extrabold text-slate-900">
+                {isEn
+                  ? `Work at ${item.name}? ${gapToLeader > 0 && sectorLeader ? `Close the ${gapToLeader}-point gap to ${sectorLeader.name} (${sectorLeader.score}/100)` : "Keep your S-Grade AI search readiness live"}`
+                  : `你是 ${item.name} 品牌、SEO 或技术团队成员？${gapToLeader > 0 && sectorLeader ? `距离同行业第一名 ${sectorLeader.name}（${sectorLeader.score} 分）仅差 ${gapToLeader} 分` : "可一键刷新实测分并展示实时徽章"}`}
+              </h2>
+              <p className="text-xs leading-relaxed text-slate-600">
+                {isEn
+                  ? `Run a live re-audit on ${item.domain} to generate a tailored, copy-paste /llms.txt, robots.txt & Schema.org JSON-LD remediation pack for free — or benchmark your own competitors side by side.`
+                  : `点击下方立即对 ${item.domain} 执行现场复测，系统将免费生成可直接部署的 /llms.txt、robots.txt 与 Schema.org JSON-LD 修复代码包，也支持同步对比你的核心竞品官网。`}
+              </p>
+              <div className="flex flex-wrap gap-2.5 pt-1 text-xs">
+                <Link
+                  href={claimAuditHref}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 font-bold text-white hover:bg-slate-800"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {isEn ? `Get Free Fix Pack for ${item.domain}` : `免费获取 ${item.domain} 修复代码包`}
+                </Link>
+                <Link
+                  href={isEn ? `/benchmarks?report=${item.category}` : `/benchmarks?report=${item.category}&lang=zh`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                >
+                  {isEn ? "View Full Industry Ranking →" : "查看本行业完整排名 →"}
+                </Link>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 lg:col-span-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-800">
+                  {isEn ? "Embed Live GEO Badge (README / Docs)" : "嵌入实时 GEO 评分徽章（文档 / GitHub）"}
+                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={badgeUrl} alt={`${item.name} Live GEO Badge`} height={20} />
+              </div>
+              <pre className="mt-2.5 overflow-x-auto rounded-lg border border-slate-200 bg-white p-2.5 font-mono text-[11px] leading-relaxed text-slate-700 select-all">
+                {badgeMarkdown}
+              </pre>
+              <p className="mt-2 text-[11px] text-slate-500">
+                {isEn
+                  ? "Select and copy the Markdown above to display an auto-updating badge linked to this live audit."
+                  : "选中复制上方 Markdown 代码，即可在官网文档、新闻稿或 GitHub README 展示自动更新的 GEO 实测徽章。"}
+              </p>
             </div>
           </div>
         </section>

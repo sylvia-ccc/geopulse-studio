@@ -710,6 +710,60 @@ const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
     title: "Siemens (89/100) vs Tesla (40/100): 2026 Industrial & EV AI Search Readiness Audit",
     keyword: "siemens vs tesla ai crawler readiness llms.txt benchmark 2026",
   },
+  {
+    slug: "cn-geo-platforms-otterly-vs-profound-audit-2026",
+    language: "zh",
+    leaderDomain: "otterly.ai",
+    challengerDomain: "tryprofound.com",
+    sectorLabel: "全球 GEO 与 AI 搜索监测平台",
+    title: "卖 GEO 的公司自己考几分？Otterly.AI（100 分）vs Profound（71 分）与全球 13 家平台实测",
+    keyword: "GEO 平台测评 Otterly Profound Peec AI llms.txt 2026",
+  },
+  {
+    slug: "cn-outbound-ecoflow-roborock-vs-dreame-temu-2026",
+    language: "zh",
+    leaderDomain: "ecoflow.com",
+    challengerDomain: "dreametech.com",
+    sectorLabel: "中国出海硬件与智能家居品牌",
+    title: "正浩 EcoFlow（100 分）与石头（97 分）vs 追觅（68 分）：中国出海硬件为何抢先上线 AI Agent 购物指南？",
+    keyword: "正浩 EcoFlow 石头科技 追觅 中国出海品牌 GEO llms.txt 2026",
+  },
+  {
+    slug: "cn-outbound-ev-xpeng-vs-nio-oneplus-2026",
+    language: "zh",
+    leaderDomain: "xpeng.com",
+    challengerDomain: "oneplus.com",
+    sectorLabel: "中国智能车与消费电子出海",
+    title: "小鹏汽车（94 分）vs 蔚来（76 分）与一加（40 分）：2026 出海科技官网 AI 搜索收录差距拆解",
+    keyword: "小鹏汽车 蔚来 一加 出海官网 AI 搜索收录 GEO 2026",
+  },
+  {
+    slug: "cn-outbound-ecommerce-shein-vs-temu-manus-2026",
+    language: "zh",
+    leaderDomain: "shein.com",
+    challengerDomain: "temu.com",
+    sectorLabel: "跨境电商与 AI 应用出海",
+    title: "SHEIN（78 分）vs Temu（17 分）与 Manus（58 分）：为什么出海大厂官网会被 AI 爬虫读成空白？",
+    keyword: "SHEIN Temu Manus 跨境电商官网 GEO AI 爬虫实测 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-geo-platforms-otterly-vs-profound-2026",
+    language: "en",
+    leaderDomain: "otterly.ai",
+    challengerDomain: "tryprofound.com",
+    sectorLabel: "GEO & AI Search Visibility Platforms",
+    title: "Do GEO Platforms Practice What They Preach? Otterly.AI (100) vs Profound (71) Live Audit",
+    keyword: "profound vs otterly ai geo platform llms.txt audit 2026",
+  },
+  {
+    slug: "ai-crawler-benchmark-replit-elevenlabs-vs-reddit-2026",
+    language: "en",
+    leaderDomain: "replit.com",
+    challengerDomain: "reddit.com",
+    sectorLabel: "Global Internet & AI Consumer Giants",
+    title: "Replit (95/100) & ElevenLabs (94/100) vs Reddit (6/100): How Global Internet Giants Split on AI Crawlers",
+    keyword: "replit elevenlabs reddit gptbot llms.txt ai crawler benchmark 2026",
+  },
 ];
 
 function formatObsRow(obs: BenchmarkSiteObservation, base: string, zh: boolean): string {
@@ -793,9 +847,10 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   ).slice(0, 3);
   const tableRows = [leader, challenger, ...peerRows].map((o) => formatObsRow(o, cleanBase, zh));
 
+  const totalSites = BENCHMARK_OBSERVATIONS.length;
   const capsule = zh
-    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 80 家 10 大行业真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
-    : `In WorkAgent GEO's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across 80 flagship websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
+    ? `基于 ${BENCHMARK_SNAPSHOT_DATE} WorkAgent GEO 开源引擎对 ${totalSites} 家 13 大行业真实官网的统一实测，在「${nextSpec.sectorLabel}」赛道中，${leader.name}（${leader.score}/100，${leader.hasLlmsTxt ? "已部署" : "未部署"} /llms.txt、${leader.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）领先 ${challenger.name}（${challenger.score}/100，${challenger.hasLlmsTxt ? "已部署" : "缺失"} /llms.txt、${challenger.hasJsonLd ? "已嵌入" : "缺失"} JSON-LD）达 ${leader.score - challenger.score} 分。所有指标均支持在公开检测页一键现场复测。`
+    : `In WorkAgent GEO's reproducible ${BENCHMARK_SNAPSHOT_DATE} live HTTP benchmark across ${totalSites} flagship websites (${nextSpec.sectorLabel}), ${leader.name} (${leader.score}/100, /llms.txt: ${leader.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${leader.hasJsonLd ? "Yes" : "No"}) scored ${leader.score - challenger.score} points ahead of ${challenger.name} (${challenger.score}/100, /llms.txt: ${challenger.hasLlmsTxt ? "Yes" : "No"}, JSON-LD: ${challenger.hasJsonLd ? "Yes" : "No"}). Every row is independently verifiable via 1-click live re-audit.`;
 
   const auditLink = `${cleanBase}/audit?${zh ? "" : "lang=en&"}utm_source=zero_token_spotlight&utm_campaign=${encodeURIComponent(nextSpec.slug)}`;
   const benchLink = `${cleanBase}/benchmarks${zh ? "?lang=zh" : ""}`;
@@ -803,7 +858,7 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   const markdown = zh
     ? `## 一、实测背景：为什么同赛道的官网 AI 可见度分能差出 ${leader.score - challenger.score} 分？
 
-我们在 **${BENCHMARK_SNAPSHOT_DATE}** 使用 MIT 开源的 WorkAgent GEO 检测引擎，对 60 家全球真实网站执行了统一口径的实时 HTTP 扫描。本文聚焦「**${nextSpec.sectorLabel}**」赛道，用可现场复测的一手数据拆解 **${leader.name}（${leader.score}/100）** 与 **${challenger.name}（${challenger.score}/100）** 的技术底座差异。
+我们在 **${BENCHMARK_SNAPSHOT_DATE}** 使用 MIT 开源的 WorkAgent GEO 检测引擎，对 ${totalSites} 家全球真实网站执行了统一口径的实时 HTTP 扫描。本文聚焦「**${nextSpec.sectorLabel}**」赛道，用可现场复测的一手数据拆解 **${leader.name}（${leader.score}/100）** 与 **${challenger.name}（${challenger.score}/100）** 的技术底座差异。
 
 > 注：本评分衡量的是根域名公开页面的技术可读性配置（\`robots.txt\` 爬虫放行、\`/llms.txt\`、\`/sitemap.xml\`、Schema JSON-LD 与首屏 SSR HTML），不代表品牌知名度或商业体量，也不构成搜索排名保证。
 
@@ -813,7 +868,7 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
 | --- | --- | --- | --- | --- | --- | --- |
 ${tableRows.join("\n")}
 
-完整 60 家跨行业实测总榜（含公开 JSON 数据集）：[点击查看 60 站行业实测报告](${benchLink})
+完整 ${totalSites} 家跨行业实测总榜（含公开 JSON 数据集）：[点击查看 ${totalSites} 站行业实测报告](${benchLink})
 
 ## 三、从 ${leader.name} 与 ${challenger.name} 的对比中，普通企业可直接抄作业的 3 步修复
 
@@ -826,7 +881,7 @@ ${tableRows.join("\n")}
 想知道你的官网在 DeepSeek、豆包、ChatGPT Search 眼中的真实技术得分？打开 [WorkAgent GEO 免费 30 秒官网体检](${auditLink})，输入域名即可查看逐项得分，并一键把专属可复制 \`robots.txt\` + \`/llms.txt\` 修复代码包秒发到你的邮箱。`
     : `## 1. Why Technical AI Crawler Readiness Varies by ${leader.score - challenger.score} Points Inside ${nextSpec.sectorLabel}
 
-On **${BENCHMARK_SNAPSHOT_DATE}**, we ran WorkAgent GEO's open-source HTTP auditor across 60 live root domains. Within **${nextSpec.sectorLabel}**, **${leader.name} (${leader.score}/100)** and **${challenger.name} (${challenger.score}/100)** show how concrete root-level technical choices affect machine readability.
+On **${BENCHMARK_SNAPSHOT_DATE}**, we ran WorkAgent GEO's open-source HTTP auditor across ${totalSites} live root domains. Within **${nextSpec.sectorLabel}**, **${leader.name} (${leader.score}/100)** and **${challenger.name} (${challenger.score}/100)** show how concrete root-level technical choices affect machine readability.
 
 > Scope note: Scores reflect observable technical signals (\`robots.txt\` bot permissions, \`/llms.txt\`, \`/sitemap.xml\`, Schema.org JSON-LD, and server-rendered HTML) at snapshot time — not brand authority or guaranteed AI rankings.
 
@@ -836,7 +891,7 @@ On **${BENCHMARK_SNAPSHOT_DATE}**, we ran WorkAgent GEO's open-source HTTP audit
 | --- | --- | --- | --- | --- | --- | --- |
 ${tableRows.join("\n")}
 
-Explore all 60 websites & open JSON dataset: [60-Site AI Crawler Benchmark](${benchLink})
+Explore all ${totalSites} websites & open JSON dataset: [${totalSites}-Site AI Crawler Benchmark](${benchLink})
 
 ## 3. 3 Practical Remediation Steps Any Team Can Ship Today
 

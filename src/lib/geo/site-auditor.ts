@@ -152,22 +152,56 @@ export function extractJsonLdTypes(html: string): string[] {
   return Array.from(types);
 }
 
-async function safeFetchText(url: string, timeoutMs = 10000): Promise<{ ok: boolean; status: number; text: string; ms: number }> {
+async function safeFetchText(
+  url: string,
+  timeoutMs = 10000
+): Promise<{ ok: boolean; status: number; contentType: string; text: string; ms: number }> {
   const start = Date.now();
   try {
     const res = await fetch(url, {
       headers: {
-        "User-Agent": "GeoPulse-AuditBot/2.0 (+https://geopulse.studio)",
+        "User-Agent": "GeoPulse-AuditBot/2.0 (+https://geo.workagentpro.com)",
         Accept: "text/html,text/plain,application/xml,*/*",
       },
       redirect: "follow",
       signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await res.text();
-    return { ok: res.ok, status: res.status, text: text.slice(0, 250_000), ms: Date.now() - start };
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    return {
+      ok: res.ok,
+      status: res.status,
+      contentType,
+      text: text.slice(0, 250_000),
+      ms: Date.now() - start,
+    };
   } catch {
-    return { ok: false, status: 0, text: "", ms: Date.now() - start };
+    return { ok: false, status: 0, contentType: "", text: "", ms: Date.now() - start };
   }
+}
+
+function isValidPlainTextLlms(
+  res: { ok: boolean; contentType: string; text: string },
+  minLen: number
+): boolean {
+  if (!res.ok) return false;
+  const trimmed = res.text.trim();
+  if (trimmed.length <= minLen) return false;
+  if (res.contentType.includes("text/html") || res.contentType.includes("application/xhtml")) {
+    return false;
+  }
+  const head = trimmed.slice(0, 200).toLowerCase();
+  if (
+    head.startsWith("<!doctype") ||
+    head.startsWith("<html") ||
+    head.startsWith("<head") ||
+    head.startsWith("<a id=\"a-link\"") ||
+    head.includes("waf_block_deny") ||
+    /^<(?:div|body|script|meta|title)\b/.test(head)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export async function runLiveSiteGeoAudit(rawUrl: string): Promise<SiteGeoAuditResult> {
@@ -202,15 +236,12 @@ export async function runLiveSiteGeoAudit(rawUrl: string): Promise<SiteGeoAuditR
   const wordCount = plainText.replace(/\s+/g, "").length;
   const isSsrRich = wordCount >= 220;
 
-  const hasRobotsTxt = robotsRes.ok && robotsRes.text.trim().length > 10;
-  const hasLlmsTxt =
-    llmsRes.ok &&
-    llmsRes.text.trim().length > 30 &&
-    !llmsRes.text.trim().toLowerCase().startsWith("<!doctype html");
-  const hasLlmsFullTxt =
-    llmsFullRes.ok &&
-    llmsFullRes.text.trim().length > 60 &&
-    !llmsFullRes.text.trim().toLowerCase().startsWith("<!doctype html");
+  const hasRobotsTxt =
+    robotsRes.ok &&
+    robotsRes.text.trim().length > 10 &&
+    !robotsRes.contentType.includes("text/html");
+  const hasLlmsTxt = isValidPlainTextLlms(llmsRes, 30);
+  const hasLlmsFullTxt = isValidPlainTextLlms(llmsFullRes, 60);
   const hasSitemapXml =
     sitemapRes.ok && /<(urlset|sitemapindex)\b/i.test(sitemapRes.text);
 

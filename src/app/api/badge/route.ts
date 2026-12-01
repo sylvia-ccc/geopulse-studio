@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderGeoBadgeSvg } from "@/lib/geo/badge";
+import { findBenchmarkByDomain } from "@/lib/geo/benchmarks-dataset";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const rawScore = Number(sp.get("score") ?? 0);
-  const grade = sp.get("grade") || undefined;
-  const label = sp.get("label") || "GEO Readiness";
+  const domain = sp.get("domain")?.trim() || "";
+  const benchmark = domain ? findBenchmarkByDomain(domain) : null;
+  const scoreParam = sp.get("score");
+  const rawScore =
+    scoreParam !== null && scoreParam !== ""
+      ? Number(scoreParam)
+      : benchmark
+        ? benchmark.score
+        : 0;
+  const grade = sp.get("grade") || benchmark?.grade || undefined;
+  const label = sp.get("label") || "WorkAgent GEO";
 
   const svg = renderGeoBadgeSvg({
     score: Number.isFinite(rawScore) ? rawScore : 0,

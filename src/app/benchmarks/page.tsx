@@ -24,20 +24,24 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/benchmarks" },
-  title: "2026 Cross-Industry AI Search Readiness Index: 80 Global Leaders Audited",
+  title: "2026 Cross-Industry AI Search Readiness Index: 122 Global Leaders Audited",
   description:
-    "Live reproducible 10-industry AI crawler & /llms.txt benchmark of 80 flagship websites across AI/SaaS, Cultural Creative (POP MART, LEGO, MoMA), Consumer Hardware/DTC (Anker 95, DJI 61), EV/Manufacturing (Siemens 89, BYD 53, Tesla 40), and EdTech/Services.",
+    "Live reproducible 13-industry AI crawler & /llms.txt benchmark of 122 flagship websites across GEO Platforms (Otterly 100, Profound 71), China Outbound Brands (EcoFlow 100, Roborock 97, XPeng 94, SHEIN 78, Temu 17), Global Internet (Replit 95, Reddit 6), AI/SaaS, Cultural Creative, EV, and EdTech.",
   keywords: [
     "WorkAgent GEO benchmark 2026",
+    "GEO platform benchmark Otterly Profound Peec",
+    "China outbound brand GEO EcoFlow Roborock SHEIN Temu",
     "llms.txt adoption rate 2026",
-    "AI crawler benchmark 80 websites",
-    "Anker Siemens Tesla BYD POP MART GEO audit",
-    "DeepSeek Kimi SiliconFlow GEO audit",
+    "AI crawler benchmark 122 websites",
+    "中国出海品牌 GEO 排名 2026",
     "AI search readiness index",
   ],
 };
 
 const CATEGORY_LABELS: Record<BenchmarkCategory, { en: string; zh: string }> = {
+  geo_platforms: { en: "GEO & AI Search Vendor", zh: "GEO / AI 搜索平台" },
+  china_outbound: { en: "China Outbound Brand", zh: "中国出海标杆品牌" },
+  global_internet: { en: "Global Internet & AI App", zh: "全球热门互联网" },
   ai_dev: { en: "AI & Dev Platform", zh: "全球 AI 与开发平台" },
   cn_ai: { en: "China & Open-Weight AI", zh: "国产与开源 AI 模型" },
   ecommerce_growth: { en: "E-Commerce & Growth SaaS", zh: "跨境增长与支付 SaaS" },
@@ -95,8 +99,8 @@ export default async function BenchmarksPage({
     "@graph": [
       {
         "@type": "Dataset",
-        name: "2026 AI Crawler Readiness & /llms.txt Adoption Benchmark (30 AI SaaS & SEO Agencies)",
-        description: `Reproducible live HTTP audit of ${summary.sampleSize} public AI, SaaS, and SEO agency websites conducted on ${BENCHMARK_SNAPSHOT_DATE}. Observed ${summary.llmsTxtPercent}% /llms.txt adoption, ${summary.jsonLdPercent}% Schema.org JSON-LD presence, and ${summary.averageScore}/100 average technical readiness score.`,
+        name: `2026 Cross-Industry AI Crawler Readiness & /llms.txt Benchmark (${BENCHMARK_OBSERVATIONS.length} Flagship Websites)`,
+        description: `Reproducible live HTTP audit of ${summary.sampleSize} public websites across ${BENCHMARK_REPORTS.length - 1} industries conducted on ${BENCHMARK_SNAPSHOT_DATE}. Observed ${summary.llmsTxtPercent}% /llms.txt adoption, ${summary.jsonLdPercent}% Schema.org JSON-LD presence, and ${summary.averageScore}/100 average technical readiness score.`,
         url: `${baseUrl}/benchmarks`,
         datePublished: BENCHMARK_SNAPSHOT_DATE,
         dateModified: BENCHMARK_SNAPSHOT_DATE,
@@ -235,8 +239,8 @@ export default async function BenchmarksPage({
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-extrabold text-slate-900">
               {isEn
-                ? "Browse 7 Live-Audited Vertical Reports (60 Websites Total):"
-                : "切换查看 7 份不同行业官网实测专项报告（共 60 家真实官网）："}
+                ? `Browse ${BENCHMARK_REPORTS.length - 1} Live-Audited Industry Reports (${BENCHMARK_OBSERVATIONS.length} Flagship Websites Total):`
+                : `切换查看 ${BENCHMARK_REPORTS.length - 1} 份跨行业官网实测专项报告（共 ${BENCHMARK_OBSERVATIONS.length} 家真实官网）：`}
             </span>
             <Link
               href={isEn ? "/audit?lang=en" : "/audit"}
@@ -293,8 +297,8 @@ export default async function BenchmarksPage({
               label: isEn ? "Explicit AI Bot Blocks" : "明确拦截 AI 训练爬虫",
               value: `${summary.gptBotBlockedCount}/${summary.sampleSize}`,
               sub: isEn
-                ? "Canva (24) & Figma (48) explicitly block GPTBot & ClaudeBot"
-                : "Canva（24分）与 Figma（48分）明确拦截 GPTBot/ClaudeBot",
+                ? "Reddit (6), Spotify (23), Canva (24), Figma (48) & Airbnb (53) block GPTBot"
+                : "Reddit（6）、Spotify（23）、Canva（24）、Figma（48）与 Airbnb（53）明确拦截 GPTBot",
             },
           ].map((kpi) => (
             <div key={kpi.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
