@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import { getArticleById, getBrandById } from "@/lib/db";
 import { convertForChannel } from "@/lib/geo/generator";
 import {
@@ -12,13 +13,13 @@ import {
 import type { PublishChannelType } from "@/types/geo";
 
 function forbiddenAdmin() {
-  return NextResponse.json({ error: "仅管理员可审核代发工单" }, { status: 403 });
+  return forbiddenAdminPermissionResponse("内容安全复核与代发工单");
 }
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "orders")) return forbiddenAdmin();
 
   const exportOrderId = req.nextUrl.searchParams.get("exportOrderId");
   if (exportOrderId) {
@@ -57,7 +58,7 @@ const actionSchema = z.object({
 export async function PATCH(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "orders")) return forbiddenAdmin();
 
   const body = await req.json();
   const parsed = actionSchema.safeParse(body);

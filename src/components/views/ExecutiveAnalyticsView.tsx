@@ -4,14 +4,33 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   Bot,
+  Check,
   CreditCard,
+  Flame,
   Globe2,
+  Lightbulb,
   Loader2,
+  PlusCircle,
   RefreshCw,
   Send,
+  Sparkles,
   TrendingUp,
   Users,
 } from "lucide-react";
+
+interface TopicSuggestion {
+  titleHint: string;
+  keyword: string;
+  language: "zh" | "en";
+  archetype:
+    | "comparison_matrix"
+    | "category_guide"
+    | "buyers_checklist"
+    | "howto_playbook"
+    | "faq_hub"
+    | "case_benchmark";
+  reason: string;
+}
 
 interface AnalyticsData {
   days: number;
@@ -36,6 +55,7 @@ interface AnalyticsData {
     stripePaidOrders: number;
     stripeRevenueUsd: number;
     payingCustomers: number;
+    queuedTopicsCount?: number;
   };
   indexing: {
     publishedArticles: number;
@@ -56,6 +76,57 @@ interface AnalyticsData {
       hitRate: number;
     };
   };
+  funnel?: {
+    stages: Array<{
+      id: string;
+      label: string;
+      count: number;
+      conversionPct: number | null;
+      detail: string;
+    }>;
+    biggestBottleneckHint: string;
+  };
+  winningArticles?: Array<{
+    articleId: string;
+    slug: string;
+    title: string;
+    geoScore: number;
+    targetKeyword: string;
+    language: "zh" | "en";
+    archetype: string;
+    humanViews: number;
+    crawlerHits: number;
+    distinctBots: number;
+    publishedChannels: number;
+    topicClusterId: string;
+    topicClusterLabel: string;
+    replicationScore: number;
+    suggestedFollowUp: TopicSuggestion;
+  }>;
+  topicClusters?: Array<{
+    id: string;
+    label: string;
+    articleCount: number;
+    totalHumanViews: number;
+    avgHumanViews: number;
+    totalCrawlerHits: number;
+    recommendedAction: string;
+    nextTopicSuggestion: TopicSuggestion;
+  }>;
+  channelRoi?: Array<{
+    channel: string;
+    visits: number;
+    audits: number;
+    leads: number;
+    auditRatePct: number;
+  }>;
+  recentAuditedSites?: Array<{
+    domain: string;
+    score: number | null;
+    locale: string;
+    source: string;
+    createdAt: string;
+  }>;
   dailySeries: Array<{
     date: string;
     total: number;
@@ -110,13 +181,17 @@ interface AnalyticsData {
 
 interface Props {
   onNotify: (msg: string, type?: "success" | "error") => void;
+  canQueueTopics?: boolean;
+  onTopicQueued?: () => Promise<void>;
 }
 
-export function ExecutiveAnalyticsView({ onNotify }: Props) {
+export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopicQueued }: Props) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [pushingIndexNow, setPushingIndexNow] = useState(false);
+  const [queueingKey, setQueueingKey] = useState<string | null>(null);
+  const [queuedKeys, setQueuedKeys] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -147,6 +222,32 @@ export function ExecutiveAnalyticsView({ onNotify }: Props) {
       onNotify(err instanceof Error ? err.message : "IndexNow 推送失败", "error");
     } finally {
       setPushingIndexNow(false);
+    }
+  };
+
+  const handleQueueSimilarTopic = async (key: string, suggestion: TopicSuggestion) => {
+    setQueueingKey(key);
+    try {
+      const res = await fetch("/api/cron/autopilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_topic",
+          titleHint: suggestion.titleHint,
+          keyword: suggestion.keyword,
+          language: suggestion.language,
+          archetype: suggestion.archetype,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "加入自动追发队列失败");
+      setQueuedKeys((prev) => ({ ...prev, [key]: true }));
+      onNotify(`已加入自动追发队列：《${suggestion.titleHint}》（下次全自动发文将优先执行）`);
+      if (onTopicQueued) await onTopicQueued();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "加入自动追发队列失败", "error");
+    } finally {
+      setQueueingKey(null);
     }
   };
 
@@ -292,6 +393,316 @@ export function ExecutiveAnalyticsView({ onNotify }: Props) {
           </div>
         </div>
       </div>
+
+      {/* 5-Stage Conversion Funnel & Bottleneck Diagnosis */}
+      {data.funnel && (
+        <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/50 via-white to-emerald-50/40 p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                获客全链路转化漏斗（近 {days} 天实测）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-600">
+                从文章自然阅读 → 30 秒免费官网体检 → 注册 → 留资 → Stripe 首单，直接定位掉队环节
+              </p>
+            </div>
+            {typeof overview.queuedTopicsCount === "number" && (
+              <span className="rounded-full bg-indigo-100 px-3 py-1 text-[11px] font-bold text-indigo-800">
+                自动追发待发队列：{overview.queuedTopicsCount} 篇
+              </span>
+            )}
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {data.funnel.stages.map((stage) => (
+              <div key={stage.id} className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
+                <div className="text-[11px] font-bold text-slate-500">{stage.label}</div>
+                <div className="mt-1.5 flex items-baseline justify-between">
+                  <span className="text-2xl font-black text-slate-900">{stage.count}</span>
+                  {stage.conversionPct !== null && (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      {stage.conversionPct}%
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-[10px] text-slate-400">{stage.detail}</div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>当前最优增长动作：</strong>
+              {data.funnel.biggestBottleneckHint}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Winning Articles & One-Click Topic Replication Engine */}
+      {data.winningArticles && data.winningArticles.length > 0 && (
+        <div className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+                <Flame className="h-4 w-4 text-orange-500" />
+                爆款文章线索 · 一键追发同类高转化文章（近 {days} 天）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                系统自动把「人工浏览量最多 + AI 爬虫抓取最频繁」的文章排在最前，点击右侧按钮直接将同系列追投选题加入自动发文队列。
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 text-slate-500">
+                <tr>
+                  <th className="py-2 pr-3">爆款文章 / 话题簇</th>
+                  <th className="py-2 pr-2 text-right">人工浏览</th>
+                  <th className="py-2 pr-2 text-right">AI 爬虫抓取</th>
+                  <th className="py-2 pr-2 text-right">覆盖渠道</th>
+                  <th className="py-2 pr-3">推荐继续追发同类选题</th>
+                  <th className="py-2 text-right">动作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.winningArticles.slice(0, 8).map((art) => {
+                  const qKey = `art:${art.articleId}`;
+                  const isQueued = Boolean(queuedKeys[qKey]);
+                  return (
+                    <tr key={art.articleId} className="align-top">
+                      <td className="max-w-xs py-2.5 pr-3">
+                        <a
+                          href={`/p/${art.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="line-clamp-2 font-bold text-slate-900 hover:text-indigo-600"
+                        >
+                          {art.title}
+                        </a>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                            {art.topicClusterLabel}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-400">
+                            GEO {art.geoScore}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-2 text-right">
+                        <span className="text-sm font-black text-indigo-700">{art.humanViews}</span>
+                      </td>
+                      <td className="py-2.5 pr-2 text-right">
+                        <div className="font-bold text-emerald-700">{art.crawlerHits}</div>
+                        <div className="text-[10px] text-slate-400">{art.distinctBots} 引擎</div>
+                      </td>
+                      <td className="py-2.5 pr-2 text-right font-semibold text-slate-700">
+                        {art.publishedChannels > 0 ? `${art.publishedChannels} 端` : "主站"}
+                      </td>
+                      <td className="max-w-xs py-2.5 pr-3">
+                        <div className="font-semibold text-slate-800">
+                          {art.suggestedFollowUp.titleHint}
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-slate-500">
+                          {art.suggestedFollowUp.reason}
+                        </div>
+                      </td>
+                      <td className="py-2.5 text-right">
+                        {canQueueTopics ? (
+                          <button
+                            type="button"
+                            disabled={queueingKey === qKey || isQueued}
+                            onClick={() => void handleQueueSimilarTopic(qKey, art.suggestedFollowUp)}
+                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                              isQueued
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
+                            }`}
+                          >
+                            {queueingKey === qKey ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : isQueued ? (
+                              <Check className="h-3 w-3" />
+                            ) : (
+                              <PlusCircle className="h-3 w-3" />
+                            )}
+                            {isQueued ? "已入追发队列" : "+ 追发类似爆款"}
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">仅查看</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Topic Clusters ROI Cards */}
+          {data.topicClusters && data.topicClusters.length > 0 && (
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="text-xs font-bold text-slate-800">
+                话题簇 ROI 排行（哪些方向平均阅读最高，最值得继续深挖）
+              </div>
+              <div className="mt-2.5 grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {data.topicClusters.map((c) => {
+                  const cKey = `cluster:${c.id}`;
+                  const isQueued = Boolean(queuedKeys[cKey]);
+                  return (
+                    <div
+                      key={c.id}
+                      className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-3.5"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900">{c.label}</span>
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-700 shadow-2xs">
+                            均读 {c.avgHumanViews}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-3 text-[11px] text-slate-600">
+                          <span>已发 {c.articleCount} 篇</span>
+                          <span>总阅读 <strong className="text-indigo-700">{c.totalHumanViews}</strong></span>
+                          <span>爬虫 <strong className="text-emerald-700">{c.totalCrawlerHits}</strong></span>
+                        </div>
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                          {c.recommendedAction}
+                        </p>
+                      </div>
+                      {canQueueTopics && (
+                        <button
+                          type="button"
+                          disabled={queueingKey === cKey || isQueued}
+                          onClick={() => void handleQueueSimilarTopic(cKey, c.nextTopicSuggestion)}
+                          className={`mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition ${
+                            isQueued
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"
+                          }`}
+                        >
+                          {isQueued ? <Check className="h-3 w-3" /> : <PlusCircle className="h-3 w-3" />}
+                          {isQueued ? "已加入追发池" : `按此方向追发 1 篇 (${c.nextTopicSuggestion.language.toUpperCase()})`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Channel ROI & Real Audited External Domains */}
+      {((data.channelRoi && data.channelRoi.length > 0) ||
+        (data.recentAuditedSites && data.recentAuditedSites.length > 0)) && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-sm font-bold text-slate-900">
+              各推广渠道实际引流与体检转化排行（近 {days} 天）
+            </h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              基于独立 utm_source 与自然来路归因，直观对比哪个外部平台带来最多体检用户
+            </p>
+            {data.channelRoi && data.channelRoi.length > 0 ? (
+              <div className="mt-3 max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="py-2 pr-2">渠道名称</th>
+                      <th className="py-2 pr-2 text-right">访问</th>
+                      <th className="py-2 pr-2 text-right">免费体检</th>
+                      <th className="py-2 text-right">体检转化率</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.channelRoi.map((ch) => (
+                      <tr key={ch.channel}>
+                        <td className="py-2 pr-2 font-semibold text-slate-900">{ch.channel}</td>
+                        <td className="py-2 pr-2 text-right font-bold text-slate-700">{ch.visits}</td>
+                        <td className="py-2 pr-2 text-right font-bold text-emerald-700">{ch.audits}</td>
+                        <td className="py-2 text-right font-semibold text-indigo-700">
+                          {ch.auditRatePct}%
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-slate-400">暂无渠道引流归因记录。</p>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <h2 className="text-sm font-bold text-slate-900">
+              最近真实用户体检过的外部官网线索（{data.recentAuditedSites?.length || 0}）
+            </h2>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              实时掌握哪些公司和行业正在测自己的 AI 收录分，用来反哺下一批行业定向选题
+            </p>
+            {data.recentAuditedSites && data.recentAuditedSites.length > 0 ? (
+              <div className="mt-3 max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th className="py-2 pr-2">被测官网域名</th>
+                      <th className="py-2 pr-2 text-right">AI 收录分</th>
+                      <th className="py-2 pr-2">引流来源</th>
+                      <th className="py-2 text-right">时间</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.recentAuditedSites.slice(0, 15).map((site, idx) => (
+                      <tr key={`${site.domain}-${idx}`}>
+                        <td className="py-2 pr-2 font-mono font-bold text-indigo-700">
+                          <a
+                            href={`/audit?url=${encodeURIComponent(`https://${site.domain}`)}&auto=1`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:underline"
+                          >
+                            {site.domain}
+                          </a>
+                        </td>
+                        <td className="py-2 pr-2 text-right">
+                          {site.score !== null ? (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                site.score >= 80
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : site.score >= 55
+                                    ? "bg-amber-50 text-amber-800"
+                                    : "bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {site.score}/100
+                            </span>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                        <td className="py-2 pr-2 text-[11px] text-slate-600">{site.source}</td>
+                        <td className="py-2 text-right text-[10px] text-slate-400">
+                          {new Date(site.createdAt).toLocaleDateString("zh-CN")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-slate-400">
+                当前周期暂无外部官网体检记录，首页首屏体检入口上线后将自动汇总在这里。
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 14-Day Visual Daily Trend */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">

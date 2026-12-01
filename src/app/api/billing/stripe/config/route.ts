@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import { listPaymentWebhookEvents } from "@/lib/payment-webhooks";
 import {
   provisionStripeCatalog,
@@ -13,12 +14,11 @@ export const dynamic = "force-dynamic";
 
 async function requireAdmin(req: NextRequest) {
   const user = await requireAuthUser(req);
-  if (!user || user.role !== "admin" || user.email === "demo@geopulse.ai") return null;
+  if (!user || !hasAdminPermission(user, "billing")) return null;
   return user;
 }
 
-const forbidden = () =>
-  NextResponse.json({ error: "Stripe 收款配置仅限站点管理员操作" }, { status: 403 });
+const forbidden = () => forbiddenAdminPermissionResponse("收款与兑换码配置");
 
 export async function GET(req: NextRequest) {
   if (!(await requireAdmin(req))) return forbidden();

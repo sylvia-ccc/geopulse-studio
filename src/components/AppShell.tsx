@@ -22,6 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type {
+  AdminPermission,
   BrandProfile,
   CitationCheck,
   CommercialSiteSettings,
@@ -50,6 +51,8 @@ interface MeResponse {
     name: string;
     company: string;
     role: UserRole;
+    isSuperAdmin?: boolean;
+    adminPermissions?: AdminPermission[];
     plan: PlanTier;
     planExpiresAt: string | null;
     creditsBalance: number;
@@ -523,7 +526,14 @@ export function AppShell() {
           {tab === "audit" && <SiteAuditView brands={brands} onNotify={notify} />}
 
           {tab === "admin" && me.user.role === "admin" && (
-            <AdminView onRefreshGlobal={refreshAll} onNotify={notify} />
+            <AdminView
+              currentUser={{
+                isSuperAdmin: me.user.isSuperAdmin,
+                adminPermissions: me.user.adminPermissions,
+              }}
+              onRefreshGlobal={refreshAll}
+              onNotify={notify}
+            />
           )}
 
           {tab === "settings" && (

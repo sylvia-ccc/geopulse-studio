@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import {
   createPlatformAccount,
   deletePlatformAccount,
@@ -9,13 +10,13 @@ import {
 } from "@/lib/marketplace";
 
 function forbiddenAdmin() {
-  return NextResponse.json({ error: "仅管理员可管理平台矩阵账号池" }, { status: 403 });
+  return forbiddenAdminPermissionResponse("官方发布渠道管理");
 }
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "channels")) return forbiddenAdmin();
   return NextResponse.json({ accounts: listPlatformAccounts(true) });
 }
 
@@ -57,7 +58,7 @@ const createSchema = z.object({
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "channels")) return forbiddenAdmin();
 
   const body = await req.json();
   const parsed = createSchema.safeParse(body);
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "channels")) return forbiddenAdmin();
 
   const body = (await req.json()) as {
     id?: string;
@@ -109,7 +110,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "channels")) return forbiddenAdmin();
 
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "缺少 id" }, { status: 400 });

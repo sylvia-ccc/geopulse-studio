@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
 import {
+  forbiddenAdminPermissionResponse,
+  hasAdminPermission,
+  hasAnyAdminPermission,
+} from "@/lib/admin-permissions";
+import {
   createRedemptionCodes,
   getAdminPlatformStats,
   listAllUsersForAdmin,
@@ -9,19 +14,20 @@ import {
   revokeRedemptionCode,
 } from "@/lib/db";
 
-function forbiddenAdmin() {
-  return NextResponse.json({ error: "仅平台管理员可访问运营后台" }, { status: 403 });
-}
-
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAnyAdminPermission(user, ["billing", "users", "team_manage"])) {
+    return forbiddenAdminPermissionResponse("商业运营与用户管理");
+  }
+
+  const canSeeUsers = hasAnyAdminPermission(user, ["users", "team_manage"]);
+  const canSeeCodes = hasAdminPermission(user, "billing");
 
   return NextResponse.json({
     stats: getAdminPlatformStats(),
-    users: listAllUsersForAdmin(),
-    codes: listRedemptionCodes(),
+    users: canSeeUsers ? listAllUsersForAdmin() : [],
+    codes: canSeeCodes ? listRedemptionCodes() : [],
   });
 }
 
@@ -37,7 +43,9 @@ const createCodeSchema = z.object({
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "billing")) {
+    return forbiddenAdminPermissionResponse("收款与兑换码配置");
+  }
 
   const body = await req.json();
   const parsed = createCodeSchema.safeParse(body);
@@ -52,7 +60,9 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") return forbiddenAdmin();
+  if (!hasAdminPermission(user, "billing")) {
+    return forbiddenAdminPermissionResponse("收款与兑换码配置");
+  }
 
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ error: "缺少 id" }, { status: 400 });

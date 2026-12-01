@@ -318,6 +318,7 @@ export async function submitDistributionOrder(params: {
   account: PlatformAccountWithSecret;
   customerNote?: string;
   baseUrl: string;
+  adminFreeOps?: boolean;
 }): Promise<
   | { ok: true; order: DistributionOrder; balanceAfter: number }
   | { ok: false; error: string }
@@ -326,6 +327,7 @@ export async function submitDistributionOrder(params: {
   if (!actor) return { ok: false, error: "用户不存在" };
   const brand = getBrandById(params.article.brandId);
   const isAdmin = actor.role === "admin";
+  const waiveCredits = Boolean(isAdmin && params.adminFreeOps);
 
   // 0. Mandatory pre-dispatch content safety check (BEFORE charging credits)
   const safety = inspectGeoArticleSafety(params.article, {
@@ -340,21 +342,27 @@ export async function submitDistributionOrder(params: {
   const forceAdminReview = requiresAdminReviewForChannel(actor.role, params.account.platformType);
   const orderId = newId("ord");
   const now = new Date().toISOString();
+  const effectiveCost = waiveCredits ? 0 : params.account.creditCost;
 
-  // 1. Charge credits atomically
-  const charge = adjustUserCredits({
-    userId: params.userId,
-    delta: -params.account.creditCost,
-    reason: `托管代发：${params.account.name}（${params.article.title.slice(0, 24)}）`,
-    refId: orderId,
-  });
+  // 1. Charge credits atomically (0 for authorized admin own-channel ops)
+  const charge =
+    effectiveCost > 0
+      ? adjustUserCredits({
+          userId: params.userId,
+          delta: -effectiveCost,
+          reason: `托管代发：${params.account.name}（${params.article.title.slice(0, 24)}）`,
+          refId: orderId,
+        })
+      : { ok: true as const, balanceAfter: actor.creditsBalance ?? 0 };
   if (!charge.ok) {
     return { ok: false, error: charge.error };
   }
 
   const initialAdminNote = forceAdminReview
     ? "合规安全复核中：该平台官方自有渠道对非管理员账号开启人工审核，通过后发出，驳回自动全额退还积分"
-    : "";
+    : waiveCredits
+      ? "管理员自有官方通道运营免扣积分"
+      : "";
 
   getDb()
     .prepare(
@@ -371,7 +379,7 @@ export async function submitDistributionOrder(params: {
       params.account.name,
       params.account.platformType,
       forceAdminReview ? "managed_review" : params.account.deliveryMode,
-      params.account.creditCost,
+      effectiveCost,
       (params.customerNote || "").trim(),
       initialAdminNote,
       now,
@@ -413,12 +421,14 @@ export async function submitDistributionOrder(params: {
     }
 
     // Auto dispatch failed -> refund credits automatically so customer never loses money!
-    const refund = adjustUserCredits({
-      userId: params.userId,
-      delta: params.account.creditCost,
-      reason: `自动发布失败自动退款：${params.account.name}`,
-      refId: orderId,
-    });
+    if (effectiveCost > 0) {
+      adjustUserCredits({
+        userId: params.userId,
+        delta: effectiveCost,
+        reason: `自动发布失败自动退款：${params.account.name}`,
+        refId: orderId,
+      });
+    }
     getDb()
       .prepare(
         `UPDATE distribution_orders SET status = 'failed', admin_note = ?, updated_at = ? WHERE id = ?`
@@ -427,7 +437,10 @@ export async function submitDistributionOrder(params: {
 
     return {
       ok: false,
-      error: `自动发布通道返回异常（已自动全额退还 ${params.account.creditCost} 积分）：${dispatch.error}${refund.ok ? "" : ""}`,
+      error:
+        effectiveCost > 0
+          ? `自动发布通道返回异常（已自动全额退还 ${effectiveCost} 积分）：${dispatch.error}`
+          : `自动发布通道返回异常：${dispatch.error}`,
     };
   }
 
@@ -456,6 +469,7 @@ export async function submitGlobalBlastOrder(params: {
   accounts: PlatformAccountWithSecret[];
   customerNote?: string;
   baseUrl: string;
+  adminFreeOps?: boolean;
 }): Promise<
   | {
       ok: true;
@@ -477,6 +491,7 @@ export async function submitGlobalBlastOrder(params: {
   const actor = findUserById(params.userId);
   if (!actor) return { ok: false, error: "用户不存在" };
   const isAdmin = actor.role === "admin";
+  const waiveCredits = Boolean(isAdmin && params.adminFreeOps);
   const brand = getBrandById(params.article.brandId);
 
   // Mandatory pre-dispatch content safety check BEFORE charging credits
@@ -500,21 +515,26 @@ export async function submitGlobalBlastOrder(params: {
     };
   }
 
-  const originalCost = autoAccounts.reduce((acc, a) => acc + a.creditCost, 0);
+  const originalCost = waiveCredits ? 0 : autoAccounts.reduce((acc, a) => acc + a.creditCost, 0);
   const discountFactor = autoAccounts.length >= 2 ? 0.8 : 1;
-  const discountPercent = autoAccounts.length >= 2 ? 20 : 0;
+  const discountPercent = waiveCredits ? 100 : autoAccounts.length >= 2 ? 20 : 0;
 
   // Compute discounted cost per channel so failed channels get exact proportional refunds
-  const perChannelCost = autoAccounts.map((a) => Math.max(0, Math.round(a.creditCost * discountFactor)));
+  const perChannelCost = autoAccounts.map((a) =>
+    waiveCredits ? 0 : Math.max(0, Math.round(a.creditCost * discountFactor))
+  );
   const totalBundleCost = perChannelCost.reduce((sum, c) => sum + c, 0);
   const blastId = newId("blst");
 
-  const charge = adjustUserCredits({
-    userId: params.userId,
-    delta: -totalBundleCost,
-    reason: `一键全网联发包（${autoAccounts.length} 平台${discountPercent ? ` · ${discountPercent}% 折扣` : ""}）：${params.article.title.slice(0, 20)}`,
-    refId: blastId,
-  });
+  const charge =
+    totalBundleCost > 0
+      ? adjustUserCredits({
+          userId: params.userId,
+          delta: -totalBundleCost,
+          reason: `一键全网联发包（${autoAccounts.length} 平台${discountPercent ? ` · ${discountPercent}% 折扣` : ""}）：${params.article.title.slice(0, 20)}`,
+          refId: blastId,
+        })
+      : { ok: true as const, balanceAfter: actor.creditsBalance ?? 0 };
   if (!charge.ok) {
     return { ok: false, error: charge.error };
   }

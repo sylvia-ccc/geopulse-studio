@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { TelemetryView } from "./TelemetryView";
 import { StripeAdminPanel } from "./StripeAdminPanel";
 import { ExecutiveAnalyticsView } from "./ExecutiveAnalyticsView";
+import { AdminTeamPanel } from "./AdminTeamPanel";
 import {
   Ban,
   Check,
   CheckCircle2,
   ClipboardList,
   Copy,
+  Crown,
   KeyRound,
   Layers,
   Loader2,
@@ -23,6 +25,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type {
+  AdminPermission,
   CommercialSiteSettings,
   DistributionOrder,
   GrowthTopic,
@@ -39,6 +42,8 @@ interface AdminUserRow {
   name: string;
   company: string;
   role: UserRole;
+  isSuperAdmin?: boolean;
+  adminPermissions?: AdminPermission[];
   plan: PlanTier;
   planExpiresAt: string | null;
   creditsBalance: number;
@@ -58,14 +63,43 @@ interface AdminStats {
 }
 
 interface Props {
+  currentUser?: {
+    isSuperAdmin?: boolean;
+    adminPermissions?: AdminPermission[];
+  };
   onRefreshGlobal?: () => Promise<void>;
   onNotify: (msg: string, type?: "success" | "error") => void;
 }
 
-export function AdminView({ onRefreshGlobal, onNotify }: Props) {
-  const [subTab, setSubTab] = useState<
-    "executive" | "billing" | "accounts" | "orders" | "autopilot" | "telemetry"
-  >("executive");
+type AdminSubTab = "executive" | "team" | "billing" | "accounts" | "orders" | "autopilot" | "telemetry";
+
+export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
+  const perms = currentUser?.adminPermissions || [];
+  const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
+  const can = (p: AdminPermission) => isSuperAdmin || perms.includes(p);
+  const canAnalytics = can("analytics");
+  const canTeamManage = isSuperAdmin || perms.includes("team_manage");
+  const canBilling = can("billing");
+  const canUsers = can("users");
+  const canChannels = can("channels");
+  const canOrders = can("orders");
+  const canAutopilot = can("autopilot");
+
+  const defaultSubTab: AdminSubTab = canAnalytics
+    ? "executive"
+    : canOrders
+      ? "orders"
+      : canBilling || canUsers
+        ? "billing"
+        : canChannels
+          ? "accounts"
+          : canAutopilot
+            ? "autopilot"
+            : canTeamManage
+              ? "team"
+              : "executive";
+
+  const [subTab, setSubTab] = useState<AdminSubTab>(defaultSubTab);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -110,30 +144,31 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
     setLoading(true);
     try {
       const [ovRes, cfgRes, accRes, ordRes, apRes] = await Promise.all([
-        fetch("/api/admin/overview"),
+        canBilling || canUsers || canTeamManage ? fetch("/api/admin/overview") : Promise.resolve(null),
         fetch("/api/site-config"),
-        fetch("/api/admin/platform-accounts"),
-        fetch("/api/admin/orders"),
-        fetch("/api/cron/autopilot"),
+        canChannels ? fetch("/api/admin/platform-accounts") : Promise.resolve(null),
+        canOrders ? fetch("/api/admin/orders") : Promise.resolve(null),
+        canAutopilot ? fetch("/api/cron/autopilot") : Promise.resolve(null),
       ]);
-      const ov = await ovRes.json();
-      if (!ovRes.ok) throw new Error(ov.error || "加载运营数据失败");
-      setStats(ov.stats);
-      setUsers(ov.users || []);
-      setCodes(ov.codes || []);
+      if (ovRes && ovRes.ok) {
+        const ov = await ovRes.json();
+        setStats(ov.stats);
+        setUsers(ov.users || []);
+        setCodes(ov.codes || []);
+      }
       if (cfgRes.ok) {
         const cfgJson = await cfgRes.json();
         setSiteCfg(cfgJson.config || null);
       }
-      if (accRes.ok) {
+      if (accRes && accRes.ok) {
         const accJson = await accRes.json();
         setPlatformAccounts(accJson.accounts || []);
       }
-      if (ordRes.ok) {
+      if (ordRes && ordRes.ok) {
         const ordJson = await ordRes.json();
         setOrders(ordJson.orders || []);
       }
-      if (apRes.ok) {
+      if (apRes && apRes.ok) {
         const apJson = await apRes.json();
         setGrowthTopics(apJson.topics || []);
       }
@@ -142,7 +177,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [onNotify]);
+  }, [canAutopilot, canBilling, canChannels, canOrders, canTeamManage, canUsers, onNotify]);
 
   useEffect(() => {
     void loadData();
@@ -343,7 +378,7 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  if (loading || !stats) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-sm text-slate-500">
         <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-600" />
@@ -360,79 +395,122 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-            <Shield className="h-3.5 w-3.5" />
-            平台管理员专属 · SaaS + 矩阵代发商业中台
+            {isSuperAdmin ? <Crown className="h-3.5 w-3.5" /> : <Shield className="h-3.5 w-3.5" />}
+            {isSuperAdmin
+              ? "超级管理员（最高权限 · 可向协管员分配细分模块）"
+              : `协管员视角 · 已开放 ${perms.length} 项管理权限`}
           </div>
           <h1 className="mt-1.5 text-xl font-bold text-slate-900">商用运营与矩阵代发后台</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1 text-xs font-bold shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setSubTab("executive")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-              subTab === "executive" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <Rocket className="h-3.5 w-3.5" />
-            全站数据大盘
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("billing")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-              subTab === "billing" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <KeyRound className="h-3.5 w-3.5" />
-            发码与收款配置
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("accounts")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-              subTab === "accounts" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            平台多账号池（{platformAccounts.length}）
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("orders")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-              subTab === "orders" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <ClipboardList className="h-3.5 w-3.5" />
-            客户代发工单
-            {pendingOrdersCount > 0 && (
-              <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] text-white">
-                {pendingOrdersCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab("autopilot")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
-              subTab === "autopilot"
-                ? "bg-indigo-600 text-white"
-                : "text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <Rocket className="h-3.5 w-3.5" />
-            自动增长与白标（{growthTopics.filter((t) => t.status === "queued").length}）
-          </button>
-          <button type="button" onClick={() => setSubTab("telemetry")} className={`rounded-lg px-3 py-2 ${subTab === "telemetry" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>真实访问与爬虫遥测</button>
+          {canAnalytics && (
+            <button
+              type="button"
+              onClick={() => setSubTab("executive")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "executive" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Rocket className="h-3.5 w-3.5" />
+              全站数据与选题线索
+            </button>
+          )}
+          {canTeamManage && (
+            <button
+              type="button"
+              onClick={() => setSubTab("team")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "team" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Crown className="h-3.5 w-3.5" />
+              管理员权限分配
+            </button>
+          )}
+          {(canBilling || canUsers) && (
+            <button
+              type="button"
+              onClick={() => setSubTab("billing")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "billing" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              发码与收款配置
+            </button>
+          )}
+          {canChannels && (
+            <button
+              type="button"
+              onClick={() => setSubTab("accounts")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "accounts" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              平台多账号池（{platformAccounts.length}）
+            </button>
+          )}
+          {canOrders && (
+            <button
+              type="button"
+              onClick={() => setSubTab("orders")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "orders" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              客户代发与安全复核
+              {pendingOrdersCount > 0 && (
+                <span className="rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] text-white">
+                  {pendingOrdersCount}
+                </span>
+              )}
+            </button>
+          )}
+          {canAutopilot && (
+            <button
+              type="button"
+              onClick={() => setSubTab("autopilot")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 ${
+                subTab === "autopilot"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <Rocket className="h-3.5 w-3.5" />
+              自动追发队列（{growthTopics.filter((t) => t.status === "queued").length}）
+            </button>
+          )}
+          {canAnalytics && (
+            <button
+              type="button"
+              onClick={() => setSubTab("telemetry")}
+              className={`rounded-lg px-3 py-2 ${subTab === "telemetry" ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+            >
+              爬虫遥测明细
+            </button>
+          )}
         </div>
       </div>
 
-      {subTab === "executive" && <ExecutiveAnalyticsView onNotify={onNotify} />}
+      {subTab === "executive" && canAnalytics && (
+        <ExecutiveAnalyticsView
+          onNotify={onNotify}
+          canQueueTopics={canAutopilot}
+          onTopicQueued={loadData}
+        />
+      )}
 
-      {subTab === "telemetry" && <TelemetryView />}
+      {subTab === "team" && canTeamManage && (
+        <AdminTeamPanel onNotify={onNotify} onChanged={loadData} />
+      )}
+
+      {subTab === "telemetry" && canAnalytics && <TelemetryView />}
 
       {/* Platform KPIs + Official Growth Pack CTA */}
+      {stats && (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         {[
           { label: "全站注册租户", val: stats.totalUsers, sub: `付费会员 ${stats.paidUsers}` },
@@ -463,9 +541,10 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
           </button>
         </div>
       </div>
+      )}
 
       {/* SUB-TAB 1: BILLING, CODES & SITE CONFIG */}
-      {subTab === "billing" && (
+      {subTab === "billing" && (canBilling || canUsers) && (
         <>
           <div className="grid gap-6 lg:grid-cols-12">
             <form
@@ -771,8 +850,16 @@ export function AdminView({ onRefreshGlobal, onNotify }: Props) {
                       <td className="py-2.5 pr-3 font-bold text-slate-900">
                         {u.name}
                         {u.role === "admin" && (
-                          <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">
-                            ADMIN
+                          <span
+                            className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] ${
+                              u.isSuperAdmin
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-indigo-100 text-indigo-800"
+                            }`}
+                          >
+                            {u.isSuperAdmin
+                              ? "SUPER ADMIN"
+                              : `协管(${u.adminPermissions?.length || 0})`}
                           </span>
                         )}
                       </td>

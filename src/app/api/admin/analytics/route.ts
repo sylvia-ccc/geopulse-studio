@@ -1,5 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
+import {
+  buildConversionFunnel,
+  buildWinningContentInsights,
+  normalizeChannelLabel,
+  parsePublicAuditMeta,
+  type AuditedSiteLeadClue,
+  type ChannelRoiMetric,
+} from "@/lib/admin-growth-insights";
 import { DEMO_EMAIL } from "@/lib/auth";
 import { getDb, listPublishedArticles } from "@/lib/db";
 import { BENCHMARK_OBSERVATIONS } from "@/lib/geo/benchmarks-dataset";
@@ -9,13 +18,13 @@ import { getTelemetrySummary } from "@/lib/telemetry";
 export const dynamic = "force-dynamic";
 
 function forbiddenAdmin() {
-  return NextResponse.json({ error: "仅平台管理员可查看全站数据大盘" }, { status: 403 });
+  return forbiddenAdminPermissionResponse("全站数据大盘与选题线索");
 }
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin" || user.email === DEMO_EMAIL) return forbiddenAdmin();
+  if (!hasAdminPermission(user, "analytics")) return forbiddenAdmin();
 
   const rawDays = Number(req.nextUrl.searchParams.get("days") || "30");
   const days = Math.max(1, Math.min(90, Number.isFinite(rawDays) ? Math.floor(rawDays) : 30));
@@ -251,6 +260,108 @@ export async function GET(req: NextRequest) {
     createdAt: String(r.created_at),
   }));
 
+  // 9. Actionable Content Growth Intelligence: Winning Articles, Topic Clusters & Replication Clues
+  const publishedArticleList = listPublishedArticles();
+  const articleTelemetryRows = db
+    .prepare(
+      `SELECT path,
+              SUM(CASE WHEN event_type IN ('article_view', 'report_view') THEN 1 ELSE 0 END) AS human_views,
+              SUM(CASE WHEN event_type = 'ai_crawler_hit' THEN 1 ELSE 0 END) AS crawler_hits,
+              COUNT(DISTINCT CASE WHEN event_type = 'ai_crawler_hit' AND bot_name != '' THEN bot_name ELSE NULL END) AS distinct_bots
+       FROM telemetry_events
+       WHERE created_at >= ? AND path LIKE '/p/%'
+       GROUP BY path`
+    )
+    .all(sinceIso);
+
+  const channelCountRows = db
+    .prepare(
+      `SELECT article_id, COUNT(DISTINCT platform_type) AS cnt
+       FROM distribution_orders
+       WHERE status = 'published'
+       GROUP BY article_id`
+    )
+    .all();
+  const channelCountsByArticleId = new Map<string, number>(
+    channelCountRows.map((r) => [String(r.article_id), Number(r.cnt || 0)])
+  );
+
+  const { winningArticles, topicClusters } = buildWinningContentInsights({
+    articles: publishedArticleList.map((a) => ({
+      id: a.id,
+      slug: a.slug,
+      title: a.title,
+      geoScore: a.geoScore,
+      targetKeyword: a.targetKeyword,
+      archetype: a.archetype,
+    })),
+    articleTelemetry: articleTelemetryRows.map((r) => ({
+      path: String(r.path || ""),
+      humanViews: Number(r.human_views || 0),
+      crawlerHits: Number(r.crawler_hits || 0),
+      distinctBots: Number(r.distinct_bots || 0),
+    })),
+    channelCountsByArticleId,
+  });
+
+  // 10. Channel Attribution ROI (grouped by human-readable acquisition channel)
+  const channelRoiMap = new Map<string, { visits: number; audits: number; leads: number }>();
+  for (const s of telemetry.sourceBreakdown || []) {
+    const label = normalizeChannelLabel(s.source, s.referrerHost);
+    const prev = channelRoiMap.get(label) || { visits: 0, audits: 0, leads: 0 };
+    prev.visits += Number(s.events || 0);
+    prev.audits += Number(s.audits || 0);
+    prev.leads += Number(s.leads || 0);
+    channelRoiMap.set(label, prev);
+  }
+  const channelRoi: ChannelRoiMetric[] = Array.from(channelRoiMap.entries())
+    .map(([channel, stats]) => ({
+      channel,
+      visits: stats.visits,
+      audits: stats.audits,
+      leads: stats.leads,
+      auditRatePct: stats.visits > 0 ? Number(((stats.audits / stats.visits) * 100).toFixed(1)) : 0,
+    }))
+    .sort((a, b) => b.audits - a.audits || b.visits - a.visits)
+    .slice(0, 12);
+
+  // 11. Recently Audited External Websites (real prospect demand clues)
+  const auditEventRows = db
+    .prepare(
+      `SELECT meta, attribution_source, referrer_host, created_at
+       FROM telemetry_events
+       WHERE created_at >= ? AND event_type = 'public_audit' AND meta LIKE 'site:%'
+       ORDER BY created_at DESC
+       LIMIT 30`
+    )
+    .all(sinceIso);
+  const recentAuditedSites: AuditedSiteLeadClue[] = [];
+  for (const r of auditEventRows) {
+    const parsed = parsePublicAuditMeta(String(r.meta || ""));
+    if (!parsed) continue;
+    recentAuditedSites.push({
+      domain: parsed.domain,
+      score: parsed.score,
+      locale: parsed.locale,
+      source: normalizeChannelLabel(String(r.attribution_source || ""), String(r.referrer_host || "")),
+      createdAt: String(r.created_at),
+    });
+  }
+
+  // 12. Queued Autopilot topics count + End-to-end Conversion Funnel
+  const queuedTopicsCount = Number(
+    db.prepare("SELECT COUNT(*) AS cnt FROM growth_topics WHERE status IN ('queued', 'review_pending')").get()
+      ?.cnt || 0
+  );
+
+  const funnel = buildConversionFunnel({
+    humanPageViews,
+    publicAudits: telemetry.publicAudits7d,
+    newUsersPeriod: Number(userStatsRow?.new_users_period || 0),
+    inboundLeads: telemetry.inboundLeads7d,
+    stripePaidOrders: paymentRows.length,
+  });
+
   return NextResponse.json({
     days,
     generatedAt: new Date().toISOString(),
@@ -274,6 +385,7 @@ export async function GET(req: NextRequest) {
       stripePaidOrders: paymentRows.length,
       stripeRevenueUsd: Number((stripeRevenueCents / 100).toFixed(2)),
       payingCustomers: payingEmailSet.size,
+      queuedTopicsCount,
     },
     indexing: {
       publishedArticles,
@@ -289,6 +401,11 @@ export async function GET(req: NextRequest) {
         hitRate: totalCitations > 0 ? Math.round((citedCount / totalCitations) * 100) : 0,
       },
     },
+    funnel,
+    winningArticles,
+    topicClusters,
+    channelRoi,
+    recentAuditedSites,
     dailySeries,
     topPages,
     sourceBreakdown: telemetry.sourceBreakdown || [],

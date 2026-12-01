@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import type {
+  AdminPermission,
   AIEngineId,
   ArticleArchetype,
   BrandProfile,
@@ -21,6 +22,10 @@ import type {
   WeightDimensionId,
   WeightVector,
 } from "@/types/geo";
+import {
+  resolveEffectiveAdminPermissions,
+  sanitizeDelegablePermissions,
+} from "./admin-permissions";
 import { generateApiKey, hashPassword } from "./auth";
 import { decryptSecret, encryptSecret } from "./crypto-vault";
 import { blendEngineWeights } from "./geo/weights";
@@ -373,6 +378,8 @@ function openDatabase(): SqliteDatabase {
     }
   };
   ensureColumn("users", "role", "TEXT NOT NULL DEFAULT 'user'");
+  ensureColumn("users", "is_super_admin", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("users", "admin_permissions_json", "TEXT NOT NULL DEFAULT '[\"*\"]'");
   ensureColumn("users", "plan_expires_at", "TEXT");
   ensureColumn("users", "credits_balance", "INTEGER NOT NULL DEFAULT 20");
   ensureColumn("users", "referral_code", "TEXT NOT NULL DEFAULT ''");
@@ -422,7 +429,48 @@ function openDatabase(): SqliteDatabase {
 
   // A public sample identity must never inherit administrative privileges.
   // Owner provisioning is an explicit operator action, never a startup side effect.
-  db.prepare("UPDATE users SET role = 'user' WHERE email = 'demo@geopulse.ai' OR id = 'usr_demo_geopulse'").run();
+  db.prepare(
+    "UPDATE users SET role = 'user', is_super_admin = 0, admin_permissions_json = '[]' WHERE email = 'demo@geopulse.ai' OR id = 'usr_demo_geopulse'"
+  ).run();
+
+  // Bootstrap exactly one root super-admin from existing real admin accounts if none is marked yet.
+  const superAdminCount = Number(
+    db
+      .prepare(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_super_admin = 1 AND email != 'demo@geopulse.ai'"
+      )
+      .get()?.cnt || 0
+  );
+  if (superAdminCount === 0) {
+    const preferredEmails = [
+      process.env.ADMIN_EMAIL?.trim().toLowerCase() || "",
+      "sylviacccyu@gmail.com",
+    ].filter(Boolean);
+    let promoted = false;
+    for (const candidateEmail of preferredEmails) {
+      const res = db
+        .prepare(
+          "UPDATE users SET is_super_admin = 1, admin_permissions_json = '[\"*\"]' WHERE LOWER(email) = ? AND role = 'admin' AND email != 'demo@geopulse.ai'"
+        )
+        .run(candidateEmail);
+      if (Number(res.changes || 0) > 0) {
+        promoted = true;
+        break;
+      }
+    }
+    if (!promoted) {
+      const earliestAdmin = db
+        .prepare(
+          "SELECT id FROM users WHERE role = 'admin' AND email != 'demo@geopulse.ai' ORDER BY created_at ASC LIMIT 1"
+        )
+        .get();
+      if (earliestAdmin?.id) {
+        db.prepare(
+          "UPDATE users SET is_super_admin = 1, admin_permissions_json = '[\"*\"]' WHERE id = ?"
+        ).run(String(earliestAdmin.id));
+      }
+    }
+  }
 
   return db;
 }
@@ -446,16 +494,35 @@ function safeJsonParse<T>(raw: unknown, fallback: T): T {
 
 export interface UserWithSecret extends UserAccount {
   passwordHash: string;
+  rawAdminPermissions?: string[];
 }
 
 function mapUser(row: Record<string, unknown>): UserWithSecret {
+  const role = String(row.role || "user") as UserRole;
+  const email = String(row.email);
+  const id = String(row.id);
+  const isSuperAdmin =
+    role === "admin" && email.toLowerCase() !== "demo@geopulse.ai" && id !== "usr_demo_geopulse"
+      ? Boolean(Number(row.is_super_admin || 0))
+      : false;
+  const rawAdminPermissions = safeJsonParse<string[]>(row.admin_permissions_json, ["*"]);
+  const adminPermissions = resolveEffectiveAdminPermissions({
+    id,
+    email,
+    role,
+    isSuperAdmin,
+    rawAdminPermissions,
+  });
   return {
-    id: String(row.id),
-    email: String(row.email),
+    id,
+    email,
     passwordHash: String(row.password_hash),
     name: String(row.name),
     company: String(row.company || ""),
-    role: String(row.role || "user") as UserRole,
+    role,
+    isSuperAdmin,
+    adminPermissions,
+    rawAdminPermissions,
     plan: (String(row.plan || "free") as PlanTier),
     planExpiresAt: row.plan_expires_at ? String(row.plan_expires_at) : null,
     creditsBalance: Number(row.credits_balance ?? 20),
@@ -640,8 +707,8 @@ export function createUser(params: {
 
   getDb()
     .prepare(
-      `INSERT INTO users (id, email, password_hash, name, company, role, plan, api_key, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO users (id, email, password_hash, name, company, role, is_super_admin, admin_permissions_json, plan, api_key, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, '[]', ?, ?, ?)`
     )
     .run(id, email, passwordHash, params.name.trim(), params.company?.trim() || "", role, plan, apiKey, now);
 
@@ -671,7 +738,9 @@ export function provisionConfiguredOwner(params: {
       throw new Error("Owner email already exists; use existing login or review account recovery before provisioning");
     }
     const created = createUser({ email, password: params.password, name: params.name, plan: "free" });
-    db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(created.id);
+    db.prepare(
+      "UPDATE users SET role = 'admin', is_super_admin = 1, admin_permissions_json = '[\"*\"]' WHERE id = ?"
+    ).run(created.id);
     const transferred: Record<string, number> = {};
     if (params.migrateDemoWorkspace) {
       const demo = findUserByEmail("demo@geopulse.ai");
@@ -1477,28 +1546,210 @@ function seedDefaultPlatformAccountsIfEmpty(db: SqliteDatabase) {
 export function listAllUsersForAdmin() {
   const rows = getDb()
     .prepare(
-      `SELECT u.id, u.email, u.name, u.company, u.role, u.plan, u.plan_expires_at, u.credits_balance, u.created_at,
+      `SELECT u.id, u.email, u.name, u.company, u.role, u.is_super_admin, u.admin_permissions_json,
+              u.plan, u.plan_expires_at, u.credits_balance, u.created_at,
         (SELECT COUNT(*) FROM brands b WHERE b.user_id = u.id) AS brands_count,
         (SELECT COUNT(*) FROM articles a WHERE a.user_id = u.id) AS articles_count
        FROM users u
-       ORDER BY u.created_at DESC
+       ORDER BY u.is_super_admin DESC, (CASE WHEN u.role = 'admin' THEN 1 ELSE 0 END) DESC, u.created_at DESC
        LIMIT 100`
     )
     .all();
 
-  return rows.map((r) => ({
-    id: String(r.id),
-    email: String(r.email),
-    name: String(r.name),
-    company: String(r.company || ""),
-    role: String(r.role || "user") as UserRole,
-    plan: String(r.plan || "free") as PlanTier,
-    planExpiresAt: r.plan_expires_at ? String(r.plan_expires_at) : null,
-    creditsBalance: Number(r.credits_balance || 0),
-    brandsCount: Number(r.brands_count || 0),
-    articlesCount: Number(r.articles_count || 0),
-    createdAt: String(r.created_at),
-  }));
+  return rows.map((r) => {
+    const role = String(r.role || "user") as UserRole;
+    const email = String(r.email);
+    const id = String(r.id);
+    const isSuperAdmin =
+      role === "admin" && email.toLowerCase() !== "demo@geopulse.ai" && id !== "usr_demo_geopulse"
+        ? Boolean(Number(r.is_super_admin || 0))
+        : false;
+    const rawPerms = safeJsonParse<string[]>(r.admin_permissions_json, ["*"]);
+    return {
+      id,
+      email,
+      name: String(r.name),
+      company: String(r.company || ""),
+      role,
+      isSuperAdmin,
+      adminPermissions: resolveEffectiveAdminPermissions({
+        id,
+        email,
+        role,
+        isSuperAdmin,
+        rawAdminPermissions: rawPerms,
+      }),
+      plan: String(r.plan || "free") as PlanTier,
+      planExpiresAt: r.plan_expires_at ? String(r.plan_expires_at) : null,
+      creditsBalance: Number(r.credits_balance || 0),
+      brandsCount: Number(r.brands_count || 0),
+      articlesCount: Number(r.articles_count || 0),
+      createdAt: String(r.created_at),
+    };
+  });
+}
+
+export function hasAnySuperAdmin(): boolean {
+  const row = getDb()
+    .prepare(
+      "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_super_admin = 1 AND email != 'demo@geopulse.ai'"
+    )
+    .get();
+  return Number(row?.cnt || 0) > 0;
+}
+
+export interface AdminTeamMember {
+  id: string;
+  email: string;
+  name: string;
+  company: string;
+  role: UserRole;
+  isSuperAdmin: boolean;
+  adminPermissions: AdminPermission[];
+  plan: PlanTier;
+  creditsBalance: number;
+  createdAt: string;
+}
+
+export function listAdminTeamMembers(): AdminTeamMember[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT id, email, name, company, role, is_super_admin, admin_permissions_json, plan, credits_balance, created_at
+       FROM users
+       WHERE role = 'admin' AND email != 'demo@geopulse.ai'
+       ORDER BY is_super_admin DESC, created_at ASC`
+    )
+    .all();
+
+  return rows.map((r) => {
+    const id = String(r.id);
+    const email = String(r.email);
+    const role = String(r.role || "user") as UserRole;
+    const isSuperAdmin = Boolean(Number(r.is_super_admin || 0));
+    const rawPerms = safeJsonParse<string[]>(r.admin_permissions_json, ["*"]);
+    return {
+      id,
+      email,
+      name: String(r.name),
+      company: String(r.company || ""),
+      role,
+      isSuperAdmin,
+      adminPermissions: resolveEffectiveAdminPermissions({
+        id,
+        email,
+        role,
+        isSuperAdmin,
+        rawAdminPermissions: rawPerms,
+      }),
+      plan: String(r.plan || "free") as PlanTier,
+      creditsBalance: Number(r.credits_balance || 0),
+      createdAt: String(r.created_at),
+    };
+  });
+}
+
+export function grantOrCreateCollaboratorAdmin(params: {
+  email: string;
+  name?: string;
+  password?: string;
+  permissions: AdminPermission[];
+}):
+  | { ok: true; created: boolean; member: AdminTeamMember }
+  | { ok: false; error: string } {
+  const email = params.email.trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    return { ok: false, error: "请输入有效的管理员邮箱地址" };
+  }
+  if (email === "demo@geopulse.ai") {
+    return { ok: false, error: "禁止为公共 Demo 账号分配管理员权限" };
+  }
+  const cleanPerms = sanitizeDelegablePermissions(params.permissions);
+  if (cleanPerms.length === 0) {
+    return { ok: false, error: "请至少为协管员勾选 1 项后台权限" };
+  }
+
+  const existing = findUserByEmail(email);
+  if (existing) {
+    if (existing.isSuperAdmin) {
+      return { ok: false, error: "超级管理员已拥有全部最高权限，不可降级为普通协管员" };
+    }
+    getDb()
+      .prepare(
+        "UPDATE users SET role = 'admin', is_super_admin = 0, admin_permissions_json = ? WHERE id = ?"
+      )
+      .run(JSON.stringify(cleanPerms), existing.id);
+    const updated = listAdminTeamMembers().find((m) => m.id === existing.id)!;
+    return { ok: true, created: false, member: updated };
+  }
+
+  const password = (params.password || "").trim();
+  if (password.length < 8) {
+    return {
+      ok: false,
+      error: "该邮箱尚未注册账号：请设置至少 8 位初始密码以直接为其创建协管员账号",
+    };
+  }
+  const displayName = (params.name || "").trim() || email.split("@")[0];
+  const createdUser = createUser({
+    email,
+    password,
+    name: displayName,
+    company: "GeoPulse Operations",
+    plan: "pro",
+  });
+  getDb()
+    .prepare(
+      "UPDATE users SET role = 'admin', is_super_admin = 0, admin_permissions_json = ? WHERE id = ?"
+    )
+    .run(JSON.stringify(cleanPerms), createdUser.id);
+  const member = listAdminTeamMembers().find((m) => m.id === createdUser.id)!;
+  return { ok: true, created: true, member };
+}
+
+export function updateCollaboratorAdminPermissions(params: {
+  actorUserId: string;
+  targetUserId: string;
+  permissions: AdminPermission[];
+}): { ok: true; member: AdminTeamMember } | { ok: false; error: string } {
+  if (params.actorUserId === params.targetUserId) {
+    return { ok: false, error: "不能修改当前登录超级管理员自身权限" };
+  }
+  const target = findUserById(params.targetUserId);
+  if (!target || target.email === "demo@geopulse.ai") {
+    return { ok: false, error: "目标用户不存在" };
+  }
+  if (target.isSuperAdmin) {
+    return { ok: false, error: "超级管理员权限受保护，不可通过协管面板修改" };
+  }
+  const cleanPerms = sanitizeDelegablePermissions(params.permissions);
+  if (cleanPerms.length === 0) {
+    return { ok: false, error: "请至少保留 1 项权限，若需彻底取消管理员请点击「撤销管理权」" };
+  }
+  getDb()
+    .prepare(
+      "UPDATE users SET role = 'admin', is_super_admin = 0, admin_permissions_json = ? WHERE id = ?"
+    )
+    .run(JSON.stringify(cleanPerms), target.id);
+  const member = listAdminTeamMembers().find((m) => m.id === target.id)!;
+  return { ok: true, member };
+}
+
+export function revokeCollaboratorAdmin(params: {
+  actorUserId: string;
+  targetUserId: string;
+}): { ok: true } | { ok: false; error: string } {
+  if (params.actorUserId === params.targetUserId) {
+    return { ok: false, error: "不能撤销当前登录超级管理员自身权限" };
+  }
+  const target = findUserById(params.targetUserId);
+  if (!target) return { ok: false, error: "目标用户不存在" };
+  if (target.isSuperAdmin) {
+    return { ok: false, error: "超级管理员账号不可被撤销" };
+  }
+  getDb()
+    .prepare("UPDATE users SET role = 'user', is_super_admin = 0, admin_permissions_json = '[]' WHERE id = ?")
+    .run(target.id);
+  return { ok: true };
 }
 
 export function getAdminPlatformStats() {

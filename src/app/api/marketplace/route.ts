@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { hasAnyAdminPermission } from "@/lib/admin-permissions";
 import { isDemoUser } from "@/lib/auth";
 import { getArticleById } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest) {
       account,
       customerNote: parsed.data.customerNote,
       baseUrl: getBaseUrl(req),
+      adminFreeOps: hasAnyAdminPermission(user, ["channels", "autopilot"]),
     });
 
     if (!result.ok) {

@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import { seedOfficialGeoGrowthPack } from "@/lib/marketplace";
 
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") {
-    return NextResponse.json({ error: "仅管理员可一键上线官方自推广 GEO 内容包" }, { status: 403 });
+  if (!hasAdminPermission(user, "autopilot")) {
+    return forbiddenAdminPermissionResponse("自动发文与爆款追投队列");
   }
 
   const result = seedOfficialGeoGrowthPack(user.id, getBaseUrl(req));

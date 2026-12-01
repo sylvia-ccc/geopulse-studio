@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import { listPublishedArticles } from "@/lib/db";
 import { BENCHMARK_OBSERVATIONS } from "@/lib/geo/benchmarks-dataset";
 import { submitUrlsToIndexNow } from "@/lib/indexnow";
@@ -7,8 +8,8 @@ import { submitUrlsToIndexNow } from "@/lib/indexnow";
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") {
-    return NextResponse.json({ error: "仅管理员可触发 IndexNow 索引推送" }, { status: 403 });
+  if (!hasAdminPermission(user, "analytics")) {
+    return forbiddenAdminPermissionResponse("全站数据大盘与选题线索");
   }
 
   const baseUrl = getBaseUrl(req).replace(/\/$/, "");

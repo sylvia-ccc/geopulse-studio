@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { forbiddenAdminPermissionResponse, hasAdminPermission } from "@/lib/admin-permissions";
 import { getCommercialSiteSettings, updateCommercialSiteSettings } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -25,8 +26,8 @@ const configSchema = z.object({
 export async function PATCH(req: NextRequest) {
   const user = await requireAuthUser(req);
   if (!user) return unauthorizedResponse();
-  if (user.role !== "admin") {
-    return NextResponse.json({ error: "仅管理员可修改站点商业配置" }, { status: 403 });
+  if (!hasAdminPermission(user, "billing")) {
+    return forbiddenAdminPermissionResponse("收款与兑换码配置");
   }
 
   const body = await req.json();

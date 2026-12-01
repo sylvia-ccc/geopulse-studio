@@ -406,7 +406,12 @@ export async function runNextAutopilotJob(params: {
       }
       if (accounts.length > 0) {
         const blast = await submitGlobalBlastOrder({
-          userId: targetUserId, article, accounts, customerNote, baseUrl: cleanBase,
+          userId: targetUserId,
+          article,
+          accounts,
+          customerNote,
+          baseUrl: cleanBase,
+          adminFreeOps: true,
         });
         if (!blast.ok) throw new Error(`外部分发失败：${blast.error}`);
         const failures: string[] = [];

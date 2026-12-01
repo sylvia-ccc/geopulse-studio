@@ -6,8 +6,8 @@ export const SESSION_COOKIE_NAME = "geopulse_session";
 const DEVELOPMENT_SESSION_SECRET = "geopulse-commercial-dev-secret-change-in-prod-2026";
 export const DEMO_EMAIL = "demo@geopulse.ai";
 
-export function isDemoUser(user: Pick<UserAccount, "id" | "email">): boolean {
-  return user.id === "usr_demo_geopulse" || user.email.trim().toLowerCase() === DEMO_EMAIL;
+export function isDemoUser(user: Partial<Pick<UserAccount, "id" | "email">>): boolean {
+  return user.id === "usr_demo_geopulse" || (user.email || "").trim().toLowerCase() === DEMO_EMAIL;
 }
 
 export function getSessionSecret(): string {
@@ -139,6 +139,8 @@ export function sanitizeUser(user: UserAccount & { passwordHash?: string }) {
     name: user.name,
     company: user.company,
     role: demo ? "user" as const : user.role,
+    isSuperAdmin: demo ? false : Boolean(user.isSuperAdmin),
+    adminPermissions: demo ? [] : (user.adminPermissions ?? []),
     plan: user.plan,
     planExpiresAt: user.planExpiresAt,
     creditsBalance: user.creditsBalance ?? 0,

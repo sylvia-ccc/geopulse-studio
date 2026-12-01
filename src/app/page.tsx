@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   FileCode2,
   Github,
-  Globe2,
   Layers,
   Send,
   Sparkles,
@@ -17,6 +16,7 @@ import { AI_ENGINE_LIST, WEIGHT_DIMENSIONS } from "@/lib/geo/weights";
 import { getCommercialSiteSettings, listPublishedArticles } from "@/lib/db";
 import { PLAN_QUOTAS } from "@/lib/auth";
 import { PublicAuditWidget } from "@/components/PublicAuditWidget";
+import { HeroQuickAuditForm } from "@/components/HeroQuickAuditForm";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { getPublicStripeAvailability } from "@/lib/stripe";
 
@@ -106,14 +106,14 @@ export default async function LandingPage({
         <div className="bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200">
           <span>
             {isEn
-              ? "GeoPulse Studio v5.5: Free AI crawler audit, 3 free zero-token GEO drafts, live dogfooding proof, and X/Telegram distribution."
+              ? "GeoPulse Studio v6.6: Free 30s AI crawl audit, 1-click copy-paste fix kit, and hands-free 9-channel automated syndication ($1 starter pack)."
               : siteConfig.announcement}
           </span>
           <Link
-            href={isEn ? "/audit?lang=en&mode=article" : "/audit?mode=article"}
+            href={isEn ? "/audit?lang=en" : "/audit"}
             className="ml-2 font-bold text-emerald-400 underline hover:text-emerald-300"
           >
-            {isEn ? "Try free now →" : "免费体验 →"}
+            {isEn ? "Check your site in 30s →" : "30 秒测测我的官网 →"}
           </Link>
         </div>
       )}
@@ -130,7 +130,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v5.8 · MIT
+                v6.6 · MIT
               </span>
             </div>
           </Link>
@@ -194,120 +194,207 @@ export default async function LandingPage({
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-6 py-16 lg:py-20">
+      {/* Hero Section — Plain-Language High-Conversion + Instant 30s Audit Input */}
+      <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-indigo-50/50 via-white to-white">
+        <div className="mx-auto max-w-7xl px-6 py-14 lg:py-16">
           <div className="mx-auto max-w-3xl text-center">
-            <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50/70 px-3.5 py-1.5 text-xs font-semibold text-indigo-700">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
               <Bot className="h-3.5 w-3.5" />
               {isEn
-                ? "Open-Source Technical GEO Audit, Editorial & Agency Reporting Workspace"
-                : "开源 GEO 内容创作、发布与体检平台"}
+                ? "30-Second AI Crawl Audit · 1-Click Fix Code · Hands-Free 9-Channel Auto Distribution"
+                : "30 秒测官网 AI 收录 · 分数低一键给修改代码 · 9 大平台全自动铺量引流"}
             </div>
-            <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.15]">
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-5xl lg:leading-[1.15]">
               {isEn ? (
                 <>
-                  Audit crawler readiness, generate{" "}
+                  When buyers ask ChatGPT & Perplexity,{" "}
                   <span className="bg-gradient-to-r from-indigo-600 to-emerald-600 bg-clip-text text-transparent">
-                    tailored fixes
+                    can AI actually find your website?
                   </span>
-                  , and deliver agency reports
                 </>
               ) : (
                 <>
-                  输入品牌与产品，按
-                  <span className="bg-gradient-to-r from-indigo-600 to-emerald-600 bg-clip-text text-transparent">
-                    {" "}内容结构评分{" "}
+                  客户问 DeepSeek、豆包和 ChatGPT 时，
+                  <span className="block bg-gradient-to-r from-indigo-600 to-emerald-600 bg-clip-text text-transparent sm:mt-1">
+                    为什么搜不到你的官网？
                   </span>
-                  创建并发布 GEO 文章
                 </>
               )}
             </h1>
-            <p className="mt-5 text-lg leading-relaxed text-slate-600">
+            <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
               {isEn ? (
                 <>
-                  Built for SEO/GEO agencies, B2B SaaS teams, and indie builders: inspect{" "}
-                  <strong className="font-semibold text-slate-800">
-                    robots.txt crawler policies, /llms.txt, initial HTML, and Schema.org JSON-LD
-                  </strong>
-                  , export tailored remediation playbooks, track before/after audit snapshots, and publish through configured official platform APIs.
+                  Paste your URL below to check in <strong className="font-bold text-slate-900">30 seconds</strong> whether AI crawlers can read your site.{" "}
+                  <strong className="font-bold text-slate-900">Low score? Copy our 1-click fix files</strong> and raise it in 3 minutes — then let GeoPulse{" "}
+                  <strong className="font-bold text-slate-900">auto-publish to 9 authority channels</strong> so you never have to manually post promo links again.
                 </>
               ) : (
                 <>
-                  面向中小企业、独立开发者与代运营机构：覆盖{" "}
-                  <strong className="font-semibold text-slate-800">
-                    豆包/元宝、DeepSeek/Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews
-                  </strong>
-                  。支持 10 大模型一键接入、零 API Key 专家提示词包、实时 8 维评分修复、JSON-LD + `/llms.txt` 托管与多渠道分发。
+                  输入网址 <strong className="font-bold text-slate-900">30 秒直接查出你的官网有没有被 AI 收录</strong>、有没有被爬虫拦在门外；
+                  <strong className="font-bold text-slate-900">分数低也不用懂代码，系统一键生成修改方案复制就能修</strong>；
+                  更省心的是，讨厌每天手动发帖引流？直接交给 GeoPulse{" "}
+                  <strong className="font-bold text-slate-900">全自动同步 9 大高权重平台</strong>，24 小时帮你持续铺量获客。
                 </>
               )}
             </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-              <Link
-                href={isEn ? "/audit?lang=en" : "/audit"}
-                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-indigo-700"
-              >
-                <Zap className="h-4 w-4" />
-                {isEn ? "Run Free English Audit" : "免费体验 GEO 诊断"}
-              </Link>
-              <a
-                href="#pricing"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                <Globe2 className="h-4 w-4" />
-                {isEn ? "View USD Agency Plans" : "查看商用方案与体检"}
-              </a>
-            </div>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-slate-500">
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                {isEn
-                  ? "Official API adapters: DEV.to · Bluesky · GitHub Pages · Qiita · Telegraph · Ghost · WordPress"
-                  : "官方 API 一键联发：DEV.to · Bluesky · GitHub Pages · Qiita · Telegraph · Ghost · WP"}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                {isEn
-                  ? "Tailored Remediation Kit + before/after audit snapshots + white-label printable reports"
-                  : "10 大模型 BYOK 加密直连 + 零 API Key 专家提示词包"}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                {isEn
-                  ? "MIT open-source & self-hostable with Docker + SQLite"
-                  : "MIT 开源可白标私有化 · 支持代运营机构定制与整站商业合作"}
-              </span>
-            </div>
+
+            {/* Instant Above-the-Fold URL Audit Box */}
+            <HeroQuickAuditForm isEn={isEn} />
           </div>
 
-          {/* Global Official Auto-API Distribution Strip */}
-          <div className="mx-auto mt-10 max-w-5xl rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-slate-700">
-                可配置的官方 API 发布渠道（需授权账户；可用功能取决于平台）：
-              </span>
-              <Link href="/login" className="font-bold text-indigo-600 hover:underline">
-                进入托管代发市场体验一键联发 →
-              </Link>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {[
-                "🌍 GeoPulse SSR Hub (/llms.txt)",
-                "DEV.to Official REST API",
-                "Bluesky AT Protocol API",
-                "GitHub Repository API / Pages",
-                "Qiita Official API v2",
-                "Telegraph API",
-                "🇺🇸🇪🇺 Ghost Admin JWT",
-                "🌍 WordPress REST & Webhook",
-              ].map((ch) => (
-                <span
-                  key={ch}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+          {/* Plain-Language 3-Step Value Cards */}
+          <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-3">
+            {(isEn
+              ? [
+                  {
+                    step: "STEP 1",
+                    badge: "Free · 30 Seconds",
+                    title: "See if AI engines can read your site",
+                    desc: "Instantly checks GPTBot, ClaudeBot, PerplexityBot, robots.txt, /llms.txt, and JSON-LD — every missing item is flagged in plain English.",
+                    accent: "border-indigo-200 bg-indigo-50/40",
+                  },
+                  {
+                    step: "STEP 2",
+                    badge: "No Coding Needed",
+                    title: "Low score? 1-click copy-paste fixes",
+                    desc: "Stop guessing technical SEO. GeoPulse generates tailored robots.txt, /llms.txt, and Schema.org code for your exact domain — copy, paste, and re-test.",
+                    accent: "border-emerald-200 bg-emerald-50/40",
+                  },
+                  {
+                    step: "STEP 3",
+                    badge: "Hands-Free Growth",
+                    title: "Hate manual posting? Auto-publish to 9 channels",
+                    desc: "Publish once and automatically syndicate to DEV.to, GitHub Pages, Bluesky, Telegram, Telegraph, WeChat & Cnblogs with tracked audit links in every footer.",
+                    accent: "border-amber-200 bg-amber-50/40",
+                  },
+                ]
+              : [
+                  {
+                    step: "第 1 步",
+                    badge: "免费 · 30 秒出分",
+                    title: "一眼查清官网有没有被 AI 收录",
+                    desc: "输入域名马上测出 DeepSeek、豆包、ChatGPT、Claude 爬虫能不能正常读你的网站，缺不缺 llms.txt 和结构化标签，丢分原因全部用大白话标红。",
+                    accent: "border-indigo-200 bg-indigo-50/40",
+                  },
+                  {
+                    step: "第 2 步",
+                    badge: "零代码 · 复制即修",
+                    title: "分数低怎么办？一键生成修改代码",
+                    desc: "不用花钱请外包、也不用懂技术。系统按你的官网实测结果直接写好 robots.txt、llms.txt 和 Schema 修复包，复制粘贴上线 3 分钟拉高收录分。",
+                    accent: "border-emerald-200 bg-emerald-50/40",
+                  },
+                  {
+                    step: "第 3 步",
+                    badge: "告别手动发帖引流",
+                    title: "懒得天天手动发帖？全自动 9 大平台铺量",
+                    desc: "一次写好专业内容，自动同步到公众号、博客园、DEV.to、GitHub Pages、Telegram、Telegraph 等 9 大高权重渠道，篇篇文末自带你的官网体检钩子。",
+                    accent: "border-amber-200 bg-amber-50/40",
+                  },
+                ]
+            ).map((card) => (
+              <div
+                key={card.step}
+                className={`rounded-2xl border p-5 shadow-2xs transition hover:shadow-md ${card.accent}`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-extrabold">
+                  <span className="text-indigo-700">{card.step}</span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-slate-700 shadow-2xs">
+                    {card.badge}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-base font-extrabold text-slate-900">{card.title}</h2>
+                <p className="mt-2 text-xs leading-relaxed text-slate-600">{card.desc}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Manual Posting vs Automated GEO Growth Conversion Strip */}
+          <div className="mx-auto mt-8 max-w-6xl rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white shadow-lg">
+            <div className="grid items-center gap-6 lg:grid-cols-12">
+              <div className="lg:col-span-7">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                  <Zap className="h-3.5 w-3.5" />
+                  {isEn
+                    ? "Stop wasting 2 hours/day manually cross-posting links"
+                    : "不想每天手动发帖引流？让系统替你 24 小时自动跑"}
+                </div>
+                <h3 className="mt-2.5 text-xl font-black tracking-tight sm:text-2xl">
+                  {isEn
+                    ? "Test the full automated 9-channel flywheel for just $1 (1x new-account starter pack)"
+                    : "先免费体检修好官网，再花 $1（约 7 元）实测全自动 9 平台引流闭环"}
+                </h3>
+                <div className="mt-3 grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-700/80 bg-slate-800/70 p-3">
+                    <div className="font-bold text-rose-300">
+                      {isEn ? "Manual Promotion (Old Way)" : "传统手动发帖引流"}
+                    </div>
+                    <p className="mt-1 leading-relaxed text-slate-400">
+                      {isEn
+                        ? "2+ hrs/day copying drafts across 8 platforms, forgetting UTM tags, zero visibility on which topic actually drives AI crawlers."
+                        : "每天手写 + 切七八个平台复制排版耗时 2 小时，极易断更；还不知道哪类文章有人看、官网依然被 AI 爬虫拦在门外。"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3">
+                    <div className="font-bold text-emerald-300">
+                      {isEn ? "GeoPulse Hands-Free Autopilot" : "GeoPulse 全自动 AI 获客"}
+                    </div>
+                    <p className="mt-1 leading-relaxed text-emerald-100/90">
+                      {isEn
+                        ? "Auto-publishes to 9 official APIs, embeds your 30s audit hook in every footer, and surfaces winning topics to replicate automatically."
+                        : "一次配置全自动 9 渠道同步发稿 + 文末自动带 30 秒体检引流链接 + 后台自动盯出浏览最多的爆款，一键继续追发同类！"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2.5 lg:col-span-5">
+                {stripeAvail.availableSkus.includes("credits_10") ? (
+                  <StripeCheckoutButton
+                    sku="credits_10"
+                    label={
+                      isEn
+                        ? "Start $1 Starter Pack (+10 Credits · 1x/Account)"
+                        : "仅需 $1 开通新手体验包（+10 积分 · 限购 1 次）"
+                    }
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400 disabled:opacity-60"
+                  />
+                ) : (
+                  <Link
+                    href={registerHref}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400"
+                  >
+                    {isEn ? "Create Free Account (+20 Credits)" : "免费注册账号（即送 20 积分）"}
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                )}
+                <a
+                  href="#free-audit"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-600 bg-slate-800 px-5 py-2.5 text-xs font-bold text-slate-200 transition hover:bg-slate-700"
                 >
-                  {ch}
-                </span>
-              ))}
+                  {isEn
+                    ? "Or scroll down to run the free website & article audit first ↓"
+                    : "还没决定？先往下划 30 秒免费体检自己的官网 + 试生文 3 次 ↓"}
+                </a>
+                <div className="flex flex-wrap justify-center gap-1.5 pt-1 text-[10px] text-slate-400">
+                  {[
+                    "微信公众号",
+                    "博客园",
+                    "DEV.to",
+                    "GitHub Pages",
+                    "Telegram",
+                    "Telegraph",
+                    "Bluesky",
+                    "Mastodon",
+                    "SSR Hub",
+                  ].map((ch) => (
+                    <span
+                      key={ch}
+                      className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-slate-300"
+                    >
+                      {ch}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -315,6 +402,21 @@ export default async function LandingPage({
 
       {/* No-Login Interactive PLG Lead Magnet */}
       <section id="free-audit" className="mx-auto max-w-5xl px-6 py-14">
+        <div className="mb-5 text-center">
+          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
+            {isEn ? "Interactive Live Tool — No Signup Needed" : "免登录在线实测工具 · 马上就能用"}
+          </span>
+          <h2 className="mt-2 text-2xl font-black text-slate-900 sm:text-3xl">
+            {isEn
+              ? "Check your website's AI visibility score right here"
+              : "直接在这里免费测你的官网：30 秒看清 AI 收录分 + 拿修改代码"}
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-600">
+            {isEn
+              ? "Paste your homepage URL below, or switch tabs to score an existing article or generate 3 free GEO drafts."
+              : "在下方输入你的官网网址直接开测；也可以切换标签检查已有文章，或免费试用 3 次 AI 结构化写稿。"}
+          </p>
+        </div>
         <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
       </section>
 

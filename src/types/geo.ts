@@ -29,6 +29,15 @@ export type PlanTier = "free" | "pro" | "enterprise";
 
 export type UserRole = "user" | "admin";
 
+export type AdminPermission =
+  | "analytics"
+  | "orders"
+  | "channels"
+  | "billing"
+  | "autopilot"
+  | "users"
+  | "team_manage";
+
 export type FunnelStage = "awareness" | "comparison" | "decision" | "trust";
 
 export type PublishChannelType =
@@ -300,6 +309,8 @@ export interface UserAccount {
   name: string;
   company: string;
   role: UserRole;
+  isSuperAdmin?: boolean;
+  adminPermissions?: AdminPermission[];
   plan: PlanTier;
   planExpiresAt: string | null;
   creditsBalance: number;
