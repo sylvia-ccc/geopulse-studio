@@ -34,8 +34,9 @@ export const STRIPE_SKU_CATALOG: Record<StripeSku, StripeSkuSpec> = {
   credits_10: {
     sku: "credits_10",
     mode: "payment",
-    name: "WorkAgent GEO Starter Pack — 10 Publishing Credits (1x per Account)",
-    description: "One-time introductory starter pack of 10 publishing credits for new WorkAgent GEO accounts (limit 1 per account).",
+    name: "WorkAgent GEO $1 Starter Pack — 5 AI GEO Articles or 1 Live Indexed Page (10 Credits · 1x)",
+    description:
+      "One-time $1 payment (no subscription, no auto-renew). Includes 10 credits: write 5 AI-crafted GEO authority articles (built-in LLM, no API key needed) OR publish 1 permanent /p/ page indexed into /llms.txt + IndexNow. Paired with 6 free signup credits (16 total) = 3 AI articles + 1 live indexed page.",
     defaultAmountUsdCents: 100,
   },
   credits_100: {

@@ -350,10 +350,10 @@ Sitemap: https://${domain}/sitemap.xml`;
               不想自己折腾代码？交给我们一次性搞定
             </div>
             <h3 className="mt-1 text-lg font-black">
-              ¥499 官网 GEO 代部署直冲 95+ 分 · 或 ¥7 首单体验全网曝光
+              ¥499 官网代改直冲 95+ 分 · 或 ¥7 体验包（5 篇 AI 写文 / 1 篇永久收录）
             </h3>
             <p className="mt-1 text-xs text-slate-300">
-              包写规范 /llms.txt + JSON-LD + 指导上线验证 + 免费申请入驻 200+ 行业权威榜，支持微信 / 支付宝扫码即刻开通。
+              包写规范 /llms.txt + JSON-LD + 异步验收交付，或一次性 ¥7（不续费）亲自跑通写文与 AI 爬虫收录闭环；纯邮件对接 Sylviacccyu@gmail.com。
             </p>
           </div>
           <div className="mt-4 flex shrink-0 flex-wrap items-center gap-2.5 sm:mt-0">

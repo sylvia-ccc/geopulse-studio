@@ -154,7 +154,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.13 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.14 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>
@@ -399,8 +399,8 @@ export default async function LandingPage({
                 </div>
                 <h3 className="mt-2.5 text-xl font-black tracking-tight sm:text-2xl">
                   {isEn
-                    ? "Test the full automated 9-channel flywheel for just $1 (1x new-account starter pack)"
-                    : "先免费体检看清病因，再用 ¥7 尝鲜或 ¥499 代做，直接抢占 AI 推荐位"}
+                    ? "Try the full AI GEO workflow for $1 once — zero subscription"
+                    : "先免费体检看清病因，再花 ¥7 验证或 ¥499 交给我们代改到 95+ 分"}
                 </h3>
                 <div className="mt-3 grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-700/80 bg-slate-800/70 p-3">
@@ -415,13 +415,23 @@ export default async function LandingPage({
                   </div>
                   <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3">
                     <div className="font-bold text-emerald-300">
-                      {isEn ? "WorkAgent GEO Hands-Free Autopilot" : "WorkAgent GEO 大白话获客方案"}
+                      {isEn ? "What $1 Actually Gets You (One-Time · 10 Credits)" : "¥7（$1）体验包具体包含什么（一次性不续费）"}
                     </div>
-                    <p className="mt-1 leading-relaxed text-emerald-100/90">
-                      {isEn
-                        ? "Auto-publishes to 9 official APIs, embeds your 30s audit hook in every footer, and surfaces winning topics to replicate automatically."
-                        : "帮你的官网写好“AI 读得懂的公司说明书” + 全网持续发“客户一问 AI 就能引用”的问答与对比文，不用招团队也能低成本接询盘。"}
-                    </p>
+                    <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-emerald-100/95">
+                      {isEn ? (
+                        <>
+                          <li>✓ <strong>5 AI-written GEO articles</strong> (built-in LLM, zero API key needed)</li>
+                          <li>✓ <strong>OR 1 permanent /p/ hub page</strong> indexed into /llms.txt + IndexNow</li>
+                          <li>✓ <strong>+6 free signup credits (16 total)</strong> = 3 AI articles + 1 live indexed page</li>
+                        </>
+                      ) : (
+                        <>
+                          <li>✓ <strong>5 篇 AI 行业深度 GEO 文章</strong>（内置大模型，免配 API Key）</li>
+                          <li>✓ <strong>或 1 篇永久高权收录专栏页</strong>（自动进 /llms.txt + IndexNow 推送）</li>
+                          <li>✓ <strong>叠注册送的 6 积分（共 16 分）</strong>= 跑通 3 篇 AI 写文 + 1 篇上线收录闭环</li>
+                        </>
+                      )}
+                    </ul>
                   </div>
                 </div>
               </div>
@@ -430,7 +440,8 @@ export default async function LandingPage({
                   stripeAvail.availableSkus.includes("credits_10") ? (
                     <StripeCheckoutButton
                       sku="credits_10"
-                      label="Start $1 Starter Pack (+10 Credits · 1x/Account)"
+                      locale="en"
+                      label="Try for $1 — 5 AI Articles or 1 Live Page →"
                       className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400 disabled:opacity-60"
                     />
                   ) : (
@@ -438,7 +449,7 @@ export default async function LandingPage({
                       href={registerHref}
                       className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400"
                     >
-                      Create Free Account (+6 Credits)
+                      Create Free Account (3 Free AI Articles)
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                   )
@@ -451,7 +462,7 @@ export default async function LandingPage({
                     />
                     <ChinaPayCheckoutButton
                       defaultSku="credits_10"
-                      label="先花 ¥7 尝鲜体验全自动写稿与发稿"
+                      label="¥7 体验包：5 篇 AI 写文或 1 篇永久收录（不续费）"
                       className="w-full !border !border-emerald-400/50 !bg-slate-800 !text-emerald-300 hover:!bg-slate-700"
                     />
                   </>
@@ -981,17 +992,17 @@ export default async function LandingPage({
             </h3>
             <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
               {isEn
-                ? "Start with a $1 live trial or upgrade straight to Pro. Zero setup friction, instant activation."
-                : "支持微信 / 支付宝直接扫码：¥7 尝鲜跑通首轮 AI 收录，或 ¥499 交给我们一次性代部署官网到 95+ 分并免费入驻 200+ 行业权威榜。"}
+                ? "One-time $1 Starter Pack (no auto-renew): write 5 AI GEO articles (no API key needed) OR publish 1 permanent /llms.txt-indexed authority page. Combined with 6 free signup credits = 3 AI articles + 1 live indexed page."
+                : "¥7 体验包（一次性不续费）：可 AI 写 5 篇 GEO 行业文章，或上线 1 篇永久 /llms.txt 高权专栏页（叠注册送的 6 积分 = 3 篇写文 + 1 篇收录）；不想自己动手可直接选 ¥499 官网全包代改到 95+ 分。"}
             </p>
           </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-64">
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-72">
             {isEn ? (
               stripeAvail.availableSkus.includes("credits_10") ? (
                 <StripeCheckoutButton
                   sku="credits_10"
                   locale="en"
-                  label="Start $1 Live Trial →"
+                  label="$1 Trial: 5 AI Articles or 1 Live Page →"
                   className="bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
                 />
               ) : (
@@ -999,19 +1010,19 @@ export default async function LandingPage({
                   href="/login?mode=register&lang=en"
                   className="block w-full rounded-xl bg-emerald-600 py-2.5 text-center text-xs font-bold text-white hover:bg-emerald-700"
                 >
-                  Start Free Trial →
+                  Start Free Account (3 Free AI Articles) →
                 </Link>
               )
             ) : (
               <>
                 <ChinaPayCheckoutButton
                   defaultSku="dfy_geo_95"
-                  label="微信 / 支付宝扫码立即开通 →"
+                  label="¥499 官网代改到 95+ 分（自助扫码）→"
                   className="w-full py-3 text-xs"
                 />
                 <ChinaPayCheckoutButton
                   defaultSku="credits_10"
-                  label="先花 ¥7 首单尝鲜体验"
+                  label="¥7 体验包：5 篇 AI 写文或 1 篇永久收录"
                   className="w-full !border !border-slate-300 !bg-white !text-slate-800 hover:!bg-slate-50"
                 />
               </>

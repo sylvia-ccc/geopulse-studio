@@ -16,15 +16,22 @@ interface OutcomeOption {
   priceCny: number;
   unit: string;
   painPoint: string;
+  deliverables: string[];
 }
 
 const OUTCOME_OPTIONS: OutcomeOption[] = [
   {
     sku: "credits_10",
-    title: "首单尝鲜体验",
+    badge: "低门槛验证",
+    title: "首单体验包（不续费）",
     priceCny: 7,
-    unit: "限 1 次",
-    painPoint: "立刻跑通 AI 收录与多平台首轮曝光",
+    unit: "一次性 · 限 1 次",
+    painPoint: "5 篇 AI 写文或 1 篇永久 /llms.txt 高权收录",
+    deliverables: [
+      "可直接用平台内置大模型 AI 精写 5 篇行业 GEO 权重文章（2 积分/篇，免配 API Key）",
+      "或发布 1 篇永久公开高权专栏页（10 积分/篇，自动写入 /llms.txt、JSON-LD 并推送 IndexNow）",
+      "叠加免费注册送的 6 积分（共 16 积分）= 3 篇 AI 写文 + 1 篇上线被 GPTBot/DeepSeek 抓取",
+    ],
   },
   {
     sku: "pro_monthly",
@@ -32,7 +39,12 @@ const OUTCOME_OPTIONS: OutcomeOption[] = [
     title: "企业月度增长版",
     priceCny: 299,
     unit: "/ 30 天",
-    painPoint: "持续占领 DeepSeek / 豆包 / ChatGPT 推荐位",
+    painPoint: "20 品牌 · 300 篇/月 + 赠 50 积分",
+    deliverables: [
+      "支持 20 个品牌档案、每月 300 篇结构化 GEO 文章额度与 10 个自动推送渠道",
+      "每月附赠 50 积分（可直接用于托管大模型精写或微信公众号 / 博客园 / 海外高权渠道分发）",
+      "含完整定制修复代码包、历史复检对比曲线与可打印 PDF 交付报告",
+    ],
   },
   {
     sku: "dfy_geo_95",
@@ -40,14 +52,24 @@ const OUTCOME_OPTIONS: OutcomeOption[] = [
     title: "官网代部署到 95+ 分",
     priceCny: 499,
     unit: "一次性",
-    painPoint: "免自己改代码 · 包改上线 + 入 200 强榜",
+    painPoint: "48 小时书面交付 · 免自己改代码",
+    deliverables: [
+      "按贵司真实业务代写可直接上线的 /llms.txt、Schema JSON-LD 与 robots.txt 爬虫放行规则",
+      "通过邮件（Sylviacccyu@gmail.com）异步交付上线步骤与复测验收报告，直冲 95+ 分",
+      "免费申请收录进 200+ 行业 AI 权威实测榜，获取长期自然收录入口",
+    ],
   },
   {
     sku: "enterprise_monthly",
     title: "机构多品牌旗舰版",
     priceCny: 1299,
     unit: "/ 30 天",
-    painPoint: "多客户白标交付与高配批量分发",
+    painPoint: "200 品牌白标报告 + 赠 300 积分",
+    deliverables: [
+      "支持 200 个客户品牌隔离档案、5,000 篇/月额度与无水印白标客户成效报告",
+      "每月附赠 300 积分用于批量多平台合规分发与托管大模型精写",
+      "适合 SEO / 新媒体代运营机构批量承接企业 GEO 业务",
+    ],
   },
 ];
 
@@ -295,6 +317,21 @@ export function ChinaPayCheckoutButton({
                             </button>
                           );
                         })}
+                      </div>
+
+                      {/* Concrete Deliverables Breakdown for Selected SKU */}
+                      <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                        <div className="text-[11px] font-extrabold text-emerald-900">
+                          ✓ 选中「{activeOption.title}（¥{activeOption.priceCny}）」具体能做什么：
+                        </div>
+                        <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-emerald-950/90">
+                          {activeOption.deliverables.map((item) => (
+                            <li key={item} className="flex items-start gap-1.5">
+                              <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     </div>
 

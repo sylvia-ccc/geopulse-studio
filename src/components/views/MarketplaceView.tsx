@@ -335,7 +335,7 @@ export function MarketplaceView({
                     <div className="min-w-28 flex-1">
                       <StripeCheckoutButton
                         sku="credits_10"
-                        label="$1 尝鲜体验"
+                        label="$1 体验包（5 篇AI文/1 篇收录）"
                         onError={(m) => onNotify(m, "error")}
                         className="!py-1.5 !text-[11px] bg-white/15 text-white hover:bg-white/25"
                       />

@@ -11,7 +11,7 @@ export interface ChannelWeightSpec {
   geoWeight: number; // 0-100 composite citation & discovery weight
   citationRole: string;
   bestEngines: string[];
-  languageFocus: "both" | "en" | "zh";
+  languageFocus: "both" | "en" | "zh" | "ja";
   dailySafeCap: number; // 0 = unlimited / hourly safe
   minGapHours: number;
   recommendedLength: string;
@@ -37,11 +37,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "唯一权威源（内嵌 Schema JSON-LD、FAQPage、/llms.txt 与 IndexNow 秒推）",
     bestEngines: ["ChatGPT Search", "Perplexity", "DeepSeek", "Google AI", "Claude"],
     languageFocus: "both",
-    dailySafeCap: 24,
-    minGapHours: 0,
+    dailySafeCap: 6,
+    minGapHours: 3,
     recommendedLength: "1,200–2,500 字（含直答胶囊 + 对比表 + FAQ）",
     bestWindowsUtc: [],
-    creditHint: "0 积分 · 0 Token",
+    creditHint: "防外链农场上限 ≤6 篇/日 · 间隔 ≥3h",
   },
   {
     id: "github_pages",
@@ -53,11 +53,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "超高域名权重静态页，带规范 canonical 回链与自动同步 sitemap.xml",
     bestEngines: ["ChatGPT Search", "Perplexity", "Google AI", "Bing"],
     languageFocus: "both",
-    dailySafeCap: 24,
-    minGapHours: 0,
+    dailySafeCap: 6,
+    minGapHours: 3,
     recommendedLength: "1,000–2,200 字完整长文",
     bestWindowsUtc: [],
-    creditHint: "普通用户按通道扣积分 · 超管 0 积分",
+    creditHint: "日上限 ≤6 篇 · 间隔 ≥3h（防静态站群滥用）",
   },
   {
     id: "wechat_official",
@@ -85,11 +85,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "欧美 SaaS/开发者核心引用阵地，原生支持 canonical_url 回传主站权重",
     bestEngines: ["Perplexity", "ChatGPT Search", "Google AI", "Claude"],
     languageFocus: "en",
-    dailySafeCap: 3,
+    dailySafeCap: 2,
     minGapHours: 6,
     recommendedLength: "900–1,800 words English benchmark / tutorial",
     bestWindowsUtc: [0, 8, 16],
-    creditHint: "日上限 ≤3 篇 · 间隔 ≥6h（防社区反垃圾）",
+    creditHint: "日上限 ≤2 篇 · 间隔 ≥6h（防社区反垃圾与外链风控）",
   },
   {
     id: "cnblogs",
@@ -101,11 +101,27 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "DeepSeek、百度与秘塔极快抓取的中文技术权威源，支持代码与实测表",
     bestEngines: ["DeepSeek", "百度", "秘塔 AI", "Kimi"],
     languageFocus: "zh",
-    dailySafeCap: 3,
+    dailySafeCap: 2,
     minGapHours: 6,
     recommendedLength: "1,000–2,000 字中文实测/排坑教程",
     bestWindowsUtc: [1, 9, 17],
-    creditHint: "日上限 ≤3 篇 · 间隔 ≥6h（防社区限流）",
+    creditHint: "日上限 ≤2 篇 · 间隔 ≥6h（防社区限流）",
+  },
+  {
+    id: "qiita",
+    name: "Qiita (DA 90 日本开发者社区)",
+    tier: "T2 行业高权",
+    format: "long_article",
+    formatLabel: "日文技术长文",
+    geoWeight: 86,
+    citationRole: "日本区高付费开发者与企业技术选型核心信源（严控仅限日语技术文）",
+    bestEngines: ["Perplexity", "ChatGPT Search", "Google AI"],
+    languageFocus: "ja",
+    dailySafeCap: 1,
+    minGapHours: 24,
+    recommendedLength: "1,000+ 字原生日本語技术文",
+    bestWindowsUtc: [0, 1, 2],
+    creditHint: "仅限日语 · 每日 ≤1 篇（严防反垃圾拦截）",
   },
   {
     id: "telegraph",
@@ -117,11 +133,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "秒级生成零反爬公开页面，补充长尾外链与 Telegram 极速预览",
     bestEngines: ["Google", "Bing", "Perplexity"],
     languageFocus: "both",
-    dailySafeCap: 24,
-    minGapHours: 0,
+    dailySafeCap: 4,
+    minGapHours: 4,
     recommendedLength: "800–1,800 字全文镜像",
     bestWindowsUtc: [],
-    creditHint: "每小时安全直发",
+    creditHint: "防外链农场上限 ≤4 篇/日 · 间隔 ≥4h",
   },
   {
     id: "bluesky",
@@ -133,11 +149,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "开放社交图谱可被外部爬虫直接抓取，第一时间触发新 URL 社交发现",
     bestEngines: ["Perplexity", "Google", "AI 社媒发现流"],
     languageFocus: "both",
-    dailySafeCap: 24,
-    minGapHours: 0,
-    recommendedLength: "180–280 字符（1 条震撼实测数据 + 原文链 + 体检短链）",
+    dailySafeCap: 4,
+    minGapHours: 4,
+    recommendedLength: "180–280 字符（1 条震撼实测数据 + 原文链）",
     bestWindowsUtc: [],
-    creditHint: "高频安全短推通道",
+    creditHint: "防刷屏上限 ≤4 条/日 · 间隔 ≥4h",
   },
   {
     id: "mastodon",
@@ -149,11 +165,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "欧美开源开发者高信任社媒流，适合数据基准结论与开源工具扩散",
     bestEngines: ["Google", "Fediverse 索引", "开发者自然转发"],
     languageFocus: "both",
-    dailySafeCap: 24,
-    minGapHours: 0,
+    dailySafeCap: 4,
+    minGapHours: 4,
     recommendedLength: "260–440 字符（严格 ≤500 字符，附 3–4 个精准 #Tag）",
     bestWindowsUtc: [],
-    creditHint: "高频安全短推通道",
+    creditHint: "防刷屏上限 ≤4 条/日 · 间隔 ≥4h",
   },
   {
     id: "telegram",
@@ -165,11 +181,11 @@ export const CHANNEL_WEIGHT_MATRIX: ChannelWeightSpec[] = [
     citationRole: "零算法限流直达订阅者，自带公开网页预览页（t.me/s/...）供检索",
     bestEngines: ["Telegram 公开搜索", "Google 索引", "出海社群转发"],
     languageFocus: "both",
-    dailySafeCap: 24,
-    minGapHours: 0,
-    recommendedLength: "220–380 字要点总结 + 原文/体检直达链接",
+    dailySafeCap: 6,
+    minGapHours: 2,
+    recommendedLength: "220–380 字要点总结 + 原文直达链接",
     bestWindowsUtc: [],
-    creditHint: "高频安全直推通道",
+    creditHint: "安全直推 ≤6 条/日 · 间隔 ≥2h",
   },
 ];
 
@@ -244,7 +260,7 @@ export interface ChannelPacingDecision {
  */
 export function evaluateChannelPacing(params: {
   platformType: string;
-  articleLanguage: "zh" | "en";
+  articleLanguage: "zh" | "en" | "ja";
   publishedTodayCount: number;
   hoursSinceLastPublish: number | null;
   utcHour: number;
@@ -254,12 +270,15 @@ export function evaluateChannelPacing(params: {
     return { eligible: true, reason: "默认放行" };
   }
 
-  // Language matching protects Chinese/English community quality
+  // Language matching protects Chinese/English/Japanese community quality
   if (spec.languageFocus === "zh" && params.articleLanguage !== "zh") {
     return { eligible: false, reason: "仅中文文章推送至中文高权平台" };
   }
   if (spec.languageFocus === "en" && params.articleLanguage !== "en") {
     return { eligible: false, reason: "仅英文文章推送至欧美开发者平台" };
+  }
+  if (spec.languageFocus === "ja" && params.articleLanguage !== "ja") {
+    return { eligible: false, reason: "仅日语技术文章推送至日本技术社区（Qiita）" };
   }
 
   // Daily cap check

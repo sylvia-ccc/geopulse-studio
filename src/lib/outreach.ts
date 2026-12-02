@@ -521,7 +521,7 @@ ${liveAuditLink}
 
 下一步加速（告别手动发帖，抢占 DeepSeek / 豆包 / ChatGPT 推荐位）：
 1. 免费试写 3 篇行业 GEO 推广稿（无需登录）：${trialUrl}
-2. 省心代做：¥499 官网 GEO 代部署到 95+ 分，或微信/支付宝扫码 ¥7 首单尝鲜：${pricingUrl}
+2. 省心代做：¥499 官网 GEO 代部署到 95+ 分，或一次性 ¥7 体验包（可 AI 写 5 篇行业文或发 1 篇永久高权收录页，不续费）：${pricingUrl}
 
 此致，
 ${brand} 团队`,
@@ -571,7 +571,7 @@ ${starterFixKit}
 Re-test your domain live anytime free (no login required):
 ${liveAuditLink}
 
-Want to stop manually syndicating posts? Test our 9-channel official API publishing workflow with the $1 Starter Pack (+10 credits, 1x per new account): ${cleanBase}/?lang=en&utm_source=email_report&utm_medium=email#pricing
+Want to test the full AI GEO workflow with zero recurring billing? Try our one-time $1 Starter Pack (write 5 AI GEO articles with zero API key setup, or publish 1 permanent /llms.txt-indexed page — combined with 6 free signup credits = 3 AI articles + 1 live indexed page): ${cleanBase}/?lang=en&utm_source=email_report&utm_medium=email#pricing
 
 Best,
 ${brand} Team`,

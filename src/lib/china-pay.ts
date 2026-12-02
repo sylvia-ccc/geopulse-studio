@@ -23,9 +23,10 @@ export interface ChinaPaySkuSpec {
 export const CHINA_PAY_SKU_CATALOG: Record<ChinaPaySku, ChinaPaySkuSpec> = {
   credits_10: {
     sku: "credits_10",
-    nameZh: "新手体验包（+10 积分 · 限 1 次）",
-    nameEn: "Starter Pack (+10 Credits · 1x)",
-    descriptionZh: "够体验 5 篇大模型行业精写或 1 轮全球多平台发布（每账号限购 1 次）",
+    nameZh: "¥7 首单体验包（5 篇 AI 写文或 1 篇高权收录 · 限 1 次）",
+    nameEn: "$1 Starter Pack (5 AI Articles or 1 Live Indexed Page · 1x)",
+    descriptionZh:
+      "一次性 ¥7（不自动续费，到账 10 积分）：可直接 AI 精写 5 篇行业 GEO 文章（免配大模型 Key），或上线 1 篇永久公开高权专栏页（自动进 /llms.txt + JSON-LD + IndexNow）；叠加注册免费送的 6 积分 = 跑通「3 篇 AI 写文 + 1 篇收录上线」完整闭环！",
     amountCny: 7,
     fulfillmentKind: "credits",
   },

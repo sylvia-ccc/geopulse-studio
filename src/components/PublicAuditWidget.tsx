@@ -1415,8 +1415,8 @@ export function PublicAuditWidget({
                   </div>
                   <p className="text-xs leading-relaxed text-slate-600">
                     {locale === "en"
-                      ? "Prefer hands-free execution without calls? Activate via Stripe or email Sylviacccyu@gmail.com with your report to receive a written fix package."
-                      : "无需加微信、无 1 对 1 电话推销：可直接扫码 ¥499 交给我们代写 /llms.txt + JSON-LD + 上线验收，或直接发邮件至 Sylviacccyu@gmail.com 获取书面整改报价。"}
+                      ? "One-time $1 trial (no auto-renew): generate 5 AI GEO articles or publish 1 permanent /llms.txt-indexed page (or combine with 6 free signup credits for 3 AI articles + 1 live page). Or email Sylviacccyu@gmail.com for async setup."
+                      : "无需加微信、无 1 对 1 电话推销：可直接扫码 ¥499 交给我们 48 小时代写 /llms.txt + JSON-LD 并验收达标，或花 ¥7 体验包（5 篇 AI 写文或 1 篇永久收录页），也可直接发邮件至 Sylviacccyu@gmail.com 异步咨询。"}
                   </p>
                 </div>
                 <div className="flex w-full shrink-0 flex-col gap-2 sm:w-64">
@@ -1431,7 +1431,7 @@ export function PublicAuditWidget({
                     <StripeCheckoutButton
                       sku="credits_10"
                       locale={locale}
-                      label="Start Today ($1 Trial) →"
+                      label="$1 Trial: 5 AI Articles or 1 Live Page →"
                       className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
                     />
                   )}

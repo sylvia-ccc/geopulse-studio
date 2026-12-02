@@ -165,7 +165,8 @@ export interface PlatformComplianceResult {
     | "language_mismatch_english_dev"
     | "draft_review_marker"
     | "promo_spam_on_tech_community"
-    | "low_substance_tech_community";
+    | "low_substance_tech_community"
+    | "link_farm_footprint";
   reason?: string;
   warnings: string[];
 }
@@ -193,12 +194,40 @@ export function checkPlatformComplianceForArticle(params: {
   const language = detectArticleLanguage(article.title, article.markdownContent);
   const warnings: string[] = [];
 
-  // Owned hubs/mirrors do not have third-party community anti-spam language gates
-  if (
-    platformType === "geo_network" ||
-    platformType === "github_pages" ||
-    platformType === "telegraph"
-  ) {
+  // Owned hub /p/[slug] does not have third-party community anti-spam gates
+  if (platformType === "geo_network") {
+    return { ok: true, language, warnings };
+  }
+
+  // Anti-Link-Farm Shield applies to ALL external hubs, mirrors & third-party communities
+  // (blocks repeated promo URL stuffing or thin link-drop articles)
+  const outboundUrls = (article.markdownContent || "").match(/https?:\/\/[^\s)>"'`\]}]+/gi) || [];
+  const plainBodyLen = (article.markdownContent || "")
+    .replace(/https?:\/\/[^\s)>"'`\]}]+/gi, "")
+    .replace(/\s+/g, "").length;
+  const urlFreq = new Map<string, number>();
+  for (const raw of outboundUrls) {
+    const normalized = raw.replace(/[.,;!?]+$/, "").toLowerCase();
+    urlFreq.set(normalized, (urlFreq.get(normalized) || 0) + 1);
+  }
+  const maxSameUrlCount = Math.max(0, ...urlFreq.values());
+  const isExcessiveLinkDensity =
+    outboundUrls.length >= 6 && plainBodyLen < outboundUrls.length * 100;
+  if (maxSameUrlCount >= 4 || isExcessiveLinkDensity) {
+    return {
+      ok: false,
+      language,
+      code: "link_farm_footprint",
+      reason:
+        maxSameUrlCount >= 4
+          ? `反外链农场拦截：同一外链在正文中重复出现 ${maxSameUrlCount} 次（上限 3 次），禁止推送到外部平台以防被搜索引擎与社区判定为外链农场。`
+          : `反外链农场拦截：正文外链密度过高（${outboundUrls.length} 条外链 / 仅 ${plainBodyLen} 字正文），请扩充原创干货或精简外链后再发。`,
+      warnings,
+    };
+  }
+
+  // Static mirrors only need link-farm protection (no community language gate)
+  if (platformType === "github_pages" || platformType === "telegraph") {
     return { ok: true, language, warnings };
   }
 

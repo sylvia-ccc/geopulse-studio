@@ -40,13 +40,6 @@ export function buildGeoAuditCtaMarkdown(params: {
 }): string {
   const isZh = isMostlyChinese(`${params.title} ${(params.content || "").slice(0, 300)}`);
   const auditUrl = buildTrackedAuditUrl(params.canonicalUrl, params.source, isZh);
-  let benchUrl = `https://geo.workagentpro.com/benchmarks?lang=${isZh ? "zh" : "en"}&utm_source=${encodeURIComponent(params.source)}&utm_medium=article_footer`;
-  try {
-    const origin = new URL(params.canonicalUrl).origin;
-    benchUrl = `${origin}/benchmarks?lang=${isZh ? "zh" : "en"}&utm_source=${encodeURIComponent(params.source)}&utm_medium=article_footer`;
-  } catch {
-    // fallback
-  }
 
   if (isZh) {
     return [
@@ -58,7 +51,6 @@ export function buildGeoAuditCtaMarkdown(params: {
       "想知道你的官网有没有不小心屏蔽 AI 爬虫、缺少 `/llms.txt` 或结构化 `JSON-LD`？",
       `👉 **[点击免费检测（30 秒出分 · 免注册 · 附可复制修复代码）](${auditUrl})**`,
       "",
-      `- 📊 2026 全球 30 家头部 AI 官网实测榜：[查看 AI 爬虫放行排行榜](${benchUrl})`,
       `- 📖 本文完整结构化原文与数据溯源：[${params.canonicalUrl}](${params.canonicalUrl})`,
     ].join("\n");
   }
@@ -72,7 +64,6 @@ export function buildGeoAuditCtaMarkdown(params: {
     "Find out whether your domain blocks `OAI-SearchBot` / `GPTBot` / `ClaudeBot`, misses `/llms.txt`, or serves a Soft-200 SPA fallback — with copy-paste fixes included.",
     `👉 **[Run Free 30-Second AI Indexing Audit (No Signup Required)](${auditUrl})**`,
     "",
-    `- 📊 Live 2026 Benchmark of 30 Leading Tech Sites: [See AI Crawler Leaderboard](${benchUrl})`,
     `- 📖 Canonical Research & Structured Source: [${params.canonicalUrl}](${params.canonicalUrl})`,
   ].join("\n");
 }

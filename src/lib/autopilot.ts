@@ -545,6 +545,62 @@ interface BenchmarkSpotlightSpec {
   sectorLabel: string;
   title: string;
   keyword: string;
+  /** Real high-intent buyer AI queries in this SEO->GEO vertical (prevents cookie-cutter boilerplate) */
+  buyerQueries?: string[];
+  /** Sector-specific GEO monetization & remediation insight */
+  industryTakeaway?: string;
+}
+
+/**
+ * Own-site editorial velocity cap to prevent Google Scaled Content Abuse / Link-Farm flags.
+ * Even when Linux cron triggers every hour (0 * * * *), the spotlight publisher enforces
+ * at most 6 deep data-backed reports per 24h spaced >= 3 hours apart.
+ */
+export const AUTOPILOT_SAFE_LIMITS = {
+  maxSpotlightsPer24h: 6,
+  minIntervalMinutes: 180,
+};
+
+export function checkAutopilotVelocityGuard(params?: {
+  nowMs?: number;
+  maxPer24h?: number;
+  minIntervalMinutes?: number;
+}): { allowed: true } | { allowed: false; reason: string } {
+  const nowMs = params?.nowMs ?? Date.now();
+  const maxPer24h = params?.maxPer24h ?? AUTOPILOT_SAFE_LIMITS.maxSpotlightsPer24h;
+  const minIntervalMinutes = params?.minIntervalMinutes ?? AUTOPILOT_SAFE_LIMITS.minIntervalMinutes;
+  const since24h = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+
+  const recent = getDb()
+    .prepare(
+      `SELECT created_at FROM articles
+       WHERE status = 'published' AND archetype = 'case_benchmark' AND created_at >= ?
+       ORDER BY created_at DESC`
+    )
+    .all(since24h) as Array<{ created_at: string }>;
+
+  if (recent.length >= maxPer24h) {
+    return {
+      allowed: false,
+      reason: `防外链农场与防刷屏节流：近 24 小时已自动发布 ${recent.length} 篇行业实测（安全上限 ${maxPer24h} 篇/天），本小时自动静默跳过。`,
+    };
+  }
+
+  if (recent.length > 0 && minIntervalMinutes > 0) {
+    const lastMs = Date.parse(recent[0].created_at);
+    if (Number.isFinite(lastMs)) {
+      const elapsedMin = (nowMs - lastMs) / 60_000;
+      if (elapsedMin < minIntervalMinutes) {
+        const waitMin = Math.max(1, Math.ceil(minIntervalMinutes - elapsedMin));
+        return {
+          allowed: false,
+          reason: `防风控自然节流：距上一篇自动实测仅 ${Math.floor(elapsedMin)} 分钟（最小间隔 ${minIntervalMinutes} 分钟，还需 ${waitMin} 分钟），本小时自动跳过以保持自然编辑节奏。`,
+        };
+      }
+    }
+  }
+
+  return { allowed: true };
 }
 
 const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
@@ -863,6 +919,187 @@ const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
     title: "MedTech's 10% /llms.txt Gap: Veeva (91/100) vs Oura (76), Philips (53) & Garmin (47)",
     keyword: "veeva oura dexcom philips garmin medtech geo llms.txt 2026",
   },
+  // --- v8.14.0 High-WTP SEO->GEO Verticals & 2026 Industry Hotspots (12 new real-data spotlights) ---
+  {
+    slug: "cn-seo-agency-loudface-vs-siege-media-geo-transition-2026",
+    language: "zh",
+    leaderDomain: "loudface.co",
+    challengerDomain: "siegemedia.com",
+    sectorLabel: "传统 SEO / 内容代运营机构转型 GEO",
+    title: "传统 SEO 机构都在抢跑 GEO？LoudFace（100 分）vs Siege Media（76 分）官网实测",
+    keyword: "SEO 机构转型 GEO 代运营白标工具 官网 AI 收录 2026",
+    buyerQueries: [
+      "国内靠谱的 GEO 代运营公司怎么选？",
+      "SEO 机构如何把现有客户平滑升级成 GEO 按月托管服务？",
+    ],
+    industryTakeaway:
+      "传统 SEO 代理商是最先感受到客户流失并主动为白标 GEO 工具付费的群体；把「免费体检 + 结构化改造 + 爬虫实证报告」打包成月度服务，单客续费率远高于纯发外链。",
+  },
+  {
+    slug: "ai-crawler-benchmark-seo-agencies-loudface-vs-siegemedia-2026",
+    language: "en",
+    leaderDomain: "loudface.co",
+    challengerDomain: "siegemedia.com",
+    sectorLabel: "SEO & Content Marketing Agencies Moving to GEO",
+    title: "How Top SEO Agencies Adapt to GEO: LoudFace (100/100) vs Siege Media (76/100) Live Audit",
+    keyword: "seo agency geo white label audit loudface siege media 2026",
+    buyerQueries: [
+      "Which B2B SEO agencies offer ChatGPT & Perplexity GEO retainers?",
+      "How do agencies audit and prove AI crawler indexing for clients?",
+    ],
+    industryTakeaway:
+      "Agencies transitioning from traditional link-building to GEO win high-margin retainers by pairing live crawler audits with verifiable /llms.txt and Schema.org deliverables rather than bulk link farms.",
+  },
+  {
+    slug: "cn-seo-giants-semrush-cal-vs-shopify-webflow-2026",
+    language: "zh",
+    leaderDomain: "semrush.com",
+    challengerDomain: "webflow.com",
+    sectorLabel: "传统 SEO 软件与独立站建站平台",
+    title: "SEO 巨头如何布局 AI 搜索？Semrush（94 分）vs Shopify（78 分）与 Webflow（76 分）实测",
+    keyword: "Semrush Shopify Webflow 独立站 SEO 转 GEO 实测 2026",
+    buyerQueries: [
+      "独立站做了 3 年传统 SEO，怎么升级才能让 ChatGPT Search 和 Perplexity 推荐？",
+      "Shopify 和 Webflow 官网怎么无痛添加 /llms.txt 与 FAQ 结构化数据？",
+    ],
+    industryTakeaway:
+      "过去重仓 Google/百度 SEO 的独立站与建站工具团队，只需在现有内容资产之上补齐 /llms.txt 导航与无 JS 依赖的 JSON-LD，就能以极低改造成本拿下 AI 搜索新增流量。",
+  },
+  {
+    slug: "cn-hotspot-ai-coding-cursor-heygen-vs-bolt-github-2026",
+    language: "zh",
+    leaderDomain: "heygen.com",
+    challengerDomain: "bolt.new",
+    sectorLabel: "2026 热点赛道：AI 编程与 AI 视频出海工具",
+    title: "2026 最火 AI 应用流量战：HeyGen（100 分）与 Cursor（94 分）vs Bolt.new（76 分）实测",
+    keyword: "HeyGen Cursor Bolt.new AI 工具出海 GEO 搜索流量 2026",
+    buyerQueries: [
+      "2026 年做 AI 编程工具和 AI 视频生成，哪家适合中小团队出海使用？",
+      "新上线的 AI SaaS 产品如何快速被 Perplexity 和 DeepSeek 识别并推荐？",
+    ],
+    industryTakeaway:
+      "AI 工具赛道竞争最卷但用户付费最快；HeyGen 与 Cursor 均在根目录完整开放 AI 搜索爬虫并输出清晰的产品事实与定价页，确保新品发布 48 小时内进入主流大模型回答。",
+  },
+  {
+    slug: "ai-crawler-benchmark-hotspot-cursor-mintlify-vs-bolt-2026",
+    language: "en",
+    leaderDomain: "mintlify.com",
+    challengerDomain: "bolt.new",
+    sectorLabel: "2026 Hotspot: AI Coding Agents & Developer Docs",
+    title: "2026 AI DevTools Visibility: Mintlify (100) & Cursor (94) vs Bolt.new (76) & GitHub (71)",
+    keyword: "cursor mintlify bolt.new ai coding agent llms.txt geo 2026",
+    buyerQueries: [
+      "Best AI coding IDE and documentation stack for engineering teams in 2026?",
+      "Why do Mintlify-powered docs get cited more frequently by ChatGPT Search?",
+    ],
+    industryTakeaway:
+      "Developer tools capture organic trials directly inside ChatGPT and Claude coding sessions — publishing machine-readable /llms.txt docs and clean SSR pricing tables converts engineers with zero ad spend.",
+  },
+  {
+    slug: "cn-industrial-b2b-siemens-vs-schneider-bambulab-2026",
+    language: "zh",
+    leaderDomain: "siemens.com",
+    challengerDomain: "bambulab.com",
+    sectorLabel: "高客单工业制造、自动化设备与 3D 打印出海",
+    title: "工业制造与外贸 B2B 获客新拐点：西门子（89 分）vs 施耐德（50 分）与拓竹科技（26 分）",
+    keyword: "工业制造 外贸工厂 B2B 设备官网 GEO 优化 DeepSeek 推荐 2026",
+    buyerQueries: [
+      "国内工业自动化设备和 3D 打印机源头厂家哪家技术稳定？",
+      "外贸 B2B 工厂官网怎么做才能被海外买家在 ChatGPT 里搜到？",
+    ],
+    industryTakeaway:
+      "工业制造与外贸设备是传统百度/Google 竞价单次点击 ¥50–¥200 的重资产赛道，但 80% 官网仍停留在图片型静态展示页；率先补齐技术参数表、型号 FAQ 与 /llms.txt 的工厂能低成本拦截高客单询盘。",
+  },
+  {
+    slug: "cn-tax-hr-intuit-rippling-vs-ramp-2026",
+    language: "zh",
+    leaderDomain: "intuit.com",
+    challengerDomain: "ramp.com",
+    sectorLabel: "企业财税、薪资合规与高客单 B2B 企服",
+    title: "财税与企服软件高客单获客密码：Intuit（94 分）与 Rippling（94 分）官网 GEO 拆解",
+    keyword: "财税软件 企业服务 HR SaaS 官网 GEO 优化 2026",
+    buyerQueries: [
+      "中小企业做跨境财税合规和全球发薪，哪家服务商口碑最稳？",
+      "财税法务和企服公司如何避免被大模型漏掉或错误描述收费标准？",
+    ],
+    industryTakeaway:
+      "财税、法务与 HR 企服属于典型的强信任、长决策周期高客单行业；把公开透明的服务边界、合规资质与清晰问答写成结构化 JSON-LD，比堆砌软文外链更容易获得 AI 权威引用。",
+  },
+  {
+    slug: "ai-crawler-benchmark-services-coursera-vs-deloitte-mayo-2026",
+    language: "en",
+    leaderDomain: "coursera.org",
+    challengerDomain: "deloitte.com",
+    sectorLabel: "High-CPC Education, Consulting & Healthcare Services",
+    title: "High-CPC Services Losing AI Citations: Coursera (76) vs Deloitte (60) & Mayo Clinic (40)",
+    keyword: "education consulting healthcare seo to geo ai search audit 2026",
+    buyerQueries: [
+      "Top accredited online programs and enterprise consulting firms for digital transformation?",
+      "Why are legacy high-CPC consulting and healthcare domains underperforming in AI search?",
+    ],
+    industryTakeaway:
+      "Education, study-abroad, consulting, and private medical providers historically spent the highest CPCs on Google and Baidu — fixing basic SSR rendering and /llms.txt gives mid-market specialists a rare window to out-cite legacy giants.",
+  },
+  {
+    slug: "cn-b2b-crm-zoho-salesforce-vs-zendesk-atlassian-2026",
+    language: "zh",
+    leaderDomain: "zoho.com",
+    challengerDomain: "atlassian.com",
+    sectorLabel: "企业 CRM、工单客服与协同 SaaS",
+    title: "B2B 企服选型必争之地：Zoho（89 分）与 Salesforce（86 分）vs Atlassian（72 分）实测",
+    keyword: "CRM 选型 B2B SaaS 客服系统 GEO AI 推荐优化 2026",
+    buyerQueries: [
+      "50 人以内外贸和 B2B 团队选哪款 CRM 性价比最高？",
+      "SaaS 官网对比页怎么写才容易被 DeepSeek 和 ChatGPT 直接摘录表格？",
+    ],
+    industryTakeaway:
+      "企业采购 CRM 和工单系统前普遍会先让 AI 做横向对比表；在官网公开可核验的定价梯度、集成生态清单与客观适用边界，能显著提高被 AI 选型清单收录的概率。",
+  },
+  {
+    slug: "ai-crawler-benchmark-cybersecurity-snyk-vs-okta-wiz-2026",
+    language: "en",
+    leaderDomain: "snyk.io",
+    challengerDomain: "okta.com",
+    sectorLabel: "High-ACV Cybersecurity & Zero-Trust B2B",
+    title: "High-ACV Cybersecurity GEO Readiness: Snyk (86/100) vs Wiz (79) & Okta (76) Live Audit",
+    keyword: "cybersecurity b2b saas geo snyk wiz okta llms.txt 2026",
+    buyerQueries: [
+      "Best cloud security and zero-trust identity platforms for mid-market SaaS teams?",
+      "How should security vendors configure WAF rules so AI search bots are not false-blocked?",
+    ],
+    industryTakeaway:
+      "Security vendors frequently lose AI citations simply because aggressive WAF policies block OAI-SearchBot and PerplexityBot alongside malicious scrapers — separating verified search bots immediately unlocks organic pipeline.",
+  },
+  {
+    slug: "cn-crossborder-pod-woocommerce-printful-vs-gorgias-2026",
+    language: "zh",
+    leaderDomain: "woocommerce.com",
+    challengerDomain: "gorgias.com",
+    sectorLabel: "跨境独立站建站、POD 供应链与电商客服",
+    title: "跨境独立站生态 AI 收录榜：WooCommerce（94 分）与 Printful（91 分）vs Gorgias（86 分）",
+    keyword: "跨境独立站 POD 供应链 电商客服 SaaS GEO 实测 2026",
+    buyerQueries: [
+      "做欧美跨境 POD 定制独立站，选哪套建站 + 供应链 + 客服工具组合最省钱？",
+      "出海电商品牌如何让欧美买家问 ChatGPT 时优先看到自家独立站？",
+    ],
+    industryTakeaway:
+      "跨境独立站生态工具普遍面临获客广告费飙升；率先在产品文档与选型指南部署双语 /llms.txt 与规范 Schema 的团队，能持续吃下 ChatGPT Search 的免费高意向选型流量。",
+  },
+  {
+    slug: "ai-crawler-benchmark-hotspot-neon-clickhouse-vs-pinecone-2026",
+    language: "en",
+    leaderDomain: "neon.tech",
+    challengerDomain: "pinecone.io",
+    sectorLabel: "2026 Hotspot: Serverless Postgres & AI Vector Databases",
+    title: "Serverless DB & Vector Search AI Visibility: Neon (100/100) vs ClickHouse (94) & Pinecone (94)",
+    keyword: "neon clickhouse pinecone vector database llms.txt geo 2026",
+    buyerQueries: [
+      "Serverless Postgres vs managed vector databases for production RAG apps in 2026?",
+      "Why do top developer infrastructure teams achieve 94–100/100 on AI crawler audits?",
+    ],
+    industryTakeaway:
+      "AI data infrastructure leads every sector in /llms.txt adoption because engineers evaluate databases directly via AI coding assistants — any B2B software vendor selling to technical buyers must meet this baseline.",
+  },
 ];
 
 function formatObsRow(obs: BenchmarkSiteObservation, base: string, zh: boolean): string {
@@ -881,10 +1118,12 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   baseUrl: string;
   userId?: string;
   skipExternalBlast?: boolean;
+  enforceVelocityCap?: boolean;
 }): Promise<
   | {
       ok: true;
       ran: boolean;
+      throttled?: boolean;
       articleSlug?: string;
       language?: "en" | "zh";
       geoScore?: number;
@@ -907,6 +1146,23 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
     return { ok: false, error: "未找到管理员账号以执行 0-Token 基准巡航" };
   }
 
+  // Anti-Link-Farm & Anti-Scaled-Content Velocity Cap (safe for hourly cron execution)
+  const enforceVelocityCap =
+    params.enforceVelocityCap !== undefined
+      ? params.enforceVelocityCap
+      : process.env.NODE_ENV !== "test";
+  if (enforceVelocityCap) {
+    const velocity = checkAutopilotVelocityGuard();
+    if (!velocity.allowed) {
+      return {
+        ok: true,
+        ran: false,
+        throttled: true,
+        message: velocity.reason,
+      };
+    }
+  }
+
   const brand =
     listBrandsByUser(targetUserId).find((item) => item.name === "WorkAgent GEO") ||
     listBrandsByUser(targetUserId)[0];
@@ -926,7 +1182,7 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
     return {
       ok: true,
       ran: false,
-      message: "全部 12 篇 0-Token 真实基准专题已发布完毕，无重复发布",
+      message: `全部 ${ZERO_TOKEN_BENCHMARK_SPOTLIGHTS.length} 篇 0-Token 高价值行业实测专题已发布完毕，无重复发布`,
     };
   }
 
@@ -954,6 +1210,24 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
   const auditLink = `${cleanBase}/audit?${zh ? "" : "lang=en&"}utm_source=zero_token_spotlight&utm_campaign=${encodeURIComponent(nextSpec.slug)}`;
   const benchLink = `${cleanBase}/benchmarks${zh ? "?lang=zh" : ""}`;
 
+  const industryContextZh =
+    nextSpec.industryTakeaway || nextSpec.buyerQueries?.length
+      ? `\n\n## 三、「${nextSpec.sectorLabel}」行业真实 AI 选型场景与 GEO 增长逻辑\n\n${nextSpec.industryTakeaway ? `${nextSpec.industryTakeaway}\n` : ""}${
+          nextSpec.buyerQueries?.length
+            ? `\n**该行业高意向客户在豆包 / DeepSeek / ChatGPT 里的常见真实问法**：\n${nextSpec.buyerQueries.map((q) => `- 「${q}」`).join("\n")}`
+            : ""
+        }`
+      : "";
+
+  const industryContextEn =
+    nextSpec.industryTakeaway || nextSpec.buyerQueries?.length
+      ? `\n\n## 3. High-Intent Buyer Queries & GEO Economics in ${nextSpec.sectorLabel}\n\n${nextSpec.industryTakeaway ? `${nextSpec.industryTakeaway}\n` : ""}${
+          nextSpec.buyerQueries?.length
+            ? `\n**Real buyer prompts driving AI search pipeline in this sector**:\n${nextSpec.buyerQueries.map((q) => `- *"${q}"*`).join("\n")}`
+            : ""
+        }`
+      : "";
+
   const markdown = zh
     ? `## 一、实测背景：为什么同赛道的官网 AI 可见度分能差出 ${leader.score - challenger.score} 分？
 
@@ -967,15 +1241,15 @@ export async function runZeroTokenBenchmarkSpotlight(params: {
 | --- | --- | --- | --- | --- | --- | --- |
 ${tableRows.join("\n")}
 
-完整 ${totalSites} 家跨行业实测总榜（含公开 JSON 数据集）：[点击查看 ${totalSites} 站行业实测报告](${benchLink})
+完整 ${totalSites} 家跨行业实测总榜（含公开 JSON 数据集）：[点击查看 ${totalSites} 站行业实测报告](${benchLink})${industryContextZh}
 
-## 三、从 ${leader.name} 与 ${challenger.name} 的对比中，普通企业可直接抄作业的 3 步修复
+## ${industryContextZh ? "四" : "三"}、从 ${leader.name} 与 ${challenger.name} 的对比中，普通企业可直接抄作业的 3 步修复
 
 1. **先把检索爬虫与训练爬虫分开配置**：确保 \`robots.txt\` 与 CDN 防火墙显式放行 \`OAI-SearchBot\` 与 \`PerplexityBot\`（即使你选择拦截训练爬虫）。
 2. **根目录上线 \`/llms.txt\` 与 \`/sitemap.xml\`**：用清晰的 Markdown 写明品牌一句话定位、核心产品、价格与文档目录，降低 AI 理解偏差。
 3. **在首屏服务端 HTML 中嵌入规范 Schema.org JSON-LD**：避免纯前端客户端渲染导致轻量 AI 爬虫抓到空壳页面。
 
-## 四、30 秒免费测一测你自己的官网（免注册 · 邮箱秒发修复代码包）
+## ${industryContextZh ? "五" : "四"}、30 秒免费测一测你自己的官网（免注册 · 邮箱秒发修复代码包）
 
 想知道你的官网在 DeepSeek、豆包、ChatGPT Search 眼中的真实技术得分？打开 [WorkAgent GEO 免费 30 秒官网体检](${auditLink})，输入域名即可查看逐项得分，并一键把专属可复制 \`robots.txt\` + \`/llms.txt\` 修复代码包秒发到你的邮箱。`
     : `## 1. Why Technical AI Crawler Readiness Varies by ${leader.score - challenger.score} Points Inside ${nextSpec.sectorLabel}
@@ -990,15 +1264,15 @@ On **${BENCHMARK_SNAPSHOT_DATE}**, we ran WorkAgent GEO's open-source HTTP audit
 | --- | --- | --- | --- | --- | --- | --- |
 ${tableRows.join("\n")}
 
-Explore all ${totalSites} websites & open JSON dataset: [${totalSites}-Site AI Crawler Benchmark](${benchLink})
+Explore all ${totalSites} websites & open JSON dataset: [${totalSites}-Site AI Crawler Benchmark](${benchLink})${industryContextEn}
 
-## 3. 3 Practical Remediation Steps Any Team Can Ship Today
+## ${industryContextEn ? "4" : "3"}. 3 Practical Remediation Steps Any Team Can Ship Today
 
 1. **Separate Search Bots from Training Bots**: Keep \`OAI-SearchBot\` and \`PerplexityBot\` explicitly allowed in \`robots.txt\` and your CDN WAF, even if you disallow training crawlers.
 2. **Publish a Concise Root \`/llms.txt\`**: Link directly to your pricing, product comparison, documentation, and FAQ pages in plain Markdown.
 3. **Serve Valid Schema.org JSON-LD in Raw SSR HTML**: Ensure \`Organization\` and \`FAQPage\` structured data appear in the initial HTTP payload without requiring client-side hydration.
 
-## 4. Audit Your Own Domain in 30 Seconds (Free, No Signup)
+## ${industryContextEn ? "5" : "4"}. Audit Your Own Domain in 30 Seconds (Free, No Signup)
 
 Run a live check at [WorkAgent GEO Free 30s Website Audit](${auditLink}) to inspect your exact crawler rules and email yourself a tailored copy-paste \`robots.txt\` & \`/llms.txt\` starter kit.`;
 
