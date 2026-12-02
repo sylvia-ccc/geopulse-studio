@@ -6,6 +6,7 @@ import { autoFulfillInboundAuditLead, captureInboundAuditLead } from "@/lib/outr
 import { shouldExcludeTelemetry, verifyAuditReceipt } from "@/lib/telemetry";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { buildShareableAuditReportUrl } from "@/lib/white-label";
+import { attachLeadEmailToVisitorSession } from "@/lib/visitor-tracking";
 
 const snapshotSchema = z
   .object({
@@ -82,6 +83,7 @@ const captureSchema = z.object({
     error: "请先同意保存邮箱和本次体检结果，以便联系你提供修复建议",
   }),
   auditToken: z.string().min(1, "请先完成体检").max(8192),
+  sessionId: z.string().max(52).optional(),
   reportSnapshot: snapshotSchema,
 });
 
@@ -160,6 +162,9 @@ export async function POST(req: NextRequest) {
   }
 
   const reportEmail = lead.email || parsed.data.email;
+  if (parsed.data.sessionId && !shouldExcludeTelemetry(req.headers)) {
+    attachLeadEmailToVisitorSession(parsed.data.sessionId, reportEmail);
+  }
   const reportUrl = buildShareableAuditReportUrl(baseUrl, lead.id, reportEmail);
 
   let autoEmailSent = false;

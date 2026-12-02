@@ -340,6 +340,25 @@ function openDatabase(): SqliteDatabase {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS visitor_sessions (
+      session_id TEXT PRIMARY KEY,
+      first_path TEXT NOT NULL DEFAULT '/',
+      last_path TEXT NOT NULL DEFAULT '/',
+      landing_referrer TEXT NOT NULL DEFAULT '',
+      utm_source TEXT NOT NULL DEFAULT '',
+      utm_medium TEXT NOT NULL DEFAULT '',
+      utm_campaign TEXT NOT NULL DEFAULT '',
+      device_type TEXT NOT NULL DEFAULT 'desktop',
+      dwell_seconds INTEGER NOT NULL DEFAULT 0,
+      page_views INTEGER NOT NULL DEFAULT 1,
+      clicks_json TEXT NOT NULL DEFAULT '[]',
+      audited_domains_json TEXT NOT NULL DEFAULT '[]',
+      lead_email TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS visitor_sessions_updated ON visitor_sessions(updated_at DESC);
+
     CREATE TABLE IF NOT EXISTS site_audit_snapshots (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,

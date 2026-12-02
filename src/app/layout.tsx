@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { VisitorBehaviorTracker } from "@/components/VisitorBehaviorTracker";
 
 const APP_URL = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://geo.workagentpro.com";
 
@@ -94,6 +95,7 @@ export default function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: ORG_ENTITY_JSON_LD }}
         />
+        <VisitorBehaviorTracker />
         {children}
       </body>
     </html>

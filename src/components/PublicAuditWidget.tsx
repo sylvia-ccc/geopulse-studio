@@ -26,6 +26,7 @@ import type { IndustryPkComparison } from "@/lib/geo/industry-pk";
 import { buildBadgeEmbedSnippets } from "@/lib/geo/badge";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
+import { getOrCreateVisitorSessionId } from "@/components/VisitorBehaviorTracker";
 import { buildAuditSocialPack } from "@/lib/geo/social-pack";
 import { extractReferrerHost } from "@/lib/attribution";
 
@@ -140,6 +141,7 @@ export function PublicAuditWidget({
             locale: runLocale,
             lid: params?.get("lid") || undefined,
             lsig: params?.get("lsig") || undefined,
+            sessionId: getOrCreateVisitorSessionId() || undefined,
             attribution: readClientAttribution(),
           }),
         });
@@ -240,6 +242,7 @@ export function PublicAuditWidget({
               locale,
               lid: params?.get("lid") || undefined,
               lsig: params?.get("lsig") || undefined,
+              sessionId: getOrCreateVisitorSessionId() || undefined,
               attribution: readClientAttribution(),
             }
           : {
@@ -357,6 +360,7 @@ export function PublicAuditWidget({
           locale,
           consent,
           auditToken,
+          sessionId: getOrCreateVisitorSessionId() || undefined,
           reportSnapshot,
         }),
       });

@@ -16,6 +16,7 @@ import { buildIndustryPkComparison } from "@/lib/geo/industry-pk";
 import { sanitizeAttribution } from "@/lib/attribution";
 import { recordLeadAuditClick } from "@/lib/outreach";
 import { recordTelemetryEvent, signAuditReceipt, shouldExcludeTelemetry } from "@/lib/telemetry";
+import { attachAuditToVisitorSession } from "@/lib/visitor-tracking";
 
 const attributionInputSchema = z
   .object({
@@ -33,6 +34,7 @@ const publicAuditSchema = z.discriminatedUnion("mode", [
     locale: z.enum(["en", "zh"]).optional(),
     lid: z.string().max(40).optional(),
     lsig: z.string().max(40).optional(),
+    sessionId: z.string().max(52).optional(),
     attribution: attributionInputSchema,
   }),
   z.object({
@@ -87,6 +89,18 @@ export async function POST(req: NextRequest) {
         attribution,
         meta: `site:${full.origin} (${full.overallScore}/100 · ${locale})`,
       });
+      if (!shouldExcludeTelemetry(req.headers)) {
+        attachAuditToVisitorSession({
+          sessionId: parsed.data.sessionId,
+          domain: full.origin,
+          url: full.targetUrl,
+          score: full.overallScore,
+          grade: full.grade,
+          utmSource: attribution.source,
+          utmMedium: attribution.medium,
+          referrer: req.headers.get("referer") || "",
+        });
+      }
       return NextResponse.json({
         mode: "site",
         locale,
