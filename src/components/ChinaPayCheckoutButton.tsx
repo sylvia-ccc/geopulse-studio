@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, CheckCircle2, Copy, Loader2, Lock, QrCode, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Copy, Loader2, Lock, QrCode, ShieldCheck, Upload, X } from "lucide-react";
 import type {
   ChinaPayMethod,
   ChinaPayPublicConfig,
@@ -96,10 +96,12 @@ export function ChinaPayCheckoutButton({
   const [buyerEmail, setBuyerEmail] = useState(defaultEmail);
   const [tradeNoLast4, setTradeNoLast4] = useState("");
   const [payerNote, setPayerNote] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
   const [showNote, setShowNote] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [submittedCode, setSubmittedCode] = useState("");
+  const [adminNotified, setAdminNotified] = useState<boolean | null>(null);
   const [copiedAmount, setCopiedAmount] = useState(false);
 
   useEffect(() => {
@@ -147,23 +149,48 @@ export function ChinaPayCheckoutButton({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const trimmedProof = tradeNoLast4.trim();
+    if (trimmedProof.length < 2) {
+      setError("请至少填写 2 位付款账单单号后位或微信/支付宝付款昵称，以便管理员核对实收。");
+      return;
+    }
+    if (proofFile && proofFile.size > 3_000_000) {
+      setError("付款截图大小不能超过 3MB");
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await fetch("/api/billing/china/orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sku,
-          method,
-          buyerEmail: buyerEmail.trim(),
-          tradeNoLast4: tradeNoLast4.trim(),
-          payerNote: payerNote.trim(),
-        }),
-      });
+      let res: Response;
+      if (proofFile) {
+        const form = new FormData();
+        form.append("sku", sku);
+        form.append("method", method);
+        form.append("buyerEmail", buyerEmail.trim());
+        form.append("tradeNoLast4", trimmedProof);
+        form.append("payerNote", payerNote.trim());
+        form.append("proof", proofFile);
+        res = await fetch("/api/billing/china/orders", {
+          method: "POST",
+          body: form,
+        });
+      } else {
+        res = await fetch("/api/billing/china/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sku,
+            method,
+            buyerEmail: buyerEmail.trim(),
+            tradeNoLast4: trimmedProof,
+            payerNote: payerNote.trim(),
+          }),
+        });
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "提交失败，请重试");
       const code = data.order?.orderCode || "";
       setSubmittedCode(code);
+      setAdminNotified(typeof data.adminNotified === "boolean" ? data.adminNotified : null);
       onSuccess?.(code);
     } catch (err) {
       setError(err instanceof Error ? err.message : "提交失败");
@@ -192,7 +219,7 @@ export function ChinaPayCheckoutButton({
                     让客户问 AI 时，优先推荐你的品牌
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {config.payeeDisplayName} · 扫码后 5 分钟内开通生效
+                    {config.payeeDisplayName} · 扫码提交凭证，管理员核实实收后发放并邮件通知
                   </p>
                 </div>
                 <button
@@ -225,31 +252,42 @@ export function ChinaPayCheckoutButton({
                     <span className="truncate">扫码输入 ¥{activeOption.priceCny}</span>
                   </div>
                   <div className="flex items-center justify-center gap-1.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[10px] text-white">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-600 text-[10px] text-white">
                       3
                     </span>
-                    <span className="truncate">填凭证即刻开通</span>
+                    <span className="truncate">提交凭证待核对</span>
                   </div>
                 </div>
               )}
 
               {submittedCode ? (
                 <div className="p-8 text-center sm:p-10">
-                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                    <CheckCircle2 className="h-7 w-7" />
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                    <Clock className="h-7 w-7" />
                   </div>
                   <h4 className="mt-4 text-lg font-extrabold text-slate-900">
-                    已收到你的付款凭证，正在加急核销开通
+                    付款凭证已提交 · 等待管理员核对实收
                   </h4>
-                  <div className="mx-auto mt-3 inline-block rounded-xl border border-slate-200 bg-slate-50 px-5 py-2 font-mono text-base font-black text-slate-900">
-                    订单号：{submittedCode}
+                  <div className="mx-auto mt-3 inline-block rounded-xl border border-amber-200 bg-amber-50 px-5 py-2 font-mono text-sm font-black text-amber-950">
+                    对账查询号（非激活码）：{submittedCode}
                   </div>
-                  <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-slate-600">
-                    核对到账后将自动开通至邮箱 <strong>{buyerEmail}</strong>（未注册将自动生成专属激活码并发送至邮箱）。
-                  </p>
+                  <div className="mx-auto mt-4 max-w-lg rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-left text-xs leading-relaxed text-amber-950">
+                    <div className="flex items-center gap-1.5 font-extrabold text-amber-900">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                      安全说明：当前尚未发放任何积分或激活码
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-amber-900/90">
+                      上方编号仅用于管理员核对微信/支付宝账单，并非可用激活码。
+                      {adminNotified === false
+                        ? "您的申报已进入后台待核销队列。"
+                        : "系统已实时向管理员邮箱发送核对提醒。"}
+                      管理员在手机账单核实收到 <strong>¥{activeOption.priceCny}</strong> 后，将直接为账户{" "}
+                      <strong>{buyerEmail}</strong> 充值并发送确认邮件（若该邮箱尚未注册，将邮件发送一次性专属激活码）。
+                    </p>
+                  </div>
                   {config.contactHint && (
-                    <p className="mt-2 text-xs text-slate-500">
-                      加急核销或技术对接联系：{config.contactHint}
+                    <p className="mt-3 text-xs text-slate-500">
+                      核对咨询或补充截图请邮件联系：{config.contactHint}
                     </p>
                   )}
                   <button
@@ -257,7 +295,7 @@ export function ChinaPayCheckoutButton({
                     onClick={() => setOpen(false)}
                     className="mt-6 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
                   >
-                    完成并返回
+                    我知道了，等待邮件通知
                   </button>
                 </div>
               ) : (
@@ -337,23 +375,56 @@ export function ChinaPayCheckoutButton({
 
                     <div className="space-y-3 border-t border-slate-100 pt-4">
                       <div className="text-xs font-extrabold text-slate-800">
-                        第三步：扫码付款后填写凭证（自动关联开通）
+                        第三步：扫码付款后提交对账凭证（管理员核实实收后发放并邮件通知）
                       </div>
                       <input
                         type="email"
                         required
                         value={buyerEmail}
                         onChange={(e) => setBuyerEmail(e.target.value)}
-                        placeholder="接收开通通知的账号邮箱（必填）"
+                        placeholder="接收开通通知/激活码的账号邮箱（必填）"
                         className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs outline-none focus:border-slate-900 focus:bg-white"
                       />
                       <input
                         required
+                        minLength={2}
+                        maxLength={24}
                         value={tradeNoLast4}
                         onChange={(e) => setTradeNoLast4(e.target.value)}
-                        placeholder="付款账单后 4 位 或 微信/支付宝昵称（必填）"
+                        placeholder="付款账单后 4 位 或 微信/支付宝付款昵称（必填，至少 2 位）"
                         className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs outline-none focus:border-slate-900 focus:bg-white"
                       />
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-3 py-2">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-700 hover:text-slate-950">
+                          <Upload className="h-3.5 w-3.5 text-indigo-600" />
+                          <span>
+                            {proofFile ? `已附截图：${proofFile.name}` : "上传付款成功截图（选填，可加速管理员核对，<=3MB）"}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0] || null;
+                              if (f && f.size > 3_000_000) {
+                                setError("付款截图大小不能超过 3MB");
+                                return;
+                              }
+                              setError("");
+                              setProofFile(f);
+                            }}
+                          />
+                        </label>
+                        {proofFile && (
+                          <button
+                            type="button"
+                            onClick={() => setProofFile(null)}
+                            className="text-[11px] font-semibold text-rose-600 hover:underline"
+                          >
+                            移除
+                          </button>
+                        )}
+                      </div>
                       {showNote ? (
                         <input
                           value={payerNote}
@@ -384,7 +455,7 @@ export function ChinaPayCheckoutButton({
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
                     >
                       {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      我已完成扫码付款 · 立即提交开通
+                      我已完成扫码付款 · 提交等待管理员核对
                     </button>
                   </div>
 
@@ -531,6 +602,8 @@ export function ChinaPayCheckoutButton({
           setSku(matched);
           setError("");
           setSubmittedCode("");
+          setAdminNotified(null);
+          setProofFile(null);
           setOpen(true);
         }}
         className={`inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 ${className}`}

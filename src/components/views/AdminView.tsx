@@ -13,6 +13,7 @@ import { AdminDemandRadarPanel } from "./AdminDemandRadarPanel";
 import { AdminManagedLlmCard } from "./AdminManagedLlmCard";
 import { OutreachView } from "./OutreachView";
 import {
+  AlertTriangle,
   Ban,
   Check,
   CheckCircle2,
@@ -82,6 +83,7 @@ export interface AdminConsoleSummary {
   paidUsers: number;
   publishedArticles: number;
   pendingOrdersCount: number;
+  pendingChinaPayCount: number;
   accountsCount: number;
   queuedTopicsCount: number;
 }
@@ -195,6 +197,10 @@ export function AdminView({
   const [platformAccounts, setPlatformAccounts] = useState<PlatformAccount[]>([]);
   const [orders, setOrders] = useState<DistributionOrder[]>([]);
   const [growthTopics, setGrowthTopics] = useState<GrowthTopic[]>([]);
+  const [pendingChinaPay, setPendingChinaPay] = useState<{ count: number; totalAmountCny: number }>({
+    count: 0,
+    totalAmountCny: 0,
+  });
   const [autopilotBusy, setAutopilotBusy] = useState(false);
 
   // Code generator state
@@ -273,6 +279,12 @@ export function AdminView({
         setStats(ov.stats);
         setUsers(ov.users || []);
         setCodes(ov.codes || []);
+        if (ov.pendingChinaPay) {
+          setPendingChinaPay({
+            count: Number(ov.pendingChinaPay.count || 0),
+            totalAmountCny: Number(ov.pendingChinaPay.totalAmountCny || 0),
+          });
+        }
       }
       if (cfgRes.ok) {
         const cfgJson = await cfgRes.json();
@@ -308,10 +320,11 @@ export function AdminView({
       paidUsers: stats?.paidUsers ?? 0,
       publishedArticles: stats?.publishedArticles ?? 0,
       pendingOrdersCount: orders.filter((o) => o.status === "pending_review").length,
+      pendingChinaPayCount: pendingChinaPay.count,
       accountsCount: platformAccounts.length,
       queuedTopicsCount: growthTopics.filter((t) => t.status === "queued").length,
     });
-  }, [stats, orders, platformAccounts, growthTopics, onSummaryUpdate]);
+  }, [stats, orders, pendingChinaPay.count, platformAccounts, growthTopics, onSummaryUpdate]);
 
   const handleGenerateCodes = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -752,6 +765,11 @@ export function AdminView({
             >
               <KeyRound className="h-3.5 w-3.5" />
               发码与收款
+              {pendingChinaPay.count > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {pendingChinaPay.count}
+                </span>
+              )}
             </button>
           )}
           {canTeamManage && (
@@ -777,6 +795,30 @@ export function AdminView({
           )}
         </div>
       </div>
+      )}
+
+      {/* Unmissable Pending WeChat/Alipay Receipt Verification Banner */}
+      {canBilling && pendingChinaPay.count > 0 && subTab !== "billing" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 px-5 py-3.5 shadow-xs">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <div className="text-sm font-extrabold text-amber-950">
+                有 {pendingChinaPay.count} 笔微信 / 支付宝扫码付款申报待核实（合计 ¥{pendingChinaPay.totalAmountCny}）
+              </div>
+              <p className="mt-0.5 text-xs text-amber-900/90">
+                当前尚未发放任何积分或激活码，请核实手机实收账单后点击放行，系统将自动充入买家账户或邮件发送专属激活码。
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubTab("billing")}
+            className="shrink-0 rounded-xl bg-amber-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-amber-700"
+          >
+            立即前往核对收款并放行 →
+          </button>
+        </div>
       )}
 
       {/* Platform KPIs + Official Growth Pack CTA (Shown on Executive Overview so other admin workspaces stay spacious) */}
@@ -973,6 +1015,8 @@ export function AdminView({
               </button>
             </div>
           )}
+          {/* China WeChat/Alipay Verification Queue & Settings right at top */}
+          {canBilling && <ChinaPayAdminPanel onNotify={onNotify} onSaved={loadData} />}
           <div className="grid gap-6 lg:grid-cols-12">
             <form
               onSubmit={handleGenerateCodes}
@@ -1317,7 +1361,6 @@ export function AdminView({
           </div>
 
           {/* Payment Webhook & White-Label Settings */}
-          <ChinaPayAdminPanel onNotify={onNotify} onSaved={loadData} />
           <StripeAdminPanel onNotify={onNotify} onSaved={loadData} />
 
           {siteCfg && (

@@ -89,6 +89,7 @@ export function AdminConsoleShell() {
     paidUsers: 0,
     publishedArticles: 0,
     pendingOrdersCount: 0,
+    pendingChinaPayCount: 0,
     accountsCount: 0,
     queuedTopicsCount: 0,
   });
@@ -235,6 +236,8 @@ export function AdminConsoleShell() {
             description: "微信/支付宝收款码核销队列、Stripe 链接配置、卡密生成与官网白标设置",
             icon: KeyRound,
             visible: can("billing") || can("users"),
+            badge: summary.pendingChinaPayCount > 0 ? summary.pendingChinaPayCount : undefined,
+            badgeTone: "rose",
           },
           {
             id: "llm",

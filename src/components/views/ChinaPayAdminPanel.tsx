@@ -2,11 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
+  ImageIcon,
   KeyRound,
   Loader2,
+  Mail,
   QrCode,
   RefreshCw,
   ShieldCheck,
@@ -157,17 +161,39 @@ export function ChinaPayAdminPanel({ onNotify, onSaved }: Props) {
     }
   };
 
-  const handleReviewOrder = async (orderId: string, action: "confirm" | "reject") => {
+  const handleReviewOrder = async (order: ChinaPayOrderRecord, action: "confirm" | "reject") => {
     let reason = "";
-    if (action === "reject") {
-      reason = window.prompt("请输入驳回原因（可选）：", "未核对到对应收款记录") || "未核对到对应收款记录";
+    if (action === "confirm") {
+      const methodZh = order.method === "wechat" ? "微信支付" : "支付宝";
+      const fulfillMode = order.buyerHasAccount
+        ? "直接充入该用户账户 + 自动发送到账确认邮件"
+        : "生成一次性专属激活码 + 自动邮件发给买家";
+      const confirmed = window.confirm(
+        [
+          "⚠️ 放行前请务必先打开手机微信/支付宝收款账单核实实收！",
+          "",
+          `对账单号：${order.orderCode}`,
+          `应收金额：¥${order.amountCny}（${order.skuLabel}）`,
+          `付款渠道：${methodZh}`,
+          `买家凭证：${order.tradeNoLast4 || "未填"}`,
+          `买家邮箱：${order.buyerEmail}`,
+          `确认后动作：${fulfillMode}`,
+          "",
+          "确认已在手机账单查到该笔实收款项，并立即放行充值吗？",
+        ].join("\n")
+      );
+      if (!confirmed) return;
+    } else {
+      const input = window.prompt("请输入驳回原因（将邮件告知买家，点击取消则不操作）：", "未核对到对应金额收款记录");
+      if (input === null) return;
+      reason = input.trim() || "未核对到对应金额收款记录";
     }
-    setReviewingId(orderId);
+    setReviewingId(order.id);
     try {
       const res = await fetch("/api/billing/china/orders", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId, action, reason }),
+        body: JSON.stringify({ orderId: order.id, action, reason }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "操作失败");
@@ -175,11 +201,15 @@ export function ChinaPayAdminPanel({ onNotify, onSaved }: Props) {
       await onSaved?.();
       if (action === "confirm") {
         const extra = data.order?.generatedCode
-          ? `（用户未注册，已自动生成激活码：${data.order.generatedCode}）`
-          : `（${data.order?.actionTaken || "已自动到账"}）`;
-        onNotify(`已确认收款并自动履约 ${extra}`);
+          ? `用户未注册，已生成专属激活码：${data.order.generatedCode}`
+          : `已直接充入账户（${data.order?.actionTaken || "已到账"}）`;
+        const mailNote = data.buyerNotified
+          ? " · 已自动邮件通知买家"
+          : ` · ⚠️ 买家邮件通知失败${data.buyerNotifyError ? `（${data.buyerNotifyError}）` : ""}，请手动发给对方`;
+        onNotify(`已核实收款并放行：${extra}${mailNote}`);
       } else {
-        onNotify("订单已驳回");
+        const mailNote = data.buyerNotified ? "，并已邮件提醒买家核对账单" : "";
+        onNotify(`订单已驳回（未发放任何积分或激活码）${mailNote}`);
       }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "操作失败", "error");
@@ -219,8 +249,184 @@ export function ChinaPayAdminPanel({ onNotify, onSaved }: Props) {
         </span>
       </div>
 
-      {/* Block 1: QR Upload & Settings */}
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* Block 1 (Primary): Pending & Recent WeChat/Alipay Orders Review Queue */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-900">微信 / 支付宝扫码订单核销队列</h3>
+            {pendingCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                <AlertTriangle className="h-3 w-3" />
+                {pendingCount} 笔待核实收款（未放行前绝不发放任何积分/激活码）
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => loadAll()}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-3 w-3" /> 刷新订单
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-950">
+          <strong>安全核销规则：</strong>
+          买家点击「已完成付款」仅生成<strong>待核对记录（WAG-XXXXXX 对账单号不是激活码）</strong>并即时邮件通知管理员，系统<strong>绝不提前放行任何积分或卡密</strong>。请务必先打开手机微信/支付宝收款账单核实金额实收后，再点击「核实已收款 · 充值并发邮件」。
+        </div>
+
+        {orders.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+            暂无微信 / 支付宝扫码订单。上传收款码并勾选下方启用开关后，用户即可在前台提交付款订单。
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-[11px] font-bold text-slate-600">
+                <tr>
+                  <th className="px-3 py-2.5">对账单号 / 时间</th>
+                  <th className="px-3 py-2.5">买家邮箱 & 账户状态</th>
+                  <th className="px-3 py-2.5">套餐 / 应付金额</th>
+                  <th className="px-3 py-2.5">通道 & 付款凭证</th>
+                  <th className="px-3 py-2.5">核销状态 / 邮件通知</th>
+                  <th className="px-3 py-2.5 text-right">核实放行操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {orders.map((ord) => (
+                  <tr key={ord.id} className={ord.status === "pending" ? "bg-amber-50/30" : ""}>
+                    <td className="px-3 py-2.5">
+                      <div className="font-mono font-bold text-slate-900">{ord.orderCode}</div>
+                      <div className="text-[10px] text-slate-400">{ord.createdAt.slice(0, 16).replace("T", " ")}</div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-medium text-slate-800">{ord.buyerEmail}</div>
+                      <span
+                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          ord.buyerHasAccount
+                            ? "bg-indigo-50 text-indigo-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {ord.buyerHasAccount ? "已注册 · 确认后直接充入账户" : "未注册 · 确认后发激活码邮件"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-slate-900">{ord.skuLabel}</div>
+                      <div className="font-mono font-bold text-emerald-700">¥{ord.amountCny}</div>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span
+                        className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          ord.method === "wechat"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-sky-50 text-sky-700"
+                        }`}
+                      >
+                        {ord.method === "wechat" ? "微信支付" : "支付宝"}
+                      </span>
+                      {ord.tradeNoLast4 && (
+                        <div className="mt-0.5 font-mono text-[11px] text-slate-700">
+                          单号后位：{ord.tradeNoLast4}
+                        </div>
+                      )}
+                      {ord.hasProofImage && (
+                        <a
+                          href={`/api/billing/china/proof?orderId=${encodeURIComponent(ord.id)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <ImageIcon className="h-3 w-3" />
+                          查看付款截图
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>
+                      )}
+                      {ord.payerNote && (
+                        <div className="mt-0.5 text-[11px] text-slate-500">备注：{ord.payerNote}</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 space-y-1">
+                      {ord.status === "pending" && (
+                        <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                          待管理员核实实收
+                        </span>
+                      )}
+                      {ord.status === "confirmed" && (
+                        <div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                            <CheckCircle2 className="h-3 w-3" /> 已核实并放行
+                          </span>
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-600">
+                            {ord.generatedCode ? `激活码: ${ord.generatedCode}` : ord.actionTaken}
+                          </div>
+                        </div>
+                      )}
+                      {ord.status === "rejected" && (
+                        <div>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                            <XCircle className="h-3 w-3" /> 已驳回（0 发放）
+                          </span>
+                          {ord.rejectReason && (
+                            <div className="mt-0.5 text-[10px] text-slate-500">{ord.rejectReason}</div>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {ord.adminNotifiedAt && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                            <Mail className="h-2.5 w-2.5" /> 已邮件提醒管理员
+                          </span>
+                        )}
+                        {ord.buyerNotifiedAt && (
+                          <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
+                            <Mail className="h-2.5 w-2.5" /> 已邮件通知买家
+                          </span>
+                        )}
+                        {ord.buyerNotifyError && !ord.buyerNotifiedAt && (
+                          <span
+                            title={ord.buyerNotifyError}
+                            className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] text-rose-700"
+                          >
+                            邮件发送失败，请手动联系
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      {ord.status === "pending" ? (
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={reviewingId === ord.id}
+                            onClick={() => handleReviewOrder(ord, "confirm")}
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {reviewingId === ord.id ? "处理中..." : "✓ 核实已收款 · 充值并发邮件"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewingId === ord.id}
+                            onClick={() => handleReviewOrder(ord, "reject")}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                          >
+                            ✕ 未收到款 · 驳回
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">已处理</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Block 2: QR Upload & Settings */}
+      <div className="grid gap-4 border-t border-slate-100 pt-5 md:grid-cols-2">
         {(["wechat", "alipay"] as const).map((method) => {
           const isWechat = method === "wechat";
           const available = isWechat ? config?.wechatQrAvailable : config?.alipayQrAvailable;
@@ -432,133 +638,6 @@ export function ChinaPayAdminPanel({ onNotify, onSaved }: Props) {
           )}
         </div>
       </form>
-
-      {/* Block 3: Pending & Recent WeChat/Alipay Orders Review Queue */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-slate-900">微信 / 支付宝扫码订单核销队列</h3>
-            {pendingCount > 0 && (
-              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                {pendingCount} 笔待核销
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => loadAll()}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            <RefreshCw className="h-3 w-3" /> 刷新订单
-          </button>
-        </div>
-
-        {orders.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
-            暂无微信 / 支付宝扫码订单。上传收款码并勾选上方启用开关后，用户即可在前台提交付款订单。
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] font-bold text-slate-600">
-                <tr>
-                  <th className="px-3 py-2.5">订单号 / 时间</th>
-                  <th className="px-3 py-2.5">买家邮箱</th>
-                  <th className="px-3 py-2.5">套餐 / 金额</th>
-                  <th className="px-3 py-2.5">通道 & 付款凭证</th>
-                  <th className="px-3 py-2.5">状态 / 履约结果</th>
-                  <th className="px-3 py-2.5 text-right">核销操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
-                {orders.map((ord) => (
-                  <tr key={ord.id}>
-                    <td className="px-3 py-2.5">
-                      <div className="font-mono font-bold text-slate-900">{ord.orderCode}</div>
-                      <div className="text-[10px] text-slate-400">{ord.createdAt.slice(0, 16).replace("T", " ")}</div>
-                    </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-800">{ord.buyerEmail}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="font-semibold text-slate-900">{ord.skuLabel}</div>
-                      <div className="font-mono font-bold text-emerald-700">¥{ord.amountCny}</div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                          ord.method === "wechat"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-sky-50 text-sky-700"
-                        }`}
-                      >
-                        {ord.method === "wechat" ? "微信支付" : "支付宝"}
-                      </span>
-                      {ord.tradeNoLast4 && (
-                        <div className="mt-0.5 font-mono text-[11px] text-slate-700">
-                          单号后位：{ord.tradeNoLast4}
-                        </div>
-                      )}
-                      {ord.payerNote && (
-                        <div className="text-[11px] text-slate-500">备注：{ord.payerNote}</div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      {ord.status === "pending" && (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
-                          待核销
-                        </span>
-                      )}
-                      {ord.status === "confirmed" && (
-                        <div>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3" /> 已确认到账
-                          </span>
-                          <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                            {ord.generatedCode ? `激活码: ${ord.generatedCode}` : ord.actionTaken}
-                          </div>
-                        </div>
-                      )}
-                      {ord.status === "rejected" && (
-                        <div>
-                          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
-                            <XCircle className="h-3 w-3" /> 已驳回
-                          </span>
-                          {ord.rejectReason && (
-                            <div className="mt-0.5 text-[10px] text-slate-500">{ord.rejectReason}</div>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      {ord.status === "pending" ? (
-                        <div className="inline-flex gap-1.5">
-                          <button
-                            type="button"
-                            disabled={reviewingId === ord.id}
-                            onClick={() => handleReviewOrder(ord.id, "confirm")}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            {reviewingId === ord.id ? "..." : "确认收款并自动发货"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={reviewingId === ord.id}
-                            onClick={() => handleReviewOrder(ord.id, "reject")}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
-                          >
-                            驳回
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-[11px] text-slate-400">已处理</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
     </div>
   );
 }

@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { decryptSecret, encryptSecret } from "./crypto-vault";
-import { getDb, newId } from "./db";
+import { findUserByEmail, findUserById, getDb, newId } from "./db";
+import { sendTransactionalEmail } from "./outreach";
 import {
   processVerifiedPaymentEvent,
   type NormalizedPaymentEvent,
@@ -100,12 +101,34 @@ function ensureChinaPayTable() {
       generated_code TEXT NOT NULL DEFAULT '',
       reviewed_by TEXT NOT NULL DEFAULT '',
       reject_reason TEXT NOT NULL DEFAULT '',
+      proof_image_ext TEXT NOT NULL DEFAULT '',
+      admin_notified_at TEXT NOT NULL DEFAULT '',
+      buyer_notified_at TEXT NOT NULL DEFAULT '',
+      buyer_notify_error TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_china_pay_orders_status ON china_payment_orders(status, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_china_pay_orders_email ON china_payment_orders(buyer_email, created_at DESC);
   `);
+
+  // Safe idempotent column migration for existing SQLite databases
+  const cols = new Set(
+    (
+      db.prepare("PRAGMA table_info(china_payment_orders)").all() as Array<{ name?: string }>
+    ).map((c) => String(c.name || ""))
+  );
+  const additions: Array<[string, string]> = [
+    ["proof_image_ext", "TEXT NOT NULL DEFAULT ''"],
+    ["admin_notified_at", "TEXT NOT NULL DEFAULT ''"],
+    ["buyer_notified_at", "TEXT NOT NULL DEFAULT ''"],
+    ["buyer_notify_error", "TEXT NOT NULL DEFAULT ''"],
+  ];
+  for (const [col, def] of additions) {
+    if (!cols.has(col)) {
+      db.exec(`ALTER TABLE china_payment_orders ADD COLUMN ${col} ${def}`);
+    }
+  }
 }
 
 function getSiteVal(key: string): string {
@@ -210,6 +233,72 @@ export function readChinaPayQrImage(method: ChinaPayMethod): { buffer: Buffer; m
     }
   }
   return null;
+}
+
+function resolveProofDir(): string {
+  const baseDataDir = process.env.GEOPULSE_DATA_DIR || path.join(process.cwd(), "data");
+  return path.join(baseDataDir, "payment-proofs");
+}
+
+/**
+ * Stores a buyer's optional WeChat/Alipay transfer screenshot privately (chmod 600, max 3MB).
+ * Strictly validates real PNG/JPEG/WEBP magic bytes (blocks SVG/HTML XSS).
+ */
+export function saveChinaPayProofImage(
+  orderId: string,
+  buf: Buffer
+): { ok: true; ext: "png" | "jpg" | "webp" } | { ok: false; error: string } {
+  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(orderId)) {
+    return { ok: false, error: "无效订单 ID" };
+  }
+  if (!buf || buf.length < 16 || buf.length > 3_000_000) {
+    return { ok: false, error: "付款截图仅支持 PNG / JPG / WEBP，且不超过 3MB" };
+  }
+  let detected: { ext: "png" | "jpg" | "webp"; mime: string } | null = null;
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    detected = { ext: "png", mime: "image/png" };
+  } else if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    detected = { ext: "jpg", mime: "image/jpeg" };
+  } else if (
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    detected = { ext: "webp", mime: "image/webp" };
+  }
+  if (!detected) {
+    return { ok: false, error: "付款截图格式非法，仅支持真实 PNG / JPG / WEBP 图片" };
+  }
+  const dir = resolveProofDir();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const targetPath = path.join(dir, `${orderId}.${detected.ext}`);
+  fs.writeFileSync(targetPath, buf, { mode: 0o600 });
+  ensureChinaPayTable();
+  getDb()
+    .prepare("UPDATE china_payment_orders SET proof_image_ext = ?, updated_at = ? WHERE id = ?")
+    .run(detected.ext, new Date().toISOString(), orderId);
+  return { ok: true, ext: detected.ext };
+}
+
+export function readChinaPayProofImage(orderId: string): { buffer: Buffer; mime: string } | null {
+  if (!/^[a-zA-Z0-9_-]{6,64}$/.test(orderId)) return null;
+  ensureChinaPayTable();
+  const row = getDb()
+    .prepare("SELECT proof_image_ext FROM china_payment_orders WHERE id = ?")
+    .get(orderId) as { proof_image_ext?: string } | undefined;
+  const ext = String(row?.proof_image_ext || "");
+  if (!ext || !ALLOWED_QR_EXTENSIONS[ext]) return null;
+  const targetPath = path.join(resolveProofDir(), `${orderId}.${ext}`);
+  if (!fs.existsSync(targetPath)) return null;
+  return { buffer: fs.readFileSync(targetPath), mime: ALLOWED_QR_EXTENSIONS[ext] };
 }
 
 export function deleteChinaPayQrImage(method: ChinaPayMethod) {
@@ -390,6 +479,7 @@ export interface ChinaPayOrderRecord {
   orderCode: string;
   userId: string;
   buyerEmail: string;
+  buyerHasAccount: boolean;
   sku: ChinaPaySku;
   skuLabel: string;
   amountCny: number;
@@ -401,17 +491,26 @@ export interface ChinaPayOrderRecord {
   generatedCode: string;
   reviewedBy: string;
   rejectReason: string;
+  hasProofImage: boolean;
+  adminNotifiedAt: string;
+  buyerNotifiedAt: string;
+  buyerNotifyError: string;
   createdAt: string;
   updatedAt: string;
 }
 
 function mapOrderRow(r: Record<string, unknown>): ChinaPayOrderRecord {
   const sku = String(r.sku) as ChinaPaySku;
+  const userId = String(r.user_id || "");
+  const buyerEmail = String(r.buyer_email);
+  const matchedUser =
+    (userId ? findUserById(userId) : null) || findUserByEmail(buyerEmail);
   return {
     id: String(r.id),
     orderCode: String(r.order_code),
-    userId: String(r.user_id || ""),
-    buyerEmail: String(r.buyer_email),
+    userId,
+    buyerEmail,
+    buyerHasAccount: Boolean(matchedUser),
     sku,
     skuLabel: CHINA_PAY_SKU_CATALOG[sku]?.nameZh || sku,
     amountCny: Number(r.amount_cny || 0),
@@ -424,9 +523,42 @@ function mapOrderRow(r: Record<string, unknown>): ChinaPayOrderRecord {
     generatedCode: String(r.generated_code || ""),
     reviewedBy: String(r.reviewed_by || ""),
     rejectReason: String(r.reject_reason || ""),
+    hasProofImage: Boolean(String(r.proof_image_ext || "").trim()),
+    adminNotifiedAt: String(r.admin_notified_at || ""),
+    buyerNotifiedAt: String(r.buyer_notified_at || ""),
+    buyerNotifyError: String(r.buyer_notify_error || ""),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };
+}
+
+export function getChinaPayPendingSummary(): { count: number; totalAmountCny: number } {
+  ensureChinaPayTable();
+  const row = getDb()
+    .prepare(
+      "SELECT COUNT(*) AS cnt, COALESCE(SUM(amount_cny), 0) AS total_cny FROM china_payment_orders WHERE status = 'pending'"
+    )
+    .get() as { cnt?: number; total_cny?: number } | undefined;
+  return {
+    count: Number(row?.cnt || 0),
+    totalAmountCny: Number(row?.total_cny || 0),
+  };
+}
+
+export function countPendingChinaPayOrdersByEmail(buyerEmail: string): number {
+  ensureChinaPayTable();
+  const row = getDb()
+    .prepare(
+      "SELECT COUNT(*) AS cnt FROM china_payment_orders WHERE status = 'pending' AND lower(buyer_email) = lower(?)"
+    )
+    .get(buyerEmail.trim()) as { cnt?: number } | undefined;
+  return Number(row?.cnt || 0);
+}
+
+export function getChinaPayOrderById(orderId: string): ChinaPayOrderRecord | null {
+  ensureChinaPayTable();
+  const row = getDb().prepare("SELECT * FROM china_payment_orders WHERE id = ?").get(orderId);
+  return row ? mapOrderRow(row) : null;
 }
 
 export function createChinaPayOrder(input: {
@@ -563,4 +695,192 @@ export function rejectChinaPayOrder(
   ).run((reason || "未核对到对应收款记录").trim().slice(0, 200), adminUserId, now, orderId);
   const updated = db.prepare("SELECT * FROM china_payment_orders WHERE id = ?").get(orderId);
   return { ok: true, order: mapOrderRow(updated!) };
+}
+
+function resolveAdminAlertEmail(): string {
+  const hint = getSiteVal("china_pay_contact_hint").trim();
+  const hintMatch = hint.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  if (hintMatch?.[0]) return hintMatch[0];
+  const envAdmin = (process.env.ADMIN_EMAIL || "").trim();
+  if (envAdmin && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(envAdmin)) return envAdmin;
+  const adminRow = getDb()
+    .prepare(
+      "SELECT email FROM users WHERE role = 'admin' AND email != 'demo@geopulse.ai' ORDER BY is_super_admin DESC, created_at ASC LIMIT 1"
+    )
+    .get() as { email?: string } | undefined;
+  if (adminRow?.email) return String(adminRow.email);
+  return "Sylviacccyu@gmail.com";
+}
+
+/**
+ * Immediately alerts the administrator by email whenever a buyer submits a WeChat/Alipay payment claim.
+ * Note: At this stage NO credits or redemption codes have been issued; admin must verify real receipt first.
+ */
+export async function notifyAdminNewChinaPayOrder(params: {
+  order: ChinaPayOrderRecord;
+  baseUrl: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: boolean; adminEmail: string; error?: string }> {
+  const { order, baseUrl, fetchImpl } = params;
+  const adminEmail = resolveAdminAlertEmail();
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  const methodZh = order.method === "wechat" ? "微信支付" : "支付宝";
+  const accountHint = order.buyerHasAccount
+    ? "已注册账号（您核实点确认后，系统将直接为该账户充入积分/套餐并邮件通知买家）"
+    : "尚未注册账号（您核实点确认后，系统将自动生成一次性专属激活码并邮件发给买家）";
+
+  const subject = `【待核销收款】新收到 ¥${order.amountCny} ${methodZh} 付款申报（对账单号 ${order.orderCode}）`;
+  const text = [
+    `管理员你好，前台收到一笔新的 ${methodZh} 扫码付款核验申请（当前为待核对状态，尚未发放任何积分或激活码）：`,
+    ``,
+    `- 对账单号：${order.orderCode}`,
+    `- 应付金额：¥${order.amountCny}（${order.skuLabel}）`,
+    `- 付款渠道：${methodZh}`,
+    `- 买家邮箱：${order.buyerEmail}`,
+    `- 账号状态：${accountHint}`,
+    `- 提交凭证（单号后位/昵称）：${order.tradeNoLast4 || "未填写"}`,
+    `- 付款截图：${order.hasProofImage ? "已上传（可在后台查看原图核对）" : "未上传"}`,
+    order.payerNote ? `- 买家备注：${order.payerNote}` : "",
+    ``,
+    `请先在手机「${methodZh}」收款账单中核实是否确实收到 ¥${order.amountCny}，确认实收后再前往后台放行：`,
+    `${cleanBase}/admin?subtab=billing`,
+    ``,
+    `⚠️ 如未在手机查到对应收款，请直接在后台点击「未收到款 · 驳回」。`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const res = await sendTransactionalEmail({
+    to: adminEmail,
+    subject,
+    text,
+    replyTo: order.buyerEmail,
+    idempotencyKey: `cnpay_admin_${order.id}`,
+    fetchImpl,
+  });
+
+  if (res.ok) {
+    ensureChinaPayTable();
+    getDb()
+      .prepare("UPDATE china_payment_orders SET admin_notified_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), order.id);
+    return { ok: true, adminEmail };
+  }
+  return { ok: false, adminEmail, error: res.error };
+}
+
+/**
+ * Emails the buyer ONLY AFTER admin has verified real WeChat/Alipay receipt and confirmed the order.
+ */
+export async function notifyBuyerChinaPayConfirmed(params: {
+  order: ChinaPayOrderRecord;
+  baseUrl: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: boolean; error?: string }> {
+  const { order, baseUrl, fetchImpl } = params;
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  const methodZh = order.method === "wechat" ? "微信支付" : "支付宝";
+  const contactEmail = resolveAdminAlertEmail();
+
+  let subject = `【WorkAgent GEO 到账通知】您的 ¥${order.amountCny} 付款已核实并开通成功`;
+  let detailLines: string[] = [];
+
+  if (order.sku === "dfy_geo_95") {
+    subject = `【WorkAgent GEO 官网代部署确认】已核实您的 ¥${order.amountCny} 付款`;
+    detailLines = [
+      `我们已核实收到您的 ¥${order.amountCny}（${methodZh}，对账单号 ${order.orderCode}）官网 GEO 一次性代部署费用。`,
+      order.payerNote
+        ? `我们已记录您提交的备注/官网信息：${order.payerNote}`
+        : `请直接回复本邮件（${contactEmail}）告知您要改造的官网网址，我们将在 48 小时内为您书面交付 95+ 分完整修复方案与验收报告。`,
+    ];
+  } else if (order.generatedCode) {
+    subject = `【WorkAgent GEO 专属激活码】您的 ¥${order.amountCny} 付款已核实，请查收激活码`;
+    detailLines = [
+      `我们已核实收到您的 ¥${order.amountCny}（${methodZh}，对账单号 ${order.orderCode}），购买项目：${order.skuLabel}。`,
+      `由于该邮箱尚未注册账户，系统已为您生成一次性专属激活码：`,
+      ``,
+      `👉 专属激活码：${order.generatedCode}`,
+      ``,
+      `使用方法：`,
+      `1. 打开注册/登录页：${cleanBase}/login?mode=register&email=${encodeURIComponent(order.buyerEmail)}`,
+      `2. 登录后在「工作台 → 账号与套餐 / 全平台高权分发」粘贴上方激活码即可立即到账。`,
+    ];
+  } else {
+    detailLines = [
+      `我们已核实收到您的 ¥${order.amountCny}（${methodZh}，对账单号 ${order.orderCode}），购买项目：${order.skuLabel}。`,
+      `对应积分/套餐权益已直接充入您的 WorkAgent GEO 账户（${order.buyerEmail}），无需手动输码，立即登录即可使用：`,
+      `${cleanBase}/app`,
+    ];
+  }
+
+  const text = [
+    `您好，`,
+    ``,
+    ...detailLines,
+    ``,
+    `如有任何问题，直接回复本邮件联系 ${contactEmail} 即可。`,
+    `WorkAgent GEO 团队`,
+  ].join("\n");
+
+  const res = await sendTransactionalEmail({
+    to: order.buyerEmail,
+    subject,
+    text,
+    replyTo: contactEmail,
+    idempotencyKey: `cnpay_buyer_ok_${order.id}`,
+    fetchImpl,
+  });
+
+  ensureChinaPayTable();
+  if (res.ok) {
+    getDb()
+      .prepare("UPDATE china_payment_orders SET buyer_notified_at = ?, buyer_notify_error = '' WHERE id = ?")
+      .run(new Date().toISOString(), order.id);
+    return { ok: true };
+  }
+  getDb()
+    .prepare("UPDATE china_payment_orders SET buyer_notify_error = ? WHERE id = ?")
+    .run(res.error.slice(0, 220), order.id);
+  return { ok: false, error: res.error };
+}
+
+export async function notifyBuyerChinaPayRejected(params: {
+  order: ChinaPayOrderRecord;
+  baseUrl: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: boolean; error?: string }> {
+  const { order, fetchImpl } = params;
+  const contactEmail = resolveAdminAlertEmail();
+  const methodZh = order.method === "wechat" ? "微信支付" : "支付宝";
+  const subject = `【WorkAgent GEO 核对提醒】对账单号 ${order.orderCode} 暂未查到对应收款`;
+  const text = [
+    `您好，`,
+    ``,
+    `管理员在核对您的 ${methodZh} 付款申报（对账单号 ${order.orderCode}，金额 ¥${order.amountCny}）时，暂未在收款账单中查到对应入账记录，因此该订单已驳回（未发放积分/激活码）。`,
+    `驳回说明：${order.rejectReason || "未核对到对应金额收款记录"}`,
+    ``,
+    `如果您确实已完成付款，请直接回复本邮件（${contactEmail}）附上微信/支付宝完整支付账单截图，我们核实后将立即为您补发充值。`,
+    ``,
+    `WorkAgent GEO 团队`,
+  ].join("\n");
+
+  const res = await sendTransactionalEmail({
+    to: order.buyerEmail,
+    subject,
+    text,
+    replyTo: contactEmail,
+    idempotencyKey: `cnpay_buyer_rej_${order.id}`,
+    fetchImpl,
+  });
+  ensureChinaPayTable();
+  if (res.ok) {
+    getDb()
+      .prepare("UPDATE china_payment_orders SET buyer_notified_at = ?, buyer_notify_error = '' WHERE id = ?")
+      .run(new Date().toISOString(), order.id);
+    return { ok: true };
+  }
+  getDb()
+    .prepare("UPDATE china_payment_orders SET buyer_notify_error = ? WHERE id = ?")
+    .run(res.error.slice(0, 220), order.id);
+  return { ok: false, error: res.error };
 }

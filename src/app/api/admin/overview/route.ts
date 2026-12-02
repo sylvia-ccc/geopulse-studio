@@ -13,6 +13,7 @@ import {
   listRedemptionCodes,
   revokeRedemptionCode,
 } from "@/lib/db";
+import { getChinaPayPendingSummary } from "@/lib/china-pay";
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     stats: getAdminPlatformStats(),
+    pendingChinaPay: canSeeCodes ? getChinaPayPendingSummary() : { count: 0, totalAmountCny: 0 },
     users: canSeeUsers ? listAllUsersForAdmin() : [],
     codes: canSeeCodes ? listRedemptionCodes() : [],
   });

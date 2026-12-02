@@ -962,6 +962,141 @@ export function listOutreachSendAttempts(userId: string) {
 
 // ---------------- Compliant Official Email API Sender (Resend / Brevo / Webhook) ----------------
 
+export async function sendTransactionalEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  replyTo?: string;
+  idempotencyKey?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; messageId: string; provider: string } | { ok: false; error: string }> {
+  const cfg = getOutreachEmailConfig();
+  if (cfg.provider === "none") {
+    return { ok: false, error: "尚未配置 Resend / Brevo 发信渠道，无法自动发送通知邮件" };
+  }
+  const recipient = params.to.trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(recipient)) {
+    return { ok: false, error: "收件人邮箱格式无效" };
+  }
+  const fn = params.fetchImpl || fetch;
+  const fromName = cfg.fromName || "WorkAgent GEO";
+  const fromEmail = cfg.fromEmail || "noreply@workagentpro.com";
+  const replyTo = (params.replyTo || cfg.replyTo || fromEmail).trim();
+
+  const escape = (t: string) =>
+    t
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  const linkedBody = params.text
+    .trim()
+    .split(/(https?:\/\/[^\s<>"']+)/g)
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? `<a href="${escape(part)}" style="color:#4f46e5;text-decoration:underline;">${escape(part)}</a>`
+        : escape(part)
+    )
+    .join("");
+
+  const html = `<div style="background:#f8fafc;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;color:#0f172a;">
+  <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+    <div style="background:#0f172a;color:#ffffff;padding:18px 24px;">
+      <div style="font-size:15px;font-weight:800;">${escape(fromName)}</div>
+      <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">订单核验与账户安全通知</div>
+    </div>
+    <div style="padding:24px;white-space:pre-wrap;font-size:14px;line-height:1.75;color:#1e293b;">${linkedBody}</div>
+    <div style="border-top:1px solid #f1f5f9;background:#f8fafc;padding:14px 24px;font-size:12px;color:#64748b;">
+      本邮件由 ${escape(fromName)} 系统自动发送，如需核对或咨询请回复 ${escape(replyTo)}。
+    </div>
+  </div>
+</div>`;
+
+  try {
+    if (cfg.provider === "resend") {
+      if (!cfg.apiKeySecret) return { ok: false, error: "请先绑定 Resend API Key" };
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cfg.apiKeySecret}`,
+      };
+      if (params.idempotencyKey) headers["Idempotency-Key"] = params.idempotencyKey;
+      const res = await fn("https://api.resend.com/emails", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          from: `${fromName} <${fromEmail}>`,
+          to: [recipient],
+          reply_to: replyTo,
+          subject: params.subject,
+          text: params.text.trim(),
+          html,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const json = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
+      if (!res.ok) {
+        return { ok: false, error: `Resend HTTP ${res.status}: ${json.message || "发送失败"}` };
+      }
+      return { ok: true, messageId: json.id || "resend_tx_ok", provider: "resend" };
+    }
+
+    if (cfg.provider === "brevo") {
+      if (!cfg.apiKeySecret) return { ok: false, error: "请先绑定 Brevo API Key" };
+      const res = await fn("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "api-key": cfg.apiKeySecret,
+        },
+        body: JSON.stringify({
+          sender: { name: fromName, email: fromEmail },
+          to: [{ email: recipient }],
+          replyTo: { email: replyTo },
+          subject: params.subject,
+          textContent: params.text.trim(),
+          htmlContent: html,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const json = (await res.json().catch(() => ({}))) as { messageId?: string; message?: string };
+      if (!res.ok) {
+        return { ok: false, error: `Brevo HTTP ${res.status}: ${json.message || "发送失败"}` };
+      }
+      return { ok: true, messageId: json.messageId || "brevo_tx_ok", provider: "brevo" };
+    }
+
+    if (cfg.provider === "webhook") {
+      if (!cfg.webhookUrl) return { ok: false, error: "请先配置发信 Webhook URL" };
+      const safeUrl = assertSafeExternalUrl(cfg.webhookUrl);
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (cfg.apiKeySecret) headers["Authorization"] = `Bearer ${cfg.apiKeySecret}`;
+      const res = await fn(safeUrl.toString(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          event: "workagent.transactional_email",
+          to: recipient,
+          replyTo,
+          subject: params.subject,
+          text: params.text.trim(),
+          html,
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) return { ok: false, error: `Webhook HTTP ${res.status}` };
+      return { ok: true, messageId: "webhook_tx_ok", provider: "webhook" };
+    }
+
+    return { ok: false, error: "不支持的发信通道" };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "邮件发送网络异常",
+    };
+  }
+}
+
 export async function sendOutreachEmailToLead(params: {
   leadId: string;
   userId: string;
