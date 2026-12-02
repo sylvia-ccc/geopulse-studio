@@ -272,7 +272,11 @@ export async function runLiveSiteGeoAudit(rawUrl: string): Promise<SiteGeoAuditR
   if (description.length >= 20) score += 6;
   if (hasCanonical) score += 4;
   if (jsonLdTypes.length > 0) score += 10;
-  if (jsonLdTypes.some((t) => ["FAQPage", "Product", "Organization", "Article"].includes(t))) {
+  if (
+    jsonLdTypes.some((t) =>
+      ["FAQPage", "Product", "Service", "SoftwareApplication", "Organization", "Article"].includes(t)
+    )
+  ) {
     score += 5;
   }
   if (h2Count >= 2) score += 3;

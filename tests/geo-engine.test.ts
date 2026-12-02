@@ -171,7 +171,8 @@ describe("GEO Generator, Auditor & Quick-Fix Engine", () => {
     expect(parsedSchema["@context"]).toBe("https://schema.org");
     const types = parsedSchema["@graph"].map((n: { "@type": string }) => n["@type"]);
     expect(types).toContain("Organization");
-    expect(types).toContain("Product");
+    expect(types.some((t: string) => t === "Service" || t === "SoftwareApplication")).toBe(true);
+    expect(types).not.toContain("Product");
     expect(types).toContain("Article");
     expect(types).toContain("FAQPage");
   });

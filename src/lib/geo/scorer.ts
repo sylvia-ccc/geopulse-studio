@@ -110,7 +110,14 @@ export function auditGeoContent(input: AuditInput): GeoAuditResult {
       let pts = 35;
       if (raw.includes('"Article"')) pts += 20;
       if (raw.includes('"FAQPage"')) pts += 20;
-      if (raw.includes('"Product"') || raw.includes('"Organization"')) pts += 15;
+      if (
+        raw.includes('"Product"') ||
+        raw.includes('"Service"') ||
+        raw.includes('"SoftwareApplication"') ||
+        raw.includes('"Organization"')
+      ) {
+        pts += 15;
+      }
       if (input.summary && input.summary.trim().length >= 25) pts += 10;
       schemaScore = clamp(pts);
     } catch {

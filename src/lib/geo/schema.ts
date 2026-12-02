@@ -88,10 +88,24 @@ export function isOfficialPlatformBrand(name?: string | null): boolean {
   return n.includes("workagent geo") || n.includes("geopulse");
 }
 
+function buildOfficialSoftwareOffers(baseUrl: string): Record<string, unknown> {
+  const cleanBase = baseUrl.replace(/\/$/, "");
+  return {
+    "@type": "AggregateOffer",
+    lowPrice: "0",
+    highPrice: "999",
+    priceCurrency: "CNY",
+    offerCount: 3,
+    availability: "https://schema.org/InStock",
+    url: `${cleanBase}/#pricing`,
+  };
+}
+
 /**
- * Dynamically upgrades stored historical article JSON-LD so pre-rebrand articles
- * automatically expose WorkAgent GEO + alternateName:["GeoPulse Studio"] for zero-loss
- * entity continuity across Google, ChatGPT, Perplexity, Claude, and DeepSeek.
+ * Dynamically upgrades stored historical article JSON-LD so pre-rebrand articles:
+ * 1) expose WorkAgent GEO + alternateName:["GeoPulse Studio"] for zero-loss entity continuity;
+ * 2) eliminate bare Schema.org `Product` nodes missing `offers`/`review`/`aggregateRating`
+ *    (preventing Google Search Console Product Snippet critical errors across all /p/[slug] pages).
  */
 export function enrichArticleJsonLdWithBrandContinuity(rawJsonLd: string): string {
   if (!rawJsonLd) return "";
@@ -106,6 +120,41 @@ export function enrichArticleJsonLdWithBrandContinuity(rawJsonLd: string): strin
         node.name = "WorkAgent GEO";
         node.alternateName = ["GeoPulse Studio", "WorkAgentPro GEO"];
         node.sameAs = ["https://workagentpro.com", "https://github.com/sylvia-ccc/geopulse-studio"];
+        mutated = true;
+      }
+      if (type === "Product") {
+        const hasMerchantSignal = Boolean(node.offers || node.review || node.aggregateRating);
+        const brandObj = node.brand as Record<string, unknown> | undefined;
+        const brandName = typeof brandObj?.name === "string" ? brandObj.name : "";
+        const isOfficial = isOfficialPlatformBrand(nodeName) || isOfficialPlatformBrand(brandName);
+        if (isOfficial) {
+          node["@type"] = "SoftwareApplication";
+          node.name = "WorkAgent GEO";
+          node.alternateName = ["GeoPulse Studio", "WorkAgentPro GEO"];
+          node.applicationCategory = "BusinessApplication";
+          node.operatingSystem = "Web, Docker, Linux";
+          node.url = "https://geo.workagentpro.com";
+          if (!node.offers) {
+            node.offers = buildOfficialSoftwareOffers("https://geo.workagentpro.com");
+          }
+          delete node.brand;
+          mutated = true;
+        } else if (!hasMerchantSignal) {
+          // Non-ecommerce brand profiles without explicit structured offers should be modeled as
+          // Schema.org Service rather than bare Product, avoiding GSC Product Snippet critical errors.
+          node["@type"] = "Service";
+          if (typeof node.category === "string" && !node.serviceType) {
+            node.serviceType = node.category;
+          }
+          if (brandName && !node.provider) {
+            node.provider = { "@type": "Organization", name: brandName };
+          }
+          delete node.brand;
+          mutated = true;
+        }
+      }
+      if (type === "SoftwareApplication" && isOfficialPlatformBrand(nodeName) && !node.offers) {
+        node.offers = buildOfficialSoftwareOffers("https://geo.workagentpro.com");
         mutated = true;
       }
       if (type === "Article") {
@@ -150,12 +199,14 @@ export function buildGeoJsonLd(params: {
   const publishedIso = params.publishedAt || nowIso;
 
   const graph: Record<string, unknown>[] = [];
+  let aboutEntityId = "";
 
   if (params.brand) {
     const isOfficial = isOfficialPlatformBrand(params.brand.companyName || params.brand.name);
+    const orgId = `${baseUrl}/#org-${params.brand.id}`;
     graph.push({
       "@type": "Organization",
-      "@id": `${baseUrl}/#org-${params.brand.id}`,
+      "@id": orgId,
       name: isOfficial ? "WorkAgent GEO" : params.brand.companyName || params.brand.name,
       ...(isOfficial
         ? {
@@ -167,27 +218,43 @@ export function buildGeoJsonLd(params: {
       description: params.brand.oneLiner,
     });
 
-    const productNode: Record<string, unknown> = {
-      "@type": "Product",
-      "@id": `${baseUrl}/#product-${params.brand.id}`,
-      name: params.brand.productName || params.brand.name,
-      category: params.brand.category,
-      description: params.brand.oneLiner,
-      brand: {
-        "@type": "Brand",
-        name: params.brand.name,
-      },
-      audience: {
-        "@type": "Audience",
-        audienceType: params.brand.targetAudience,
-      },
-    };
-
-    // pricingInfo is free-form copy. It can contain years, multiple tiers, or
-    // currencies; inferring a machine-readable Offer from its first number is unsafe.
-    // Publish an Offer only after an explicit structured-price model is introduced.
-
-    graph.push(productNode);
+    if (isOfficial) {
+      aboutEntityId = `${baseUrl}/#software-${params.brand.id}`;
+      graph.push({
+        "@type": "SoftwareApplication",
+        "@id": aboutEntityId,
+        name: "WorkAgent GEO",
+        alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web, Docker, Linux",
+        url: params.brand.websiteUrl || baseUrl,
+        description: params.brand.oneLiner,
+        offers: buildOfficialSoftwareOffers(baseUrl),
+        audience: {
+          "@type": "Audience",
+          audienceType: params.brand.targetAudience,
+        },
+      });
+    } else {
+      // Model unpriced third-party brand offerings as Schema.org Service rather than bare Product
+      // so Google Search Console never flags missing merchant offers/review/aggregateRating.
+      aboutEntityId = `${baseUrl}/#service-${params.brand.id}`;
+      graph.push({
+        "@type": "Service",
+        "@id": aboutEntityId,
+        name: params.brand.productName || params.brand.name,
+        serviceType: params.brand.category,
+        category: params.brand.category,
+        description: params.brand.oneLiner,
+        provider: {
+          "@id": orgId,
+        },
+        audience: {
+          "@type": "Audience",
+          audienceType: params.brand.targetAudience,
+        },
+      });
+    }
   }
 
   graph.push({
@@ -208,14 +275,22 @@ export function buildGeoJsonLd(params: {
       "@type": "WebPage",
       "@id": articleUrl,
     },
+    publisher: {
+      "@type": "Organization",
+      name: "WorkAgent GEO",
+      alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
+      url: baseUrl,
+    },
     ...(params.brand
       ? {
           author: {
             "@type": "Organization",
-            name: params.brand.companyName || params.brand.name,
+            name: isOfficialPlatformBrand(params.brand.companyName || params.brand.name)
+              ? "WorkAgent GEO"
+              : params.brand.companyName || params.brand.name,
           },
           about: {
-            "@id": `${baseUrl}/#product-${params.brand.id}`,
+            "@id": aboutEntityId,
           },
         }
       : {}),

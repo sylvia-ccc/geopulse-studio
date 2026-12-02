@@ -4,12 +4,17 @@ import {
   ArrowRight,
   BarChart3,
   Bot,
+  Briefcase,
   CheckCircle2,
+  Factory,
   FileCode2,
   Github,
+  Globe2,
   Layers,
+  MessageSquareText,
   Send,
   Sparkles,
+  Users,
   Zap,
 } from "lucide-react";
 import { AI_ENGINE_LIST, WEIGHT_DIMENSIONS } from "@/lib/geo/weights";
@@ -53,6 +58,12 @@ export default async function LandingPage({
     enterprise: "Agency White-Label",
   };
 
+  const appBaseUrl = (
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    "https://geo.workagentpro.com"
+  ).replace(/\/$/, "");
+
   const softwareJsonLd = JSON.stringify({
     "@context": "https://schema.org",
     "@graph": [
@@ -66,7 +77,7 @@ export default async function LandingPage({
           "@type": "Organization",
           name: "WorkAgent GEO",
           alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
-          url: "https://geo.workagentpro.com",
+          url: appBaseUrl,
         },
         description:
           "WorkAgent GEO（原 GeoPulse Studio）：开源商用 GEO（生成式引擎优化）内容架构、8维实时评分、官网AI爬虫体检与多渠道发布平台，支持豆包、DeepSeek、Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews。",
@@ -75,8 +86,11 @@ export default async function LandingPage({
           lowPrice: "0",
           highPrice: String(Math.max(...plans.map((plan) => plan.priceMonthlyCny))),
           priceCurrency: "CNY",
+          offerCount: plans.length,
+          availability: "https://schema.org/InStock",
+          url: `${appBaseUrl}/#pricing`,
         },
-        url: process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "https://geo.workagentpro.com",
+        url: appBaseUrl,
       },
       {
         "@type": "FAQPage",
@@ -136,7 +150,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                v7.5 · MIT
+                {isEn ? "v8.9 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>
@@ -277,23 +291,23 @@ export default async function LandingPage({
               : [
                   {
                     step: "第 1 步",
-                    badge: "免费 · 30 秒出分",
-                    title: "一眼查清官网有没有被 AI 收录",
-                    desc: "输入域名马上测出 DeepSeek、豆包、ChatGPT、Claude 爬虫能不能正常读你的网站，缺不缺 llms.txt 和结构化标签，丢分原因全部用大白话标红。",
+                    badge: "免费 · 30 秒看懂",
+                    title: "先查清：为什么 AI 推荐同行不推你",
+                    desc: "不用懂任何技术词！输入公司官网网址，30 秒直接告诉你豆包、DeepSeek、ChatGPT 能不能看懂你家业务，丢分原因全用大白话标红。",
                     accent: "border-indigo-200 bg-indigo-50/40",
                   },
                   {
                     step: "第 2 步",
-                    badge: "零代码 · 复制即修",
-                    title: "分数低怎么办？一键生成修改代码",
-                    desc: "不用花钱请外包、也不用懂技术。系统按你的官网实测结果直接写好 robots.txt、llms.txt 和 Schema 修复包，复制粘贴上线 3 分钟拉高收录分。",
+                    badge: "不用招运营 · 自动写发",
+                    title: "自动写“AI 爱推荐的文章”铺满全网",
+                    desc: "只要填一句你家卖什么，系统自动按客户平时问 AI 的口语化问题写好评测、问答与避坑指南，同步发到高权重平台，让 AI 到处认识你们公司。",
                     accent: "border-emerald-200 bg-emerald-50/40",
                   },
                   {
                     step: "第 3 步",
-                    badge: "告别手动发帖引流",
-                    title: "懒得天天手动发帖？全自动 9 大平台铺量",
-                    desc: "一次写好专业内容，自动同步到公众号、博客园、DEV.to、GitHub Pages、Telegram、Telegraph 等 9 大高权重渠道，篇篇文末自带你的官网体检钩子。",
+                    badge: "老板省心兜底",
+                    title: "没时间自己折腾？直接交给我们代做",
+                    desc: "看不懂网站代码、也没空天天发帖？¥499 一次性帮你把官网改到 AI 高分推荐状态（95+ 分），老板只需发个网址，3 天验收。",
                     accent: "border-amber-200 bg-amber-50/40",
                   },
                 ]
@@ -327,50 +341,61 @@ export default async function LandingPage({
                 <h3 className="mt-2.5 text-xl font-black tracking-tight sm:text-2xl">
                   {isEn
                     ? "Test the full automated 9-channel flywheel for just $1 (1x new-account starter pack)"
-                    : "先免费体检修好官网，再花 $1（约 7 元）实测全自动 9 平台引流闭环"}
+                    : "先免费体检看清病因，再用 ¥7 尝鲜或 ¥499 代做，直接抢占 AI 推荐位"}
                 </h3>
                 <div className="mt-3 grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
                   <div className="rounded-xl border border-slate-700/80 bg-slate-800/70 p-3">
                     <div className="font-bold text-rose-300">
-                      {isEn ? "Manual Promotion (Old Way)" : "传统手动发帖引流"}
+                      {isEn ? "Manual Promotion (Old Way)" : "传统推广现状（又贵又累）"}
                     </div>
                     <p className="mt-1 leading-relaxed text-slate-400">
                       {isEn
                         ? "2+ hrs/day copying drafts across 8 platforms, forgetting UTM tags, zero visibility on which topic actually drives AI crawlers."
-                        : "每天手写 + 切七八个平台复制排版耗时 2 小时，极易断更；还不知道哪类文章有人看、官网依然被 AI 爬虫拦在门外。"}
+                        : "百度竞价点一下几十块、短视频拍不动也卷不动；官网放着好几年，客户问豆包和 DeepSeek 时却完全搜不到你们公司。"}
                     </p>
                   </div>
                   <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3">
                     <div className="font-bold text-emerald-300">
-                      {isEn ? "WorkAgent GEO Hands-Free Autopilot" : "WorkAgent GEO 全自动 AI 获客"}
+                      {isEn ? "WorkAgent GEO Hands-Free Autopilot" : "WorkAgent GEO 大白话获客方案"}
                     </div>
                     <p className="mt-1 leading-relaxed text-emerald-100/90">
                       {isEn
                         ? "Auto-publishes to 9 official APIs, embeds your 30s audit hook in every footer, and surfaces winning topics to replicate automatically."
-                        : "一次配置全自动 9 渠道同步发稿 + 文末自动带 30 秒体检引流链接 + 后台自动盯出浏览最多的爆款，一键继续追发同类！"}
+                        : "帮你的官网写好“AI 读得懂的公司说明书” + 全网持续发“客户一问 AI 就能引用”的问答与对比文，不用招团队也能低成本接询盘。"}
                     </p>
                   </div>
                 </div>
               </div>
               <div className="flex flex-col gap-2.5 lg:col-span-5">
-                {stripeAvail.availableSkus.includes("credits_10") ? (
-                  <StripeCheckoutButton
-                    sku="credits_10"
-                    label={
-                      isEn
-                        ? "Start $1 Starter Pack (+10 Credits · 1x/Account)"
-                        : "仅需 $1 开通新手体验包（+10 积分 · 限购 1 次）"
-                    }
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400 disabled:opacity-60"
-                  />
+                {isEn ? (
+                  stripeAvail.availableSkus.includes("credits_10") ? (
+                    <StripeCheckoutButton
+                      sku="credits_10"
+                      label="Start $1 Starter Pack (+10 Credits · 1x/Account)"
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400 disabled:opacity-60"
+                    />
+                  ) : (
+                    <Link
+                      href={registerHref}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400"
+                    >
+                      Create Free Account (+6 Credits)
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  )
                 ) : (
-                  <Link
-                    href={registerHref}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-slate-950 shadow-md transition hover:bg-emerald-400"
-                  >
-                    {isEn ? "Create Free Account (+6 Credits)" : "免费注册账号（即送 6 积分 · 够写 3 篇精写）"}
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
+                  <>
+                    <ChinaPayCheckoutButton
+                      defaultSku="dfy_geo_95"
+                      label="¥499 官网全包代改到 95+ 分（微信/支付宝）"
+                      className="w-full py-3.5 text-sm"
+                    />
+                    <ChinaPayCheckoutButton
+                      defaultSku="credits_10"
+                      label="先花 ¥7 尝鲜体验全自动写稿与发稿"
+                      className="w-full !border !border-emerald-400/50 !bg-slate-800 !text-emerald-300 hover:!bg-slate-700"
+                    />
+                  </>
                 )}
                 <a
                   href="#free-audit"
@@ -425,6 +450,112 @@ export default async function LandingPage({
         </div>
         <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
       </section>
+
+      {/* Plain-Language SME Boss Value & Real-World Scenario Section */}
+      {!isEn && (
+        <section id="why-geo" className="border-y border-slate-200 bg-white py-14">
+          <div className="mx-auto max-w-6xl px-6">
+            <div className="mx-auto max-w-3xl text-center">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                <MessageSquareText className="h-3.5 w-3.5" />
+                不用懂任何专业词 · 老板 1 分钟大白话看懂
+              </span>
+              <h2 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">
+                这个网站到底能帮我干嘛？举个你明天就会遇到的例子
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                以前客户买东西先搜百度，现在越来越多采购商和消费者直接打开{" "}
+                <strong className="text-slate-900">豆包、DeepSeek、Kimi、ChatGPT</strong> 问一句：
+                「某某行业哪家源头厂家 / 服务商靠谱？给我推荐 3 家」。
+              </p>
+            </div>
+
+            {/* Real Conversational AI Prompt Simulation */}
+            <div className="mt-8 grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-5">
+                <div className="text-xs font-extrabold text-rose-700">
+                  ❌ 没做 GEO 的官网（哪怕做了 10 年好产品）
+                </div>
+                <p className="mt-2 rounded-xl bg-white p-3 text-xs leading-relaxed text-slate-700 ring-1 ring-rose-100">
+                  客户问 AI：「国内做工业设备 / 展厅中控 / 定制礼盒靠谱的厂家推荐几家？」
+                  <br />
+                  <span className="mt-1.5 block font-semibold text-rose-700">
+                    AI 回答里全是你的同行——因为你家官网全是图片和复杂代码，没有给 AI 留“看得懂的公司说明书”，AI 直接把你忽略了。
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
+                <div className="text-xs font-extrabold text-emerald-800">
+                  ✅ 用 WorkAgent GEO 做好 AI 说明书后
+                </div>
+                <p className="mt-2 rounded-xl bg-white p-3 text-xs leading-relaxed text-slate-700 ring-1 ring-emerald-100">
+                  同一个客户问 AI 同样的问题：
+                  <br />
+                  <span className="mt-1.5 block font-semibold text-emerald-800">
+                    AI 能清楚读出你们主营什么、优势在哪、服务哪些客户、官网和联系方式是什么——直接把你们公司写进推荐名单，客户看完主动来找你询盘。
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            {/* 4 Everyday SME Boss Scenarios */}
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  icon: Factory,
+                  title: "工厂 / B2B 源头厂家",
+                  desc: "采购经理问 DeepSeek 找供应商时，让你们的产品参数、产能案例和官网被优先念出来。",
+                },
+                {
+                  icon: Globe2,
+                  title: "外贸 / 跨境出海老板",
+                  desc: "海外买家越来越习惯用 ChatGPT 和 Perplexity 找中国工厂，帮你把英文官网改到 AI 秒读懂。",
+                },
+                {
+                  icon: Briefcase,
+                  title: "服务业 / 软件 / 实体店",
+                  desc: "律所、财税、装修、教培、SaaS 老板不想死磕天价竞价广告，提前抢占免费 AI 自然推荐位。",
+                },
+                {
+                  icon: Users,
+                  title: "没专职运营的小团队",
+                  desc: "填一句你家卖什么，系统自动按客户口语化问法写文章铺全网；彻底没空就直接选 ¥499 代部署。",
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div
+                    key={card.title}
+                    className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 transition hover:border-indigo-200 hover:bg-white"
+                  >
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <h3 className="mt-3 text-sm font-extrabold text-slate-900">{card.title}</h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{card.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <a
+                href="#free-audit"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700"
+              >
+                马上免费测一下我家官网（30 秒）
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+              <Link
+                href="/p/what-is-geo-plain-language-guide-for-sme-bosses-2026"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+              >
+                读 2 分钟大白话科普：什么是 GEO？ →
+              </Link>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 5 AI Engines Weight Matrix */}
       <section id="weights" className="mx-auto max-w-7xl px-6 py-12">
@@ -865,12 +996,12 @@ export default async function LandingPage({
             <div className="mb-8 flex items-center justify-between">
               <div>
                 <h2 className="text-2xl font-bold text-slate-900">
-                  {isEn ? "Live Published Technical Guides" : "实时公开 GEO 托管样板文章"}
+                  {isEn ? "Live Published Technical Guides" : "中小企业老板必看：大白话搞懂 AI 搜索获客（GEO）"}
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
                   {isEn
                     ? "Server-rendered public guides with Schema.org JSON-LD, canonical links, and /llms.txt indexing."
-                    : "以下页面由本系统 SSR 直出，已嵌入完整 Schema.org JSON-LD 并同步至 /llms.txt"}
+                    : "用老板听得懂的大白话讲清怎么让 DeepSeek、豆包、Kimi、ChatGPT 推荐你们公司，所有文章均已同步至搜索引擎与 /llms.txt"}
                 </p>
               </div>
               <Link
