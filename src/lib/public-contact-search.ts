@@ -35,12 +35,12 @@ export interface PublicContactSearchResult {
   quickSearchLinks: Array<{ label: string; url: string }>;
 }
 
-const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,14}/g;
+const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,14}(?![a-zA-Z0-9_-])/g;
 const OBFUSCATED_EMAIL_RE =
-  /([a-zA-Z0-9._%+-]{2,40})\s*(?:\[at\]|\(at\)|（at）|\s+at\s+)\s*([a-zA-Z0-9.-]{2,80})\s*(?:\[dot\]|\(dot\)|\.)\s*([a-zA-Z]{2,12})/gi;
+  /([a-zA-Z0-9._%+-]{2,40})\s*(?:\[at\]|\(at\)|（at）|\s+at\s+)\s*([a-zA-Z0-9.-]{2,80})\s*(?:\[dot\]|\(dot\)|\.)\s*([a-zA-Z]{2,12})(?![a-zA-Z0-9_-])/gi;
 
 const IGNORED_EMAIL_RE =
-  /(@example\.|@sentry\.|@wixpress\.|@domain\.|@test\.|@localhost|@email\.|@yourcompany\.|@company\.|domainsbyproxy|whoisguard|privacyguardian|contactprivacy|identity-protect|withheldforprivacy|proxy\.dreamhost|godaddy\.com|namecheap\.com|\.png$|\.jpg$|\.jpeg$|\.webp$|\.svg$|\.gif$|\.css$|\.js$|noreply@|no-reply@|donotreply@|mailer-daemon@|webpack@|react@)/i;
+  /(@\d+x\.|@\d+\.\d+|@example\.|@sentry\.|@wixpress\.|@domain\.|@test\.|@localhost|@email\.|@yourcompany\.|@company\.|domainsbyproxy|whoisguard|privacyguardian|contactprivacy|identity-protect|withheldforprivacy|proxy\.dreamhost|godaddy\.com|namecheap\.com|\.(?:png|jpe?g|webp|avif|svg|gif|ico|bmp|mp4|mp3|webm|mov|avi|wav|ogg|woff2?|ttf|eot|otf|css|js|mjs|cjs|json|xml|map|pdf|zip)$|noreply@|no-reply@|donotreply@|mailer-daemon@|webpack@|react@)/i;
 
 const LINKEDIN_COMPANY_RE = /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/[a-zA-Z0-9_%-]+\/?/i;
 

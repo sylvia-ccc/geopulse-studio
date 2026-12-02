@@ -134,6 +134,17 @@ describe("v8.8.0 Brand-Unified Diagnosis Emails & Auto-Harvest 1-Click CRM Queue
     expect(zh.body).toContain("/r/audit/lead_1?token=abc");
   });
 
+  it("ignores retina/media asset filenames like @2x.mp4 and @3x.webp when extracting public emails", async () => {
+    const searchLib = await import("@/lib/public-contact-search");
+    const html = `
+      <video src="/assets/video-slackbot-big-mode@2x.mp4"></video>
+      <img srcset="/img/hero@3x.webp 3x, /img/logo@2x.png 2x" />
+      <a href="mailto:bd@clean-company.io">Contact BD</a>
+    `;
+    const emails = searchLib.extractPublicEmailsFromText(html);
+    expect(emails).toEqual(["bd@clean-company.io"]);
+  });
+
   it("auto-harvests audited external sites (website + LinkedIn link + RDAP) into ready-to-send 1-click CRM queue", async () => {
     // Skips self domain and major search giants
     expect(harvestLib.shouldAutoHarvestDomain("https://geo.workagentpro.com")).toBe(false);

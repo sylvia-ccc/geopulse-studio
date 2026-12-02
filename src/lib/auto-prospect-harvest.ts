@@ -221,10 +221,15 @@ export async function autoHarvestAuditedDomainProspect(params: {
     locale,
   });
 
-  const companyName =
+  const rawTitleName =
     contactRes?.companyName && contactRes.companyName !== domain
       ? contactRes.companyName
-      : fullAudit.extractedMeta?.title?.split(/[|\-—–·]/)[0]?.trim().slice(0, 60) || domain;
+      : fullAudit.extractedMeta?.title?.split(/[|\-—–·]/)[0]?.trim() || domain;
+  const commaParts = rawTitleName.split(/[，,]/).map((s) => s.trim()).filter(Boolean);
+  const companyName =
+    rawTitleName.length > 28 && commaParts.length >= 3
+      ? (commaParts[commaParts.length - 1] || domain).slice(0, 40)
+      : rawTitleName.slice(0, 48) || domain;
 
   const noteParts = [
     "自动体检收录",
