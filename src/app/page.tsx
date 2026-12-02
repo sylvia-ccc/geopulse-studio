@@ -262,7 +262,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.22 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.23 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>
@@ -310,7 +310,7 @@ export default async function LandingPage({
                 EN
               </Link>
               <Link
-                href={refCode ? `/?ref=${encodeURIComponent(refCode)}` : "/"}
+                href={refCode ? `/?lang=zh&ref=${encodeURIComponent(refCode)}` : "/?lang=zh"}
                 className={`rounded-full px-2.5 py-0.5 transition ${!isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
               >
                 中文

@@ -478,6 +478,7 @@ Sitemap: https://${domain}/sitemap.xml`;
               <StripeCheckoutButton
                 sku="credits_10"
                 locale="en"
+                prefilledEmail={lead.email}
                 label="$1 Starter Pack (Stripe) →"
                 className="bg-emerald-500 px-5 py-3 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
               />

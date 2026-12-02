@@ -8,6 +8,7 @@ interface Props {
   sku: StripeSku;
   label: string;
   locale?: "en" | "zh";
+  prefilledEmail?: string;
   className?: string;
   onError?: (msg: string) => void;
 }
@@ -16,6 +17,7 @@ export function StripeCheckoutButton({
   sku,
   label,
   locale = "zh",
+  prefilledEmail,
   className = "",
   onError,
 }: Props) {
@@ -26,10 +28,15 @@ export function StripeCheckoutButton({
     setBusy(true);
     setErrMsg("");
     try {
+      const cleanEmail = (prefilledEmail || "").trim();
       const res = await fetch("/api/billing/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sku, locale }),
+        body: JSON.stringify({
+          sku,
+          locale,
+          ...(cleanEmail ? { email: cleanEmail } : {}),
+        }),
       });
       const data = await res.json();
       if (res.status === 401 && typeof data.loginUrl === "string" && data.loginUrl.startsWith("/")) {
@@ -37,11 +44,19 @@ export function StripeCheckoutButton({
         return;
       }
       if (!res.ok || !data.url) {
-        throw new Error(data.error || "无法创建 Stripe 支付会话");
+        throw new Error(
+          data.error ||
+            (locale === "en" ? "Unable to open Stripe Checkout" : "无法创建 Stripe 支付会话")
+        );
       }
       window.location.href = String(data.url);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "发起支付失败";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : locale === "en"
+            ? "Unable to start checkout"
+            : "发起支付失败";
       setErrMsg(msg);
       if (onError) onError(msg);
     } finally {

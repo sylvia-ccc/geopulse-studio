@@ -30,17 +30,73 @@ function LoginFormInner() {
   const [showRefInput, setShowRefInput] = useState(Boolean(initialRef));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [magicBusy, setMagicBusy] = useState(false);
+  const [magicSentMsg, setMagicSentMsg] = useState("");
 
   const isEn = lang === "en";
 
+  const switchLang = (next: "en" | "zh") => {
+    setLang(next);
+    if (typeof document !== "undefined") {
+      document.cookie = `geo_lang=${next}; path=/; max-age=31536000; samesite=lax`;
+    }
+  };
+
   useEffect(() => {
-    if (!rawLangParam && typeof navigator !== "undefined") {
+    if (rawLangParam === "en" || rawLangParam === "zh") {
+      if (typeof document !== "undefined") {
+        document.cookie = `geo_lang=${rawLangParam}; path=/; max-age=31536000; samesite=lax`;
+      }
+      return;
+    }
+    if (typeof document !== "undefined") {
+      const m = document.cookie.match(/(?:^|;\s*)geo_lang=(en|zh)(?:;|$)/i);
+      if (m?.[1]) {
+        setLang(m[1].toLowerCase() === "en" ? "en" : "zh");
+        return;
+      }
+    }
+    if (typeof navigator !== "undefined") {
       const browserLang = (navigator.language || "").toLowerCase();
       if (browserLang && !browserLang.startsWith("zh")) {
         setLang("en");
       }
     }
   }, [rawLangParam]);
+
+  const handleSendMagicLink = async () => {
+    const clean = email.trim();
+    if (!clean || !clean.includes("@")) {
+      setError(
+        isEn
+          ? "Please enter the email address you used on Stripe Checkout first."
+          : "请先输入您在 Stripe 付款时填写的邮箱地址。"
+      );
+      return;
+    }
+    setError("");
+    setMagicSentMsg("");
+    setMagicBusy(true);
+    try {
+      const res = await fetch("/api/auth/payment-signin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: clean, locale: lang }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || (isEn ? "Request failed" : "发送失败"));
+      setMagicSentMsg(
+        data.message ||
+          (isEn
+            ? "1-click sign-in link sent! Please check your inbox."
+            : "一键登录链接已发送，请查收您的邮箱。")
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : isEn ? "Request failed" : "发送失败");
+    } finally {
+      setMagicBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (searchParams.get("demo") === "1") router.replace(isEn ? "/?lang=en#free-audit" : "/#free-audit");
@@ -106,14 +162,14 @@ function LoginFormInner() {
           <div className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 text-[11px] font-bold shadow-2xs">
             <button
               type="button"
-              onClick={() => setLang("en")}
+              onClick={() => switchLang("en")}
               className={`rounded-full px-2.5 py-0.5 transition ${isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
             >
               EN
             </button>
             <button
               type="button"
-              onClick={() => setLang("zh")}
+              onClick={() => switchLang("zh")}
               className={`rounded-full px-2.5 py-0.5 transition ${!isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
             >
               中文
@@ -207,14 +263,34 @@ function LoginFormInner() {
           </div>
 
           {mode === "checkout" && (
-            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-relaxed text-emerald-900">
-              {billingSuccess
-                ? isEn
-                  ? "Stripe payment succeeded! Sign in with your checkout email below (a new account is created automatically if unregistered) and your credits/plan will apply immediately."
-                  : "您的 Stripe 支付已成功！请填写付款邮箱与密码（未注册将自动建号），已购积分/套餐将立即自动充值到您的账户。"
-                : isEn
-                  ? "Enter your email & password to bind your purchase: existing accounts sign in directly, and new emails are registered automatically before redirecting to Stripe Checkout."
-                  : "绑定平台账号以接收积分：已注册邮箱将直接登录，未注册邮箱将自动为您创建账号，并直达 Stripe 收银台完成付款与自动到账。"}
+            <div className="mb-4 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-xs leading-relaxed text-emerald-900">
+              {billingSuccess ? (
+                <>
+                  <p>
+                    {isEn
+                      ? "Payment succeeded! We automatically created your workspace account using your Stripe email & name, credited your purchase, and emailed your 1-click sign-in link + initial password."
+                      : "您的 Stripe 付款已成功！系统已自动按付款邮箱与姓名创建账号并到账积分，同时已发送一键登录链接与初始密码到您的邮箱。"}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={magicBusy}
+                    onClick={() => void handleSendMagicLink()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  >
+                    {magicBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                    {isEn
+                      ? "Email Me a 1-Click Sign-In Link →"
+                      : "重发免密一键登录链接到付款邮箱 →"}
+                  </button>
+                  {magicSentMsg && (
+                    <p className="font-semibold text-emerald-800">{magicSentMsg}</p>
+                  )}
+                </>
+              ) : isEn ? (
+                "Enter your email & password to bind your purchase: existing accounts sign in directly, and new emails are registered automatically before redirecting to Stripe Checkout."
+              ) : (
+                "绑定平台账号以接收积分：已注册邮箱将直接登录，未注册邮箱将自动为您创建账号，并直达 Stripe 收银台完成付款与自动到账。"
+              )}
             </div>
           )}
 

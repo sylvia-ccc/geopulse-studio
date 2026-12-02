@@ -191,8 +191,27 @@ export function AppShell() {
   const [tab, setTab] = useState<TabId>(initialTab);
   const [locale, setLocale] = useState<"en" | "zh">(initialLocale);
 
+  const switchLocale = useCallback((next: "en" | "zh") => {
+    setLocale(next);
+    if (typeof document !== "undefined") {
+      document.cookie = `geo_lang=${next}; path=/; max-age=31536000; samesite=lax`;
+    }
+  }, []);
+
   useEffect(() => {
-    if (explicitLang === "en" || explicitLang === "zh") return;
+    if (explicitLang === "en" || explicitLang === "zh") {
+      if (typeof document !== "undefined") {
+        document.cookie = `geo_lang=${explicitLang}; path=/; max-age=31536000; samesite=lax`;
+      }
+      return;
+    }
+    if (typeof document !== "undefined") {
+      const m = document.cookie.match(/(?:^|;\s*)geo_lang=(en|zh)(?:;|$)/i);
+      if (m?.[1]) {
+        setLocale(m[1].toLowerCase() === "en" ? "en" : "zh");
+        return;
+      }
+    }
     if (typeof navigator !== "undefined" && navigator.language && !/^zh/i.test(navigator.language)) {
       setLocale("en");
     }
@@ -399,21 +418,21 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.22 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.23 · GEO Suite"}
               </div>
             </div>
           </Link>
           <div className="inline-flex shrink-0 rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold">
             <button
               type="button"
-              onClick={() => setLocale("en")}
+              onClick={() => switchLocale("en")}
               className={`rounded-full px-1.5 py-0.5 ${locale === "en" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
             >
               EN
             </button>
             <button
               type="button"
-              onClick={() => setLocale("zh")}
+              onClick={() => switchLocale("zh")}
               className={`rounded-full px-1.5 py-0.5 ${locale === "zh" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
             >
               中
@@ -582,14 +601,14 @@ export function AppShell() {
               <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold">
                 <button
                   type="button"
-                  onClick={() => setLocale("en")}
+                  onClick={() => switchLocale("en")}
                   className={`rounded-full px-1.5 py-0.5 ${locale === "en" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
                 >
                   EN
                 </button>
                 <button
                   type="button"
-                  onClick={() => setLocale("zh")}
+                  onClick={() => switchLocale("zh")}
                   className={`rounded-full px-1.5 py-0.5 ${locale === "zh" ? "bg-indigo-600 text-white" : "text-slate-600"}`}
                 >
                   中

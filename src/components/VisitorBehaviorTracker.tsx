@@ -51,6 +51,20 @@ export function VisitorBehaviorTracker() {
   const pathname = usePathname() || "/";
 
   useEffect(() => {
+    // Persist user's explicit ?lang=en|zh choice into a 1-year cookie so navigation across
+    // pages respects manual language switching even when auto-geo defaults differently.
+    if (typeof window !== "undefined") {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const explicitLang = (sp.get("lang") || "").trim().toLowerCase();
+        if (explicitLang === "en" || explicitLang === "zh") {
+          document.cookie = `geo_lang=${explicitLang}; path=/; max-age=31536000; samesite=lax`;
+        }
+      } catch {
+        // ignore cookie restrictions
+      }
+    }
+
     if (!isTrackablePublicPath(pathname)) return;
     const sessionId = getOrCreateVisitorSessionId();
     if (!sessionId) return;

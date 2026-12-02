@@ -1,17 +1,21 @@
 import crypto from "crypto";
+import { DEMO_EMAIL, getSessionSecret } from "./auth";
 import {
   createRedemptionCodes,
+  createUser,
   findUserByEmail,
   findUserById,
   getDb,
   redeemActivationCode,
 } from "./db";
 import { adjustUserCredits } from "./marketplace";
+import { ensureUserReferralCode } from "./referrals";
 
 export interface NormalizedPaymentEvent {
   eventId: string;
   provider: "lemonsqueezy" | "stripe" | "generic";
   buyerEmail: string;
+  buyerName?: string;
   buyerUserId?: string;
   sku:
     | "pro_monthly"
@@ -20,6 +24,89 @@ export interface NormalizedPaymentEvent {
     | "credits_100"
     | "credits_300"
     | "credits_1000";
+}
+
+/**
+ * Derives a clean display name from Stripe's buyer name or falls back to
+ * a human-friendly version of the email prefix (e.g. "alex.chen@acme.io" -> "Alex Chen").
+ */
+export function deriveBuyerDisplayName(buyerName: string | undefined | null, email: string): string {
+  const cleanName = (buyerName || "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 50);
+  if (cleanName.length >= 2) return cleanName;
+
+  const local = (email || "").split("@")[0] || "";
+  const words = local
+    .replace(/[^A-Za-z0-9\u4e00-\u9fa5._-]+/g, " ")
+    .split(/[._\-\s]+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((w) => (/^[a-z]/.test(w) ? w[0].toUpperCase() + w.slice(1) : w));
+  const derived = words.join(" ").trim().slice(0, 40);
+  return derived || "WorkAgent GEO User";
+}
+
+/**
+ * Signs a short-lived HMAC token allowing a verified paying guest to 1-click sign in
+ * exclusively via the link delivered to their Stripe checkout email inbox.
+ */
+export function signPaymentMagicLoginToken(params: {
+  userId: string;
+  email: string;
+  sku?: string;
+  ttlSec?: number;
+}): string {
+  const exp = Math.floor(Date.now() / 1000) + Math.max(300, Math.min(86400 * 3, params.ttlSec ?? 86400));
+  const payloadObj = {
+    uid: params.userId,
+    em: params.email.trim().toLowerCase(),
+    sku: params.sku || "",
+    exp,
+  };
+  const payload = Buffer.from(JSON.stringify(payloadObj), "utf8").toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(`payment-signin:v1:${payload}`)
+    .digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+export function verifyPaymentMagicLoginToken(
+  token: string
+): { userId: string; email: string; sku: string; exp: number } | null {
+  if (!token || token.length > 2048) return null;
+  const parts = token.trim().split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return null;
+  const expected = crypto
+    .createHmac("sha256", getSessionSecret())
+    .update(`payment-signin:v1:${payload}`)
+    .digest("base64url");
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(sig, "utf8");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      uid?: string;
+      em?: string;
+      sku?: string;
+      exp?: number;
+    };
+    if (!parsed.uid || !parsed.em || typeof parsed.exp !== "number") return null;
+    if (parsed.exp <= Math.floor(Date.now() / 1000)) return null;
+    return {
+      userId: String(parsed.uid),
+      email: String(parsed.em).toLowerCase(),
+      sku: String(parsed.sku || ""),
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function verifyLemonSqueezySignature(
@@ -213,6 +300,10 @@ export function normalizeVerifiedPaymentPayload(
           : typeof obj.customer_email === "string"
             ? obj.customer_email.trim()
             : "";
+      const buyerName =
+        typeof customerDetails.name === "string" && customerDetails.name.trim()
+          ? customerDetails.name.trim()
+          : undefined;
       const buyerUserId =
         optionalStableId(obj.client_reference_id) || optionalStableId(metadata.userId) || undefined;
 
@@ -246,6 +337,7 @@ export function normalizeVerifiedPaymentPayload(
           eventId: canonicalKey,
           provider: "stripe",
           buyerEmail,
+          buyerName,
           buyerUserId,
           sku,
         },
@@ -290,6 +382,10 @@ export function normalizeVerifiedPaymentPayload(
       );
 
       const buyerEmail = typeof obj.customer_email === "string" ? obj.customer_email.trim() : "";
+      const buyerName =
+        typeof obj.customer_name === "string" && obj.customer_name.trim()
+          ? obj.customer_name.trim()
+          : undefined;
       const buyerUserId =
         optionalStableId(subMeta.userId) ||
         optionalStableId(parentSubMeta.userId) ||
@@ -301,6 +397,7 @@ export function normalizeVerifiedPaymentPayload(
           eventId: `stripe_invoice_${invoiceId}`,
           provider: "stripe",
           buyerEmail,
+          buyerName,
           buyerUserId,
           sku,
         },
@@ -480,6 +577,12 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
   limitReached?: boolean;
   actionTaken: string;
   generatedCode?: string;
+  autoCreatedUser?: {
+    id: string;
+    email: string;
+    name: string;
+    initialPassword: string;
+  };
 } {
   if (!PAYMENT_SKUS.has(event.sku)) throw new Error("Unknown payment SKU");
   const db = getDb();
@@ -490,7 +593,7 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
     throw new Error("Payment event requires a stable event ID and valid buyer email");
   }
   // The receipt insert obtains SQLite's write lock before reading or changing
-  // balances. Receipt and fulfillment commit together, including code minting.
+  // balances. Receipt and fulfillment commit together, including guest account creation.
   db.exec("SAVEPOINT payment_fulfillment");
   try {
     const claimed = db
@@ -514,19 +617,52 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
       db.exec("RELEASE SAVEPOINT payment_fulfillment");
       return { ok: true, duplicate: true, actionTaken: String(existing.action_taken) };
     }
-    const user = userById || findUserByEmail(resolvedEmail);
+    let user = userById || findUserByEmail(resolvedEmail);
+    let autoCreatedUser:
+      | { id: string; email: string; name: string; initialPassword: string }
+      | undefined;
     let actionTaken = "";
     let generatedCode: string | undefined;
     let limitReached = false;
 
-    if (
+    const starterLimitHit =
       event.sku === "credits_10" &&
       hasClaimedStarterPack({
         userId: user?.id,
         email: resolvedEmail,
         excludeEventId: event.eventId,
-      })
+      });
+
+    // Payment-first auto-provisioning: when an unregistered buyer completes a verified Stripe
+    // payment, automatically create their account using their Stripe email & buyer name.
+    const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+    if (
+      !user &&
+      !starterLimitHit &&
+      event.provider === "stripe" &&
+      resolvedEmail !== DEMO_EMAIL &&
+      (!adminEmail || resolvedEmail !== adminEmail)
     ) {
+      const initialPassword = `GP-${crypto.randomBytes(6).toString("hex")}`;
+      const derivedName = deriveBuyerDisplayName(event.buyerName, resolvedEmail);
+      const created = createUser({
+        email: resolvedEmail,
+        password: initialPassword,
+        name: derivedName,
+        company: "",
+        plan: "free",
+      });
+      ensureUserReferralCode(created.id);
+      user = created;
+      autoCreatedUser = {
+        id: created.id,
+        email: created.email,
+        name: created.name,
+        initialPassword,
+      };
+    }
+
+    if (starterLimitHit) {
       actionTaken = `starter_pack_limit_reached:${user ? user.id : resolvedEmail}`;
       limitReached = true;
     } else if (event.sku.startsWith("credits_")) {
@@ -546,7 +682,9 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
           refId: event.eventId,
         });
         if (!creditResult.ok) throw new Error(creditResult.error);
-        actionTaken = `credited_user:${user.id}:+${amount}`;
+        actionTaken = autoCreatedUser
+          ? `credited_user:${user.id}:+${amount}:auto_created`
+          : `credited_user:${user.id}:+${amount}`;
       } else {
         const [code] = createRedemptionCodes({
           codeType: "credits",
@@ -577,7 +715,9 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
           refId: event.eventId,
         });
         if (!creditResult.ok) throw new Error(creditResult.error);
-        actionTaken = `upgraded_user:${user.id}:${plan}:+${bonusCredits}`;
+        actionTaken = autoCreatedUser
+          ? `upgraded_user:${user.id}:${plan}:+${bonusCredits}:auto_created`
+          : `upgraded_user:${user.id}:${plan}:+${bonusCredits}`;
       } else {
         const [code] = createRedemptionCodes({
           codeType: "plan",
@@ -599,7 +739,7 @@ export function processVerifiedPaymentEvent(event: NormalizedPaymentEvent): {
     db.exec("RELEASE SAVEPOINT payment_fulfillment");
     return limitReached
       ? { ok: true, limitReached: true, actionTaken }
-      : { ok: true, actionTaken, generatedCode };
+      : { ok: true, actionTaken, generatedCode, autoCreatedUser };
   } catch (error) {
     db.exec("ROLLBACK TO SAVEPOINT payment_fulfillment");
     db.exec("RELEASE SAVEPOINT payment_fulfillment");

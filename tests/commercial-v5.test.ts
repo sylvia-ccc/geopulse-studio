@@ -85,14 +85,19 @@ describe("GeoPulse Studio v5.0 White-Label, Autopilot, Payment Webhook & Audit-t
     expect(rDup.duplicate).toBe(true);
     expect(dbMod.findUserById(demo.id)!.creditsBalance).toBe(beforeCredits + 100);
 
-    // Unregistered buyer -> auto-mints redemption code
+    // Unregistered Stripe buyer -> automatically provisions account & upgrades to enterprise immediately
     const rNew = pw.processVerifiedPaymentEvent({
       eventId: "evt_agency_002",
       provider: "stripe",
       buyerEmail: "founder@agency.example",
+      buyerName: "Agency Founder",
       sku: "enterprise_monthly",
     });
-    expect(rNew.generatedCode?.startsWith("GP-ENT-")).toBe(true);
+    expect(rNew.autoCreatedUser?.email).toBe("founder@agency.example");
+    expect(rNew.autoCreatedUser?.name).toBe("Agency Founder");
+    const autoAccount = dbMod.findUserByEmail("founder@agency.example");
+    expect(autoAccount?.plan).toBe("enterprise");
+    expect(autoAccount?.creditsBalance).toBe(306);
   });
 
   it("generates audit-backed personalized outreach emails and enforces unsubscribe blacklist & daily caps", async () => {

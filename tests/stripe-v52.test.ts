@@ -224,7 +224,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     );
     expect(resTest.status).toBe(400);
 
-    // Live guest purchase via Payment Link ID mapping -> mints credit redemption code
+    // Live guest purchase via Payment Link ID mapping -> auto-creates account & credits immediately
     const liveGuest = { ...testPayload, id: "evt_live_guest", livemode: true };
     const rawLive = JSON.stringify(liveGuest);
     const resLive = await webhookRoute.POST(
@@ -236,7 +236,8 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     );
     expect(resLive.status).toBe(200);
     const body = await resLive.json();
-    expect(body.generatedCode).toMatch(/^GP-CRD-/);
+    expect(body.autoCreatedUser?.email).toBe("guest@agency.example");
+    expect(db.findUserByEmail("guest@agency.example")?.creditsBalance).toBe(106);
   });
 
   it("creates native Stripe Checkout Session for logged-in user and enforces admin-only config endpoint with secret redaction", async () => {
@@ -345,7 +346,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
       },
     });
 
-    // 1. Unauthenticated guest must sign in first to claim $1 Starter Pack
+    // 1. Unauthenticated guest immediately receives Stripe Payment Link (payment-first, no login wall)
     const guestChk = await checkoutRoute.POST(
       new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
         method: "POST",
@@ -353,8 +354,12 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
         body: JSON.stringify({ sku: "credits_10", locale: "en" }),
       })
     );
-    expect(guestChk.status).toBe(401);
-    expect(await guestChk.json()).toMatchObject({ requireAuth: true });
+    expect(guestChk.status).toBe(200);
+    expect(await guestChk.json()).toMatchObject({
+      ok: true,
+      guestCheckout: true,
+      url: "https://buy.stripe.com/link_10_live?locale=en",
+    });
 
     // 2. Authenticated new user is eligible and receives pre-filled Stripe link
     const availBefore = await checkoutRoute.GET(
@@ -477,7 +482,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
       },
     });
 
-    // 1. Direct-link guest pays BEFORE registering -> webhook mints credit code
+    // 1. Direct-link guest pays BEFORE registering -> webhook auto-creates account & credits +10 immediately
     const directPay = {
       id: "evt_direct_guest_10",
       type: "checkout.session.completed",
@@ -489,7 +494,7 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
           amount_total: 100,
           payment_intent: "pi_direct_guest_10",
           payment_link: "plink_credits_10_live",
-          customer_details: { email: "newbuyer@direct.example" },
+          customer_details: { email: "newbuyer@direct.example", name: "Direct Buyer" },
         },
       },
     };
@@ -503,27 +508,13 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     );
     expect(whRes.status).toBe(200);
     const whJson = await whRes.json();
-    expect(whJson.generatedCode).toMatch(/^GP-CRD-/);
+    expect(whJson.autoCreatedUser).toMatchObject({
+      email: "newbuyer@direct.example",
+      name: "Direct Buyer",
+    });
+    expect(db.findUserByEmail("newbuyer@direct.example")?.creditsBalance).toBe(16);
 
-    // 2. Guest later signs in via checkout-auth -> automatically registers AND auto-claims the +10 paid credits (20 welcome + 10 paid = 30)
-    const authRes = await checkoutAuthRoute.POST(
-      new NextRequest("https://geo.workagentpro.com/api/auth/checkout-auth", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: "newbuyer@direct.example",
-          password: "strong-password-123",
-        }),
-      })
-    );
-    expect(authRes.status).toBe(201);
-    const authJson = await authRes.json();
-    expect(authJson.autoRegistered).toBe(true);
-    expect(authJson.claimedPurchases.claimedCount).toBe(1);
-    expect(authJson.claimedPurchases.totalCreditsAdded).toBe(10);
-    expect(authJson.user.creditsBalance).toBe(16);
-
-    // 3. Existing user with WRONG password must be strictly rejected (401)
+    // 2. Existing auto-created account with WRONG password via checkout-auth must be strictly rejected (401)
     const badPwd = await checkoutAuthRoute.POST(
       new NextRequest("https://geo.workagentpro.com/api/auth/checkout-auth", {
         method: "POST",
@@ -536,7 +527,21 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     );
     expect(badPwd.status).toBe(401);
 
-    // 4. Same user now has starterPackClaimed = true -> cannot buy credits_10 a second time
+    // 3. Fresh email via checkout-auth auto-registers cleanly
+    const authRes = await checkoutAuthRoute.POST(
+      new NextRequest("https://geo.workagentpro.com/api/auth/checkout-auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "freshbuyer@direct.example",
+          password: "strong-password-123",
+        }),
+      })
+    );
+    expect(authRes.status).toBe(201);
+    expect((await authRes.json()).autoRegistered).toBe(true);
+
+    // 4. Paid guest user now has starterPackClaimed = true -> cannot buy credits_10 a second time
     const createdUser = db.findUserByEmail("newbuyer@direct.example")!;
     const secondChk = await checkoutRoute.POST(
       new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
@@ -547,7 +552,12 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
     );
     expect(secondChk.status).toBe(409);
 
-    // 5. Unauthenticated checkout for ANY SKU (e.g. pro_monthly) redirects to mode=checkout auto-register flow
+    // 5. Unauthenticated checkout for pro_monthly launches Stripe directly when link configured
+    stripeLib.updateStripeConfig({
+      secretKey: "",
+      skuPrices: {},
+      paymentLinkUrls: { pro_monthly: "https://buy.stripe.com/link_pro_live" },
+    });
     const guestPro = await checkoutRoute.POST(
       new NextRequest("https://geo.workagentpro.com/api/billing/stripe/checkout", {
         method: "POST",
@@ -555,8 +565,9 @@ describe("Native Stripe webhook verification, deduplication, and Checkout Sessio
         body: JSON.stringify({ sku: "pro_monthly", locale: "zh" }),
       })
     );
-    expect(guestPro.status).toBe(401);
+    expect(guestPro.status).toBe(200);
     const guestProJson = await guestPro.json();
-    expect(guestProJson.loginUrl).toContain("mode=checkout&sku=pro_monthly");
+    expect(guestProJson.guestCheckout).toBe(true);
+    expect(guestProJson.url).toContain("https://buy.stripe.com/link_pro_live");
   });
 });

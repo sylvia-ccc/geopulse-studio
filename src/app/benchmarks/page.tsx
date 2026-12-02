@@ -19,6 +19,7 @@ import {
   type BenchmarkCategory,
 } from "@/lib/geo/benchmarks-dataset";
 import { recordTelemetryEvent } from "@/lib/telemetry";
+import { parseGeoLangCookie } from "@/lib/geo/request-locale";
 
 export const dynamic = "force-dynamic";
 
@@ -67,20 +68,35 @@ export default async function BenchmarksPage({
   searchParams?: Promise<{ lang?: string; report?: string }>;
 }) {
   const sp = searchParams ? await searchParams : {};
-  const isEn = sp?.lang !== "zh";
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const cookieLang = parseGeoLangCookie(reqHeaders?.get("cookie"));
+  const isEn =
+    sp?.lang === "zh"
+      ? false
+      : sp?.lang === "en"
+        ? true
+        : cookieLang
+          ? cookieLang === "en"
+          : true;
   const rawReport = (sp?.report || "all").trim().toLowerCase();
   const activeReport =
     BENCHMARK_REPORTS.find((r) => r.id === rawReport) || BENCHMARK_REPORTS[0];
   try {
-    const hdrs = await headers();
-    recordTelemetryEvent({
-      headers: hdrs,
-      eventType: "article_view",
-      path: activeReport.id === "all" ? "/benchmarks" : `/benchmarks?report=${activeReport.id}`,
-      userAgent: hdrs.get("user-agent") || "",
-      referer: hdrs.get("referer") || "",
-      meta: `Benchmarks ${activeReport.id} (${isEn ? "en" : "zh"})`,
-    });
+    if (reqHeaders) {
+      recordTelemetryEvent({
+        headers: reqHeaders,
+        eventType: "article_view",
+        path: activeReport.id === "all" ? "/benchmarks" : `/benchmarks?report=${activeReport.id}`,
+        userAgent: reqHeaders.get("user-agent") || "",
+        referer: reqHeaders.get("referer") || "",
+        meta: `Benchmarks ${activeReport.id} (${isEn ? "en" : "zh"})`,
+      });
+    }
   } catch {
     // non-fatal telemetry fallback in unit test renders
   }
@@ -95,10 +111,9 @@ export default async function BenchmarksPage({
 
   const buildReportHref = (reportId: string, zhMode: boolean) => {
     const qs = new URLSearchParams();
-    if (zhMode) qs.set("lang", "zh");
+    qs.set("lang", zhMode ? "zh" : "en");
     if (reportId !== "all") qs.set("report", reportId);
-    const str = qs.toString();
-    return str ? `/benchmarks?${str}` : "/benchmarks";
+    return `/benchmarks?${qs.toString()}`;
   };
 
   const pageUrl = `${baseUrl}${buildReportHref(activeReport.id, !isEn)}`;

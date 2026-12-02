@@ -97,7 +97,7 @@ export default async function IndustryPeerRankPage(context: {
           </div>
           <div className="flex items-center gap-2 text-xs font-semibold sm:gap-3">
             <Link
-              href={isEn ? "/rank" : "/rank?lang=en"}
+              href={isEn ? "/rank?lang=zh" : "/rank?lang=en"}
               className="rounded-lg border border-slate-200 px-2 py-1.5 text-slate-700 hover:border-indigo-300 sm:px-2.5"
             >
               {isEn ? "中文" : "EN"}

@@ -330,19 +330,19 @@ export function updateStripeConfig(updates: {
 
 export function buildStripePaymentLinkUrl(
   rawUrl: string,
-  user?: { id: string; email: string } | null
+  user?: { id: string; email: string } | null,
+  options?: { locale?: "en" | "zh"; prefilledEmail?: string }
 ): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
   try {
     const parsed = new URL(trimmed);
     if (!["https:", "http:"].includes(parsed.protocol)) return null;
-    if (
-      user &&
-      (parsed.hostname === "buy.stripe.com" || parsed.hostname.endsWith(".buy.stripe.com"))
-    ) {
-      if (user.email) parsed.searchParams.set("prefilled_email", user.email);
-      if (user.id) parsed.searchParams.set("client_reference_id", user.id);
+    if (parsed.hostname === "buy.stripe.com" || parsed.hostname.endsWith(".buy.stripe.com")) {
+      const emailToPrefill = (user?.email || options?.prefilledEmail || "").trim();
+      if (emailToPrefill) parsed.searchParams.set("prefilled_email", emailToPrefill);
+      if (user?.id) parsed.searchParams.set("client_reference_id", user.id);
+      if (options?.locale) parsed.searchParams.set("locale", options.locale === "zh" ? "zh" : "en");
     }
     return parsed.toString();
   } catch {
@@ -398,6 +398,7 @@ export async function createStripeCheckoutSession(params: {
   sku: StripeSku;
   baseUrl: string;
   user?: { id: string; email: string } | null;
+  prefilledEmail?: string;
   locale?: "en" | "zh";
 }): Promise<
   | { ok: true; url: string; mode: "checkout_api" | "payment_link"; sessionId?: string }
@@ -409,15 +410,17 @@ export async function createStripeCheckoutSession(params: {
   const cfg = getStripeConfig();
   const priceId = findPriceIdForSku(cfg, params.sku);
   const cleanBase = params.baseUrl.replace(/\/$/, "");
+  const langQs = params.locale === "en" ? "&lang=en" : params.locale === "zh" ? "&lang=zh" : "";
 
   // Prefer native Stripe Checkout Session when secret key + explicit Price ID are configured
   if (cfg.secretKey && priceId) {
+    const targetTab = params.sku.startsWith("credits_") ? "marketplace" : "settings";
     const successUrl = params.user
-      ? `${cleanBase}/app?tab=settings&billing=success&sku=${encodeURIComponent(params.sku)}&session_id={CHECKOUT_SESSION_ID}`
-      : `${cleanBase}/?billing=success&sku=${encodeURIComponent(params.sku)}&session_id={CHECKOUT_SESSION_ID}`;
+      ? `${cleanBase}/app?tab=${targetTab}&billing=success&sku=${encodeURIComponent(params.sku)}${langQs}&session_id={CHECKOUT_SESSION_ID}`
+      : `${cleanBase}/login?mode=checkout&billing=success&sku=${encodeURIComponent(params.sku)}${langQs}&session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = params.user
-      ? `${cleanBase}/app?tab=settings&billing=cancelled`
-      : `${cleanBase}/#pricing`;
+      ? `${cleanBase}/app?tab=${targetTab}&billing=cancelled${langQs}`
+      : `${cleanBase}/${params.locale === "en" ? "?lang=en" : params.locale === "zh" ? "?lang=zh" : ""}#pricing`;
 
     const form: Record<string, string> = {
       mode: spec.mode,
@@ -434,6 +437,8 @@ export async function createStripeCheckoutSession(params: {
       form.client_reference_id = params.user.id;
       form.customer_email = params.user.email;
       form["metadata[userId]"] = params.user.id;
+    } else if (params.prefilledEmail?.trim()) {
+      form.customer_email = params.prefilledEmail.trim().toLowerCase();
     }
     if (spec.mode === "subscription") {
       form["subscription_data[metadata][sku]"] = params.sku;
@@ -452,10 +457,13 @@ export async function createStripeCheckoutSession(params: {
     return { ok: true, url: res.data.url, mode: "checkout_api", sessionId: res.data.id };
   }
 
-  // Fallback to configured Payment Link URLs (zero-secret link mode for all 5 SKUs)
+  // Fallback to configured Payment Link URLs (zero-secret link mode for all 6 SKUs)
   const storedLinks = getStoredPaymentLinkUrls();
   const linkRaw = storedLinks[params.sku] || "";
-  const linkUrl = buildStripePaymentLinkUrl(linkRaw, params.user);
+  const linkUrl = buildStripePaymentLinkUrl(linkRaw, params.user, {
+    locale: params.locale,
+    prefilledEmail: params.prefilledEmail,
+  });
   if (linkUrl) {
     return { ok: true, url: linkUrl, mode: "payment_link" };
   }

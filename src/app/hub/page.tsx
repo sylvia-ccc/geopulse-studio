@@ -80,7 +80,7 @@ export default async function PublicHubPage({
                 EN
               </Link>
               <Link
-                href="/hub"
+                href="/hub?lang=zh"
                 className={`rounded-full px-2.5 py-0.5 transition ${!isEn ? "bg-indigo-600 text-white" : "text-slate-600"}`}
               >
                 中文

@@ -1074,6 +1074,7 @@ export function PublicAuditWidget({
                   <StripeCheckoutButton
                     sku="credits_10"
                     locale="en"
+                    prefilledEmail={email}
                     label="$1 Trial Pack"
                     className="w-full bg-emerald-600 py-2 text-[11px] text-white hover:bg-emerald-700"
                   />
@@ -1657,6 +1658,7 @@ export function PublicAuditWidget({
                     <StripeCheckoutButton
                       sku="credits_10"
                       locale={locale}
+                      prefilledEmail={email}
                       label="$1 Trial: 5 AI Articles or 1 Live Page →"
                       className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
                     />

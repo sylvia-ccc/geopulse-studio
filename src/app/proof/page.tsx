@@ -89,7 +89,7 @@ export default async function PublicProofPage({
           </div>
           <div className="flex items-center gap-3 text-xs font-semibold">
             <Link
-              href={isEn ? "/proof" : "/proof?lang=en"}
+              href={isEn ? "/proof?lang=zh" : "/proof?lang=en"}
               className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
             >
               {isEn ? "中文" : "EN"}

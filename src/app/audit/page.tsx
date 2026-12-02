@@ -80,6 +80,20 @@ export default async function PublicAuditPage(context: {
             <span className="sm:hidden">{locale === "en" ? "Home" : "首页"}</span>
           </Link>
           <div className="flex items-center gap-2">
+            <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+              <Link
+                href="/audit?lang=en"
+                className={`rounded-full px-2 py-0.5 transition ${locale === "en" ? "bg-indigo-600 text-white" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                EN
+              </Link>
+              <Link
+                href="/audit?lang=zh"
+                className={`rounded-full px-2 py-0.5 transition ${locale === "zh" ? "bg-indigo-600 text-white" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                中文
+              </Link>
+            </div>
             <Link
               href={locale === "en" ? "/rank?lang=en" : "/rank"}
               className="inline-flex rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 sm:px-3"

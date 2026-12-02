@@ -35,6 +35,7 @@ const checkoutSchema = z.object({
     "credits_1000",
   ]),
   locale: z.enum(["en", "zh"]).optional(),
+  email: z.string().trim().max(254).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -53,30 +54,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "无效的商品 SKU 参数" }, { status: 400 });
   }
 
-  const user = await requireAuthUser(req).catch(() => null);
+  const rawUser = await requireAuthUser(req).catch(() => null);
+  const user = rawUser && rawUser.email !== "demo@geopulse.ai" ? rawUser : null;
   const isEn = parsed.data.locale === "en";
-  if (!user || user.email === "demo@geopulse.ai") {
-    const targetTab = parsed.data.sku.startsWith("credits_") ? "marketplace" : "settings";
-    const nextPath = encodeURIComponent(
-      isEn ? `/app?tab=${targetTab}&lang=en` : `/app?tab=${targetTab}`
-    );
-    const loginUrl = isEn
-      ? `/login?lang=en&mode=checkout&sku=${encodeURIComponent(parsed.data.sku)}&next=${nextPath}`
-      : `/login?mode=checkout&sku=${encodeURIComponent(parsed.data.sku)}&next=${nextPath}`;
-    return NextResponse.json(
-      {
-        error: isEn
-          ? "Enter your email & password to continue (new emails are registered automatically) so credits apply directly to your account."
-          : "请先输入邮箱与密码（未注册将自动为您创建账号）再继续付款，确保积分/套餐直接充值到您的账户。",
-        requireAuth: true,
-        loginUrl,
-      },
-      { status: 401 }
-    );
-  }
+  const rawGuestEmail = (parsed.data.email || "").trim().toLowerCase();
+  const prefilledEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawGuestEmail) ? rawGuestEmail : "";
 
+  // Payment-first flow: guests launch Stripe Checkout immediately without a login wall.
+  // Once paid, the verified Stripe webhook auto-creates their account from Stripe's buyer email & name.
   if (parsed.data.sku === "credits_10") {
-    if (hasClaimedStarterPack({ userId: user.id, email: user.email })) {
+    const checkUserId = user?.id;
+    const checkEmail = user?.email || prefilledEmail;
+    if ((checkUserId || checkEmail) && hasClaimedStarterPack({ userId: checkUserId, email: checkEmail })) {
       return NextResponse.json(
         {
           error: isEn
@@ -93,11 +82,15 @@ export async function POST(req: NextRequest) {
     sku: parsed.data.sku as StripeSku,
     baseUrl: getBaseUrl(req),
     user: user ? { id: user.id, email: user.email } : null,
+    prefilledEmail: user ? undefined : prefilledEmail || undefined,
     locale: parsed.data.locale,
   });
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
-  return NextResponse.json(result);
+  return NextResponse.json({
+    ...result,
+    guestCheckout: !user,
+  });
 }
