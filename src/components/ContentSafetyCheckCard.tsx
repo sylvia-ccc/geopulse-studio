@@ -1,20 +1,33 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, ShieldCheck, XCircle } from "lucide-react";
-import type { ContentSafetyReport } from "@/lib/content-safety";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, Globe2, Loader2, ShieldCheck, XCircle } from "lucide-react";
+import type { ContentSafetyReport, DetectedArticleLanguage } from "@/lib/content-safety";
 
 interface Props {
   articleId: string;
   mode?: "publish" | "external_dispatch";
+  autoRun?: boolean;
+  detectedLanguage?: DetectedArticleLanguage;
 }
 
-export function ContentSafetyCheckCard({ articleId, mode = "publish" }: Props) {
+const LANG_LABEL: Record<DetectedArticleLanguage, string> = {
+  zh: "中文内容",
+  en: "English 英文内容",
+  ja: "日本語 日文内容",
+};
+
+export function ContentSafetyCheckCard({
+  articleId,
+  mode = "publish",
+  autoRun = false,
+  detectedLanguage,
+}: Props) {
   const [checking, setChecking] = useState(false);
   const [report, setReport] = useState<ContentSafetyReport | null>(null);
   const [error, setError] = useState("");
 
-  const handleCheck = async () => {
+  const handleCheck = useCallback(async () => {
     if (!articleId) return;
     setChecking(true);
     setError("");
@@ -32,16 +45,30 @@ export function ContentSafetyCheckCard({ articleId, mode = "publish" }: Props) {
     } finally {
       setChecking(false);
     }
-  };
+  }, [articleId, mode]);
+
+  useEffect(() => {
+    setReport(null);
+    setError("");
+    if (autoRun && articleId) {
+      void handleCheck();
+    }
+  }, [autoRun, articleId, handleCheck]);
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
           <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
-          <span className="font-bold text-slate-800">发布前内容合规与反滥用自检</span>
+          <span className="font-bold text-slate-800">发布前合规与反垃圾预检</span>
+          {detectedLanguage && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-700">
+              <Globe2 className="h-3 w-3" />
+              语种识别：{LANG_LABEL[detectedLanguage]}
+            </span>
+          )}
           <span className="text-[11px] text-slate-500">
-            自动拦截违法违规、XSS/提示词注入、外链农场与刷屏内容；公众号/博客园/Telegram 等官方通道对普通账号启用人工复核
+            自动校验违禁词、语种匹配（Qiita 仅限日语 · DEV.to/Hashnode 仅限英文）、硬广密度与防连发冷却
           </span>
         </div>
         <button
@@ -51,7 +78,7 @@ export function ContentSafetyCheckCard({ articleId, mode = "publish" }: Props) {
           className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
         >
           {checking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-          {checking ? "检测中..." : "一键安全自检"}
+          {checking ? "自动检测中..." : "重新安全自检"}
         </button>
       </div>
 

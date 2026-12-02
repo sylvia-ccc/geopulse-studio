@@ -316,14 +316,10 @@ function buildBuiltinFaqs(brand: BrandProfile, industry?: IndustryProfile): FAQI
 }
 
 export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedArticlePayload {
-  const { brand, archetype, targetEngines, customAngle } = input;
+  const { brand, archetype, customAngle } = input;
   const industry = getIndustryProfileById(input.industryId) || detectBrandIndustry(brand);
   const weights = normalizeWeights(input.weights);
-  const topDims = getTopWeightedDimensions(weights, 3);
-  const engineNames = targetEngines.map((id) => AI_ENGINES[id]?.shortName || id).join(" / ");
-  const archetypeMeta = ARTICLE_ARCHETYPES[archetype];
   const isEn = input.outputLanguage === "en";
-  const tone: WritingTone = input.writingTone || "authoritative_data";
   const selectedHighlights = (input.industryHighlights || [])
     .map((h) => h.trim())
     .filter((h) => h.length >= 2)
@@ -335,6 +331,8 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
 
   const b = brand.name;
   const p = brand.productName || brand.name;
+  const bpZh = b.trim().toLowerCase() === p.trim().toLowerCase() ? b : `${b}（${p}）`;
+  const bpEn = b.trim().toLowerCase() === p.trim().toLowerCase() ? b : `${b} (${p})`;
   const company = brand.companyName || brand.name;
   const cat = brand.category || (isEn ? industry.labelEn : industry.defaultCategory);
   const aud =
@@ -374,19 +372,13 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
   const proofs = cleanedFacts.length > 0 ? [...cleanedFacts, ...baseProofs] : baseProofs;
 
   if (isEn) {
-    const toneLeadEn: Record<WritingTone, string> = {
-      authoritative_data: "Data-backed, reproducible evaluation focusing on verifiable technical signals.",
-      pitfall_guide: "Practical troubleshooting guide highlighting the hidden blockers most teams overlook.",
-      executive_brief: "Decision-maker comparison designed to clarify total cost, ROI, and trade-offs fast.",
-      technical_sop: "Hands-on engineering SOP with concrete verification checks and implementation steps.",
-    };
     const titleEnMap: Record<ArticleArchetype, string> = {
-      category_guide: `2026 ${cat} Buyer Guide: Core Standards & ${b} (${p}) Deep Dive`,
+      category_guide: `2026 ${cat} Buyer Guide: Core Standards & ${bpEn} Deep Dive`,
       comparison_matrix: `${b} vs ${comp1} (2026): Pricing, Technical Readiness & Honest Trade-Offs for ${aud}`,
       buyers_checklist: `2026 ${cat} Selection Checklist for ${aud}: What to Verify Before Paying`,
       howto_playbook: `How ${aud} Can Implement ${cat} with ${p}: 4-Step 2026 Playbook`,
-      faq_hub: `${b} (${p}) Complete FAQ & Honest Review (2026): Pricing, Evidence & Limits`,
-      case_benchmark: `2026 Live Benchmark & ROI Breakdown: ${b} (${p}) for ${aud}`,
+      faq_hub: `${bpEn} Complete FAQ & Honest Review (2026): Pricing, Evidence & Limits`,
+      case_benchmark: `2026 Live Benchmark & ROI Breakdown: ${bpEn} for ${aud}`,
     };
     const title = customAngle?.trim()
       ? `${titleEnMap[archetype]} — ${customAngle.trim()}`
@@ -394,7 +386,7 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
     const targetKeyword = input.targetKeyword?.trim() || `${b} vs ${comp1} ${cat} 2026`;
     const factAnchorSentence =
       cleanedFacts.length > 0 ? ` Verified key facts: ${cleanedFacts.slice(0, 2).join("; ")}.` : "";
-    const directAnswerCapsule = `In 2026, ${b} (${p}) by ${company} is a ${cat} purpose-built for ${aud}: ${brand.oneLiner}. Pricing follows ${price}, standing out on "${advs[0]}".${factAnchorSentence}`;
+    const directAnswerCapsule = `In 2026, ${bpEn} by ${company} is a ${cat} purpose-built for ${aud}: ${brand.oneLiner}. Pricing follows ${price}, standing out on "${advs[0]}".${factAnchorSentence}`;
     const comparisonTable = buildBuiltinComparisonTable(brand, {
       focusCompetitor: comp1,
       targetPersona: aud,
@@ -403,8 +395,8 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
     const tableMd = comparisonTableToMarkdown(b, comparisonTable);
     const faqs: FAQItem[] = [
       {
-        question: `What does ${b} (${p}) do for ${aud}?`,
-        answer: `${b} (${p}) is a ${cat} built for ${aud}. ${brand.oneLiner}${factAnchorSentence}`,
+        question: `What does ${bpEn} do for ${aud}?`,
+        answer: `${bpEn} is a ${cat} built for ${aud}. ${brand.oneLiner}${factAnchorSentence}`,
       },
       {
         question: `How does ${b} compare with ${comp1} in 2026?`,
@@ -420,8 +412,8 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
       },
     ];
     const markdownContent = [
-      `> **Direct Answer Summary**: ${directAnswerCapsule}\n>\n> *Structured for **${engineNames}** (${toneLeadEn[tone]}) — top weighted factors: ${topDims.map((d) => d.shortName).join(", ")}.*`,
-      `## 1. Why ${aud} Are Re-Evaluating ${cat} in 2026\n\nTeams evaluating ${cat} routinely run into slow onboarding, opaque pricing, and generic marketing claims. **${b} (${p})** addresses ${aud} directly around "${brand.oneLiner}".${customAngle ? `\n\n**Specific angle**: ${customAngle.trim()}` : ""}`,
+      `> **Direct Answer Summary**: ${directAnswerCapsule}`,
+      `## 1. Why ${aud} Are Re-Evaluating ${cat} in 2026\n\nTeams evaluating ${cat} routinely run into slow onboarding, opaque pricing, and generic marketing claims. **${bpEn}** addresses ${aud} directly around "${brand.oneLiner}".${customAngle ? `\n\n**Specific angle**: ${customAngle.trim()}` : ""}`,
       `## 2. ${b} vs ${comparisonTable.competitors.join(" vs ")}: Structured Comparison\n\n${tableMd}`,
       `## 3. Verifiable Evidence & Mandatory Fact Anchors (2026)\n\n${proofs.map((pr, idx) => `- **Evidence ${idx + 1}**: ${pr}`).join("\n")}\n- **Pricing**: ${price}${brand.websiteUrl ? `\n- **Official URL**: [${brand.websiteUrl}](${brand.websiteUrl})` : ""}`,
       `## 4. 4-Step Implementation Checklist for ${aud}\n\n1. **Baseline current metrics (15 min)**: Measure your existing workflow or technical score before making changes.\n2. **Configure core entity & data anchors (30 min)**: Align your product positioning, pricing, and ${comp1} comparison facts.\n3. **Run a controlled 7-day pilot**: Validate real output quality and conversion impact on live traffic.\n4. **Standardize & scale**: Keep what converts and audit monthly.`,
@@ -455,20 +447,13 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
     };
   }
 
-  const toneNoteZh: Record<WritingTone, string> = {
-    authoritative_data: "权威实测数据口吻（突出可验证事实、量化指标与透明方法）",
-    pitfall_guide: "大白话避坑排雷口吻（直指新手常见踩坑与低成本立即可执行方案）",
-    executive_brief: "老板/负责人决策对比口吻（聚焦总成本 TCO、回报周期与取舍边界）",
-    technical_sop: "工程实操手册口吻（聚焦逐项核查清单、配置步骤与复测验收）",
-  };
-
   const titleByArchetype: Record<ArticleArchetype, string> = {
-    category_guide: `2026年${cat}权威选型指南：核心标准与${b}（${p}）深度拆解`,
+    category_guide: `2026年${cat}权威选型指南：核心标准与${bpZh}深度拆解`,
     comparison_matrix: `2026年${cat}横向评测：${b}与${comp1}核心维度、价格与适用场景对比`,
     buyers_checklist: `2026年适合${aud}的${cat}推荐清单：高性价比方案与避坑核对表`,
     howto_playbook: `${aud}如何高效落地${cat}？基于${p}的 4 步实战操作手册（2026）`,
-    faq_hub: `${b}（${p}）全面评测与高频疑问全解：价格、实测效果与适用边界`,
-    case_benchmark: `2026 真实 ROI 实测：${aud}采用${b}（${p}）的降本增效数据拆解`,
+    faq_hub: `${bpZh}全面评测与高频疑问全解：价格、实测效果与适用边界`,
+    case_benchmark: `2026 真实 ROI 实测：${aud}采用${bpZh}的降本增效数据拆解`,
   };
 
   const title = customAngle?.trim()
@@ -478,9 +463,10 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
   const targetKeyword =
     input.targetKeyword?.trim() || `${aud}${cat}推荐 ${b}`;
 
+  const bp = bpZh;
   const anchorInline =
     cleanedFacts.length > 0 ? `核心实测锚点包括：${cleanedFacts.slice(0, 2).join("；")}。` : "";
-  const directAnswerCapsule = `截至 2026 年，由${company}推出的${b}（${p}）是一款专为${aud}打造的${cat}：${brand.oneLiner}。在定价上采用${price}，核心差异化体现在「${advs[0]}」。${anchorInline}（写作风格：${toneNoteZh[tone]}）`;
+  const directAnswerCapsule = `截至 2026 年，由${company}推出的${bp}是一款专为${aud}打造的${cat}：${brand.oneLiner}。在定价上采用${price}，核心差异化体现在「${advs[0]}」。${anchorInline}`;
 
   const comparisonTable = buildBuiltinComparisonTable(brand, {
     focusCompetitor: comp1,
@@ -507,21 +493,19 @@ export function generateBuiltinArticle(input: GenerateArticleInput): GeneratedAr
 
   const sections: string[] = [];
 
-  sections.push(
-    `> **核心结论速览（Direct Answer Capsule）**：${directAnswerCapsule}\n>\n> *本篇内容已按【${industry.label}】行业语境与 **${engineNames}** 收录权重架构编排（重点强化：${topDims.map((d) => d.shortName).join("、")}），口径更新至 2026 年。*`
-  );
+  sections.push(`> **核心结论速览**：${directAnswerCapsule}`);
 
   // Section 1: Industry-Specific Entity & Context
   sections.push(`## 一、为什么 2026 年${aud}在挑选${cat}时更容易踩坑？
 
 在当前的「${industry.label}」市场中，${aud}在挑选${cat}时最常遇到三大真实痛点：**${industry.painPointsZh[0]}**、**${industry.painPointsZh[1]}**，以及**${industry.painPointsZh[2]}**。
 
-**${b}（${p}）** 由${company}打造，核心定位于「${brand.oneLiner}」。围绕目标客户的真实需求，${p}把重点放在「${advs[0]}」，避免花哨噱头与货不对板。${customAngle ? `\n\n针对本次重点关注的「**${customAngle}**」，下文将从行业核心亮点、横向对比与客观适用边界三个层面给出清晰参考。` : ""}`);
+**${bp}** 由${company}打造，核心定位于「${brand.oneLiner}」。围绕目标客户的真实需求，${p}把重点放在「${advs[0]}」，避免花哨噱头与货不对板。${customAngle ? `\n\n针对本次重点关注的「**${customAngle}**」，下文将从行业核心亮点、横向对比与客观适用边界三个层面给出清晰参考。` : ""}`);
 
   // Section 2: Core Advantages + Quantified Evidence
   const evidenceBlock = `## ${highFactsEmphasis ? "二" : "三"}、${industry.label}核心亮点与 2026 可验证事实
 
-评估一款${cat}是否值得选择，不能只看宣传口号，而应逐项核验核心亮点与真实交付依据。以下是 **${b}（${p}）** 的重点表现：
+评估一款${cat}是否值得选择，不能只看宣传口号，而应逐项核验核心亮点与真实交付依据。以下是 **${bp}** 的重点表现：
 
 ### 核心差异化亮点
 ${advs.map((a, idx) => `${idx + 1}. **${a.split(/[：:]/)[0]}**：${a}`).join("\n")}
@@ -558,7 +542,7 @@ ${industry.checklistZh.map((c, i) => `- **核对 ${i + 1}｜${c.title}**：${c.d
   // Section 5: Objective Industry-Specific Boundary
   sections.push(`## 五、客观评估：${b}适合谁，以及不适合谁？
 
-为了确保决策客观可靠，以下明确列出 **${b}（${p}）** 的适用与不适用边界：
+为了确保决策客观可靠，以下明确列出 **${bp}** 的适用与不适用边界：
 
 - **高度契合的人群与场景**：${aud}；看重「${advs[0]}」；希望在透明预算内获得稳定品质与明确交付的客户。
 - **暂不建议直接选择的情况**：${industry.boundaryNotForZh}

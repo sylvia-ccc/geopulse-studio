@@ -44,7 +44,236 @@ export const REGULATED_SHARED_CHANNELS = new Set<PlatformAccountType>([
   "cnblogs",
   "telegram",
   "github_pages",
+  "qiita",
+  "devto",
+  "hashnode",
+  "bluesky",
+  "mastodon",
+  "x_twitter",
 ]);
+
+export type DetectedArticleLanguage = "ja" | "zh" | "en";
+
+export function detectArticleLanguage(title: string, markdownContent = ""): DetectedArticleLanguage {
+  const sample = `${title || ""}\n${(markdownContent || "").slice(0, 1200)}`;
+  // Japanese Hiragana / Katakana characters are definitive markers of Japanese text
+  const kanaMatches = sample.match(/[\u3040-\u309f\u30a0-\u30ff]/g) || [];
+  if (kanaMatches.length >= 6) return "ja";
+
+  const hanMatches = sample.match(/[\u4e00-\u9fff]/g) || [];
+  const latinMatches = sample.match(/[A-Za-z]/g) || [];
+  const totalLetters = hanMatches.length + latinMatches.length;
+  if (totalLetters > 0 && hanMatches.length / totalLetters >= 0.18) {
+    return "zh";
+  }
+  return "en";
+}
+
+/**
+ * Strips internal editorial / generator meta-comments before dispatching to any
+ * third-party platform (prevents internal prompt artifacts from triggering spam filters).
+ */
+export function sanitizeOutboundCommunityContent(params: {
+  title: string;
+  directAnswerCapsule: string;
+  markdownContent: string;
+}): { title: string; directAnswerCapsule: string; markdownContent: string } {
+  const collapseDupBrand = (text: string) =>
+    text.replace(/([A-Za-z0-9\u4e00-\u9fff][\w\s.\u4e00-\u9fff-]{1,32})[（(]\1[）)]/g, "$1");
+
+  const cleanCapsule = collapseDupBrand(params.directAnswerCapsule || "")
+    .replace(/[（(]写作风格：[^）)]*[）)]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+
+  const cleanMarkdown = collapseDupBrand(params.markdownContent || "")
+    .replace(/<!--\s*autopilot-review-required\s*-->\s*/gi, "")
+    .replace(/[（(]写作风格：[^）)]*[）)]/g, "")
+    .replace(/^>\s*\*本篇内容已按【[^*]*\*$/gm, "")
+    .replace(/^>\s*\*Structured for \*\*[\s\S]*?\*$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  const cleanTitle = collapseDupBrand(params.title || "").trim();
+
+  return {
+    title: cleanTitle,
+    directAnswerCapsule: cleanCapsule,
+    markdownContent: cleanMarkdown,
+  };
+}
+
+export interface PlatformPacingRule {
+  maxPer24h: number;
+  minCooldownMinutes: number;
+  languageRuleZh: string;
+}
+
+export const PLATFORM_PACING_RULES: Partial<Record<PlatformAccountType, PlatformPacingRule>> = {
+  qiita: {
+    maxPer24h: 1,
+    minCooldownMinutes: 360,
+    languageRuleZh: "仅限日语技术文章 · 每天最多 1 篇（间隔 ≥ 6 小时）",
+  },
+  devto: {
+    maxPer24h: 2,
+    minCooldownMinutes: 120,
+    languageRuleZh: "仅限英文技术文章 · 每天最多 2 篇（间隔 ≥ 2 小时）",
+  },
+  hashnode: {
+    maxPer24h: 2,
+    minCooldownMinutes: 120,
+    languageRuleZh: "仅限英文技术文章 · 每天最多 2 篇（间隔 ≥ 2 小时）",
+  },
+  cnblogs: {
+    maxPer24h: 2,
+    minCooldownMinutes: 60,
+    languageRuleZh: "中文/双语技术文章 · 每天最多 2 篇（间隔 ≥ 1 小时）",
+  },
+  wechat_official: {
+    maxPer24h: 2,
+    minCooldownMinutes: 60,
+    languageRuleZh: "中文深度文章 · 每天最多 2 篇（间隔 ≥ 1 小时）",
+  },
+  bluesky: {
+    maxPer24h: 4,
+    minCooldownMinutes: 30,
+    languageRuleZh: "社媒短推 · 每天最多 4 条（间隔 ≥ 30 分钟）",
+  },
+  mastodon: {
+    maxPer24h: 4,
+    minCooldownMinutes: 30,
+    languageRuleZh: "开源社媒短推 · 每天最多 4 条（间隔 ≥ 30 分钟）",
+  },
+  x_twitter: {
+    maxPer24h: 4,
+    minCooldownMinutes: 30,
+    languageRuleZh: "X 短推 · 每天最多 4 条（间隔 ≥ 30 分钟）",
+  },
+  telegram: {
+    maxPer24h: 6,
+    minCooldownMinutes: 15,
+    languageRuleZh: "频道推送 · 每天最多 6 条（间隔 ≥ 15 分钟）",
+  },
+};
+
+export interface PlatformComplianceResult {
+  ok: boolean;
+  language: DetectedArticleLanguage;
+  code?:
+    | "language_mismatch_qiita"
+    | "language_mismatch_english_dev"
+    | "draft_review_marker"
+    | "promo_spam_on_tech_community"
+    | "low_substance_tech_community";
+  reason?: string;
+  warnings: string[];
+}
+
+const HARD_SELL_CTA_RE =
+  /(?:立即下单|扫码支付|微信扫码|支付宝扫码|首单尝鲜|限时特惠|限时折扣|私聊领|加微信|加V|¥499|¥7|buy\s+now|limited\s+time\s+offer|discount\s+code)/gi;
+
+const STRICT_DEV_COMMUNITIES = new Set<PlatformAccountType>([
+  "qiita",
+  "devto",
+  "hashnode",
+  "cnblogs",
+]);
+
+/**
+ * Per-platform anti-spam & community guideline compliance pre-flight check.
+ * Enforced for ALL actors (including Admin) before dispatching to third-party communities
+ * to protect official brand accounts from spam flags, shadowbans, or suspension.
+ */
+export function checkPlatformComplianceForArticle(params: {
+  article: Pick<GeoArticle, "title" | "directAnswerCapsule" | "markdownContent">;
+  platformType: PlatformAccountType;
+}): PlatformComplianceResult {
+  const { article, platformType } = params;
+  const language = detectArticleLanguage(article.title, article.markdownContent);
+  const warnings: string[] = [];
+
+  // Owned hubs/mirrors do not have third-party community anti-spam language gates
+  if (
+    platformType === "geo_network" ||
+    platformType === "github_pages" ||
+    platformType === "telegraph"
+  ) {
+    return { ok: true, language, warnings };
+  }
+
+  const combined = `${article.title}\n${article.directAnswerCapsule || ""}\n${article.markdownContent || ""}`;
+
+  // 1. Block unfinished draft / autopilot review markers on ALL third-party platforms
+  if (/<!--\s*autopilot-review-required\s*-->/i.test(combined) || /\[TODO[:\s]/i.test(combined)) {
+    return {
+      ok: false,
+      language,
+      code: "draft_review_marker",
+      reason: "文章仍包含未人工审核的草稿标记或 [TODO] 占位符，禁止直接推送到第三方社区。",
+      warnings,
+    };
+  }
+
+  // 2. Strict Qiita (Japan Developer Community) gate
+  if (platformType === "qiita") {
+    if (language !== "ja") {
+      return {
+        ok: false,
+        language,
+        code: "language_mismatch_qiita",
+        reason:
+          "合规拦截：Qiita 为日本开发者技术社区，仅允许发布日语技术文章。当前文章为" +
+          (language === "zh" ? "中文" : "英文") +
+          "，直接推送极易触发 Qiita 反垃圾系统设为非公开或封号。",
+        warnings,
+      };
+    }
+    const cleanLen = (article.markdownContent || "").replace(/\s+/g, "").length;
+    if (cleanLen < 300) {
+      return {
+        ok: false,
+        language,
+        code: "low_substance_tech_community",
+        reason: "合规拦截：Qiita 要求扎实的技术内容（正文需 ≥ 300 字符），已拦截过短文章以防反垃圾误判。",
+        warnings,
+      };
+    }
+  }
+
+  // 3. Strict English developer communities (DEV.to / Hashnode)
+  if (platformType === "devto" || platformType === "hashnode") {
+    if (language === "zh") {
+      return {
+        ok: false,
+        language,
+        code: "language_mismatch_english_dev",
+        reason:
+          "合规拦截：DEV.to / Hashnode 为欧美英文技术社区，禁止发送纯中文文章以防触发反垃圾风控。请先生成英文版技术文章再发。",
+        warnings,
+      };
+    }
+  }
+
+  // 4. Hard-sell promotional density guard on developer communities (Qiita / DEV.to / Hashnode / Cnblogs)
+  if (STRICT_DEV_COMMUNITIES.has(platformType)) {
+    const promoHits = combined.match(HARD_SELL_CTA_RE) || [];
+    if (promoHits.length >= 3) {
+      return {
+        ok: false,
+        language,
+        code: "promo_spam_on_tech_community",
+        reason: `合规拦截：检测到 ${promoHits.length} 处强营销/价格促单话术（如「${promoHits.slice(0, 2).join("」「")}」），直接发往技术社区极易被判垃圾广告，请改为客观技术实测与代码方案后再发。`,
+        warnings,
+      };
+    }
+    if (promoHits.length > 0) {
+      warnings.push("技术社区建议保持客观中立，避免过多价格或促单话术。");
+    }
+  }
+
+  return { ok: true, language, warnings };
+}
 
 export function requiresAdminReviewForChannel(
   userRole: string | undefined,

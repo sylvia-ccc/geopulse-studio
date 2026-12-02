@@ -20,9 +20,12 @@ import {
 import { decryptSecret, encryptSecret } from "./crypto-vault";
 import { assertSafeExternalUrl } from "./ssrf";
 import {
+  checkPlatformComplianceForArticle,
   formatSafetyBlockMessage,
   inspectGeoArticleSafety,
+  PLATFORM_PACING_RULES,
   requiresAdminReviewForChannel,
+  sanitizeOutboundCommunityContent,
 } from "./content-safety";
 import { buildGeoJsonLd } from "./geo/schema";
 import { auditGeoContent } from "./geo/scorer";
@@ -330,6 +333,96 @@ export function listAllDistributionOrdersForAdmin(): DistributionOrder[] {
   return rows.map(mapOrder);
 }
 
+const DUPLICATE_BLOCKED_CHANNELS = new Set<PlatformAccountType>([
+  "qiita",
+  "devto",
+  "hashnode",
+  "cnblogs",
+  "wechat_official",
+  "bluesky",
+  "mastodon",
+  "x_twitter",
+  "telegram",
+]);
+
+/**
+ * Prevents duplicate article publishing and burst-rate spamming on third-party communities
+ * (e.g. Qiita 1/24h & 6h cooldown, DEV.to/Hashnode 2/24h & 2h cooldown).
+ */
+export function checkChannelPacingAndDuplicateGuard(params: {
+  account: Pick<PlatformAccount, "id" | "name" | "platformType">;
+  articleId: string;
+  enforcePacing?: boolean;
+}):
+  | { ok: true }
+  | { ok: false; code: "duplicate_article" | "daily_limit" | "cooldown"; error: string } {
+  const { account, articleId } = params;
+  const db = getDb();
+
+  if (DUPLICATE_BLOCKED_CHANNELS.has(account.platformType)) {
+    const dup = db
+      .prepare(
+        `SELECT id, published_url FROM distribution_orders
+         WHERE platform_account_id = ? AND article_id = ? AND status = 'published'
+         LIMIT 1`
+      )
+      .get(account.id, articleId) as { id?: string; published_url?: string } | undefined;
+    if (dup?.id) {
+      return {
+        ok: false,
+        code: "duplicate_article",
+        error: `防重复拦截：该文章已成功发布至「${account.name}」${dup.published_url ? `（${dup.published_url}）` : ""}，禁止重复推送同一篇文章以防触发反垃圾风控。`,
+      };
+    }
+  }
+
+  const enforcePacing =
+    params.enforcePacing !== undefined ? params.enforcePacing : process.env.NODE_ENV !== "test";
+  const rule = PLATFORM_PACING_RULES[account.platformType];
+  if (!enforcePacing || !rule) {
+    return { ok: true };
+  }
+
+  const nowMs = Date.now();
+  const since24h = new Date(nowMs - 24 * 60 * 60 * 1000).toISOString();
+  const recentRows = db
+    .prepare(
+      `SELECT created_at FROM distribution_orders
+       WHERE platform_account_id = ? AND status = 'published' AND created_at >= ?
+       ORDER BY created_at DESC`
+    )
+    .all(account.id, since24h) as Array<{ created_at: string }>;
+
+  if (recentRows.length >= rule.maxPer24h) {
+    return {
+      ok: false,
+      code: "daily_limit",
+      error: `频控保护：「${account.name}」近 24 小时已发布 ${recentRows.length} 篇，已达安全上限（${rule.maxPer24h} 篇/24h）。请明日再发，防止触发平台反垃圾限流或封号。`,
+    };
+  }
+
+  if (recentRows.length > 0 && rule.minCooldownMinutes > 0) {
+    const lastMs = Date.parse(recentRows[0].created_at);
+    if (Number.isFinite(lastMs)) {
+      const elapsedMin = (nowMs - lastMs) / 60000;
+      if (elapsedMin < rule.minCooldownMinutes) {
+        const remainMin = Math.max(1, Math.ceil(rule.minCooldownMinutes - elapsedMin));
+        const waitLabel =
+          remainMin >= 60
+            ? `${Math.floor(remainMin / 60)} 小时 ${remainMin % 60} 分钟`
+            : `${remainMin} 分钟`;
+        return {
+          ok: false,
+          code: "cooldown",
+          error: `发帖冷却保护：「${account.name}」刚发过文章，需保持至少 ${rule.minCooldownMinutes} 分钟间隔（还需等待约 ${waitLabel}），避免高频连发被判垃圾账号。`,
+        };
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
 export async function submitDistributionOrder(params: {
   userId: string;
   article: GeoArticle;
@@ -355,6 +448,24 @@ export async function submitDistributionOrder(params: {
   });
   if (!safety.passed) {
     return { ok: false, error: formatSafetyBlockMessage(safety) };
+  }
+
+  // 0.5 Mandatory per-platform language, promo density & anti-spam compliance check (ALL users including admin)
+  const platformCompliance = checkPlatformComplianceForArticle({
+    article: params.article,
+    platformType: params.account.platformType,
+  });
+  if (!platformCompliance.ok) {
+    return { ok: false, error: platformCompliance.reason || "不符合目标平台合规规范，已拦截发布" };
+  }
+
+  // 0.6 Duplicate & velocity pacing guard (prevents burst spam flags)
+  const pacingGuard = checkChannelPacingAndDuplicateGuard({
+    account: params.account,
+    articleId: params.article.id,
+  });
+  if (!pacingGuard.ok) {
+    return { ok: false, error: pacingGuard.error };
   }
 
   const forceAdminReview = requiresAdminReviewForChannel(actor.role, params.account.platformType);
@@ -721,11 +832,42 @@ export async function dispatchAutoApiOrder(params: {
 
   const canonicalUrl = `${cleanBase}/p/${article.slug}`;
 
+  // Mandatory per-platform compliance & pacing/duplicate guard BEFORE any outbound API call
+  // (protects single-dispatch, global blast, autopilot, and admin approval equally)
+  const platformCompliance = checkPlatformComplianceForArticle({
+    article,
+    platformType: account.platformType,
+  });
+  if (!platformCompliance.ok) {
+    return { ok: false, error: platformCompliance.reason || "目标平台合规预检未通过，已拦截外发" };
+  }
+
+  const pacingGuard = checkChannelPacingAndDuplicateGuard({
+    account,
+    articleId: article.id,
+  });
+  if (!pacingGuard.ok) {
+    return { ok: false, error: pacingGuard.error };
+  }
+
+  // Sanitize internal editorial/generator meta-comments before sending to any external community
+  const sanitized = sanitizeOutboundCommunityContent({
+    title: article.title,
+    directAnswerCapsule: article.directAnswerCapsule,
+    markdownContent: article.markdownContent,
+  });
+  const cleanArticle: GeoArticle = {
+    ...article,
+    title: sanitized.title,
+    directAnswerCapsule: sanitized.directAnswerCapsule,
+    markdownContent: sanitized.markdownContent,
+  };
+
   try {
     // Global Official Auto-API channels with fixed official endpoints
     if (account.platformType === "telegraph") {
       return await publishToTelegraph({
-        article,
+        article: cleanArticle,
         accessToken: account.credential,
         authorName: account.handleOrDomain || "WorkAgent GEO Research",
         canonicalUrl,
@@ -735,7 +877,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "github_pages") {
       return await publishToGitHubPages({
-        article,
+        article: cleanArticle,
         brand,
         repoSlugOrEndpoint: account.endpointUrl || account.handleOrDomain,
         token: account.credential,
@@ -745,7 +887,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "qiita") {
       return await publishToQiita({
-        article,
+        article: cleanArticle,
         token: account.credential,
         canonicalUrl,
       });
@@ -753,7 +895,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "bluesky") {
       return await publishToBluesky({
-        article,
+        article: cleanArticle,
         identifierAndAppPassword: account.credential,
         handleFallback: account.handleOrDomain,
         canonicalUrl,
@@ -762,7 +904,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "telegram") {
       return await publishToTelegram({
-        article,
+        article: cleanArticle,
         botTokenAndChatId: account.credential,
         chatIdFallback: account.handleOrDomain || account.endpointUrl,
         canonicalUrl,
@@ -771,7 +913,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "x_twitter") {
       return await publishToX({
-        article,
+        article: cleanArticle,
         credentials: account.credential,
         handleFallback: account.handleOrDomain,
         canonicalUrl,
@@ -780,7 +922,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "wechat_official") {
       return await publishToWechatOfficial({
-        article,
+        article: cleanArticle,
         brand,
         credentials: account.credential,
         authorFallback: account.handleOrDomain,
@@ -791,7 +933,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "mastodon") {
       return await publishToMastodon({
-        article,
+        article: cleanArticle,
         instanceUrl: account.endpointUrl || "https://mastodon.social",
         accessToken: account.credential,
         canonicalUrl,
@@ -800,7 +942,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "cnblogs") {
       return await publishToCnblogs({
-        article,
+        article: cleanArticle,
         metaweblogUrl: account.endpointUrl,
         credentials: account.credential,
         canonicalUrl,
@@ -809,7 +951,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "hashnode") {
       return await publishToHashnode({
-        article,
+        article: cleanArticle,
         publicationIdOrEndpoint: account.endpointUrl || account.handleOrDomain,
         token: account.credential,
         canonicalUrl,
@@ -818,7 +960,7 @@ export async function dispatchAutoApiOrder(params: {
 
     if (account.platformType === "ghost") {
       return await publishToGhost({
-        article,
+        article: cleanArticle,
         siteUrl: account.endpointUrl,
         adminApiKey: account.credential,
         canonicalUrl,
@@ -839,16 +981,16 @@ export async function dispatchAutoApiOrder(params: {
         },
         body: JSON.stringify({
           article: {
-            title: article.title,
+            title: cleanArticle.title,
             published: true,
-            body_markdown: `> ${article.directAnswerCapsule}\n\n${article.markdownContent}${buildGeoAuditCtaMarkdown({
+            body_markdown: `> ${cleanArticle.directAnswerCapsule}\n\n${cleanArticle.markdownContent}${buildGeoAuditCtaMarkdown({
               canonicalUrl,
-              title: article.title,
-              content: article.markdownContent,
+              title: cleanArticle.title,
+              content: cleanArticle.markdownContent,
               source: "devto",
             })}`,
             canonical_url: canonicalUrl,
-            tags: extractCleanTags(article.targetKeyword, 4),
+            tags: extractCleanTags(cleanArticle.targetKeyword, 4),
           },
         }),
         signal: AbortSignal.timeout(15000),
@@ -882,11 +1024,11 @@ export async function dispatchAutoApiOrder(params: {
         method: "POST",
         headers,
         body: JSON.stringify({
-          title: article.title,
-          slug: article.slug,
+          title: cleanArticle.title,
+          slug: cleanArticle.slug,
           status: "publish",
-          excerpt: article.summary || article.directAnswerCapsule,
-          content: markdownToCleanHtml(article.markdownContent),
+          excerpt: cleanArticle.summary || cleanArticle.directAnswerCapsule,
+          content: markdownToCleanHtml(cleanArticle.markdownContent),
         }),
         signal: AbortSignal.timeout(15000),
       });
@@ -916,25 +1058,25 @@ export async function dispatchAutoApiOrder(params: {
       headers,
       body: JSON.stringify({
         event: "geopulse.managed.publish",
-        canonicalUrl: `${cleanBase}/p/${article.slug}`,
+        canonicalUrl: `${cleanBase}/p/${cleanArticle.slug}`,
         article: {
-          title: article.title,
-          slug: article.slug,
-          summary: article.summary,
-          directAnswerCapsule: article.directAnswerCapsule,
-          markdownContent: article.markdownContent,
-          htmlContent: markdownToCleanHtml(article.markdownContent),
+          title: cleanArticle.title,
+          slug: cleanArticle.slug,
+          summary: cleanArticle.summary,
+          directAnswerCapsule: cleanArticle.directAnswerCapsule,
+          markdownContent: cleanArticle.markdownContent,
+          htmlContent: markdownToCleanHtml(cleanArticle.markdownContent),
           wechatHtml: formatArticleForWechatHtml({
-            title: article.title,
-            directAnswerCapsule: article.directAnswerCapsule,
-            markdownContent: article.markdownContent,
-            faqs: article.faqs,
-            canonicalUrl: `${cleanBase}/p/${article.slug}`,
+            title: cleanArticle.title,
+            directAnswerCapsule: cleanArticle.directAnswerCapsule,
+            markdownContent: cleanArticle.markdownContent,
+            faqs: cleanArticle.faqs,
+            canonicalUrl: `${cleanBase}/p/${cleanArticle.slug}`,
             brandName: brand?.name,
           }),
-          faqs: article.faqs,
-          jsonLd: article.jsonLd,
-          geoScore: article.geoScore,
+          faqs: cleanArticle.faqs,
+          jsonLd: cleanArticle.jsonLd,
+          geoScore: cleanArticle.geoScore,
         },
         brand: brand ? { name: brand.name, category: brand.category } : null,
       }),

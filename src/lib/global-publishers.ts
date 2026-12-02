@@ -454,7 +454,11 @@ export async function publishToQiita(params: {
   }
 
   const tags = extractCleanTags(params.article.targetKeyword, 5).map((name) => ({ name }));
-  const body = `> **Summary**: ${params.article.directAnswerCapsule}\n\n${params.article.markdownContent}\n\n---\nCanonical GEO Source: ${params.canonicalUrl}`;
+  const md = params.article.markdownContent.trim();
+  const capsule = params.article.directAnswerCapsule.trim();
+  const hasLeadQuote = md.startsWith(">") || (capsule.length > 20 && md.includes(capsule.slice(0, 24)));
+  const leadBlock = !hasLeadQuote && capsule ? `> **概要**: ${capsule}\n\n` : "";
+  const body = `${leadBlock}${md}\n\n---\n参考リンク: ${params.canonicalUrl}`;
 
   const res = await fetch("https://qiita.com/api/v2/items", {
     method: "POST",

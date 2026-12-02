@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Clock,
@@ -25,6 +26,11 @@ import type {
   GeoArticle,
   PlatformAccount,
 } from "@/types/geo";
+import {
+  checkPlatformComplianceForArticle,
+  detectArticleLanguage,
+  PLATFORM_PACING_RULES,
+} from "@/lib/content-safety";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { ContentSafetyCheckCard } from "@/components/ContentSafetyCheckCard";
@@ -92,11 +98,6 @@ export function MarketplaceView({
     const fetchedAccounts: PlatformAccount[] = data.accounts || [];
     setCredits(data.creditsBalance ?? 0);
     setAccounts(fetchedAccounts);
-    setBlastIds((prev) =>
-      prev.length > 0
-        ? prev.filter((id) => fetchedAccounts.some((a) => a.id === id && a.deliveryMode === "auto_api"))
-        : fetchedAccounts.filter((a) => a.deliveryMode === "auto_api").map((a) => a.id)
-    );
     setOrders(data.orders || []);
     setTransactions(data.transactions || []);
     setLoading(false);
@@ -113,6 +114,29 @@ export function MarketplaceView({
   }, [articles, selectedArticleId]);
 
   const selectedArticle = articles.find((a) => a.id === selectedArticleId) || articles[0];
+  const selectedLanguage = selectedArticle
+    ? detectArticleLanguage(selectedArticle.title, selectedArticle.markdownContent)
+    : undefined;
+
+  // Smart compliance-aware auto-selection: NEVER pre-check incompatible channels
+  // (e.g. Qiita for non-Japanese articles, DEV.to/Hashnode for Chinese articles).
+  useEffect(() => {
+    const autoList = accounts.filter((a) => a.deliveryMode === "auto_api");
+    if (!selectedArticle) {
+      setBlastIds(autoList.map((a) => a.id));
+      return;
+    }
+    const compliantIds = autoList
+      .filter(
+        (a) =>
+          checkPlatformComplianceForArticle({
+            article: selectedArticle,
+            platformType: a.platformType,
+          }).ok
+      )
+      .map((a) => a.id);
+    setBlastIds(compliantIds);
+  }, [accounts, selectedArticle]);
 
   const handleOrder = async (account: PlatformAccount) => {
     if (!selectedArticle) {
@@ -389,7 +413,12 @@ export function MarketplaceView({
 
         {selectedArticle && (
           <div className="mt-3">
-            <ContentSafetyCheckCard articleId={selectedArticle.id} mode="external_dispatch" />
+            <ContentSafetyCheckCard
+              articleId={selectedArticle.id}
+              mode="external_dispatch"
+              autoRun
+              detectedLanguage={selectedLanguage}
+            />
           </div>
         )}
       </div>
@@ -398,13 +427,28 @@ export function MarketplaceView({
       {(() => {
         const autoApiAccounts = accounts.filter((a) => a.deliveryMode === "auto_api");
         const managedAccounts = accounts.filter((a) => a.deliveryMode !== "auto_api");
+        const getChannelCompliance = (acc: PlatformAccount) =>
+          selectedArticle
+            ? checkPlatformComplianceForArticle({
+                article: selectedArticle,
+                platformType: acc.platformType,
+              })
+            : { ok: true as const, language: "zh" as const, warnings: [] };
+
         const renderCard = (acc: PlatformAccount) => {
           const isAuto = acc.deliveryMode === "auto_api";
           const busy = submittingId === acc.id;
+          const compliance = getChannelCompliance(acc);
+          const pacingRule = PLATFORM_PACING_RULES[acc.platformType];
+          const blocked = !compliance.ok;
           return (
             <div
               key={acc.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md"
+              className={`flex flex-col justify-between rounded-2xl border p-5 shadow-xs transition ${
+                blocked
+                  ? "border-amber-200 bg-amber-50/30"
+                  : "border-slate-200 bg-white hover:border-indigo-300 hover:shadow-md"
+              }`}
             >
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -437,27 +481,48 @@ export function MarketplaceView({
                     {acc.authorityBadge}
                   </div>
                 )}
+                {pacingRule && (
+                  <div className="mt-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-600">
+                    🛡️ 合规规则：{pacingRule.languageRuleZh}
+                  </div>
+                )}
                 <p className="mt-2.5 text-xs leading-relaxed text-slate-600">{acc.description}</p>
+                {blocked && (
+                  <div className="mt-3 flex items-start gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <span>{compliance.reason}</span>
+                  </div>
+                )}
               </div>
 
               <button
                 type="button"
-                disabled={busy || !selectedArticle}
+                disabled={busy || !selectedArticle || blocked}
                 onClick={() => void handleOrder(acc)}
-                className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-600 disabled:opacity-50"
+                className={`mt-5 flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:opacity-50 ${
+                  blocked
+                    ? "cursor-not-allowed bg-amber-100 text-amber-900"
+                    : "bg-slate-900 text-white hover:bg-indigo-600"
+                }`}
               >
                 {busy ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : blocked ? (
+                  <AlertTriangle className="h-3.5 w-3.5" />
                 ) : (
                   <Send className="h-3.5 w-3.5" />
                 )}
-                支付 {acc.creditCost} 积分 · {isAuto ? "立即 API 自动发布" : "提交平台代发"}
+                {blocked
+                  ? "合规预检未通过 · 已保护拦截"
+                  : `支付 ${acc.creditCost} 积分 · ${isAuto ? "立即 API 自动发布" : "提交平台代发"}`}
               </button>
             </div>
           );
         };
 
-        const selectedAuto = autoApiAccounts.filter((a) => blastIds.includes(a.id));
+        const selectedAuto = autoApiAccounts.filter(
+          (a) => blastIds.includes(a.id) && getChannelCompliance(a).ok
+        );
         const rawSum = selectedAuto.reduce((s, a) => s + a.creditCost, 0);
         const hasBundleDiscount = selectedAuto.length >= 2;
         const discountedSum = hasBundleDiscount
@@ -513,11 +578,15 @@ export function MarketplaceView({
 
                 <div className="mt-4 flex flex-wrap gap-2">
                   {autoApiAccounts.map((acc) => {
-                    const checked = blastIds.includes(acc.id);
+                    const compliance = getChannelCompliance(acc);
+                    const blocked = !compliance.ok;
+                    const checked = !blocked && blastIds.includes(acc.id);
                     return (
                       <button
                         key={acc.id}
                         type="button"
+                        disabled={blocked}
+                        title={blocked ? compliance.reason : PLATFORM_PACING_RULES[acc.platformType]?.languageRuleZh}
                         onClick={() =>
                           setBlastIds((prev) =>
                             prev.includes(acc.id)
@@ -526,15 +595,25 @@ export function MarketplaceView({
                           )
                         }
                         className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                          checked
-                            ? "border-indigo-500 bg-indigo-600 text-white"
-                            : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
+                          blocked
+                            ? "cursor-not-allowed border-amber-200 bg-amber-50/70 text-amber-800 opacity-75"
+                            : checked
+                              ? "border-indigo-500 bg-indigo-600 text-white"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-indigo-300"
                         }`}
                       >
-                        <span>{checked ? "✓" : "+"}</span>
+                        <span>{blocked ? "⚠" : checked ? "✓" : "+"}</span>
                         <span>{acc.name.split("·")[0].trim()}</span>
-                        <span className={checked ? "text-indigo-200" : "text-slate-400"}>
-                          ({acc.region || "Global"})
+                        <span
+                          className={
+                            blocked
+                              ? "text-amber-700"
+                              : checked
+                                ? "text-indigo-200"
+                                : "text-slate-400"
+                          }
+                        >
+                          {blocked ? "(语种/合规拦截)" : `(${acc.region || "Global"})`}
                         </span>
                       </button>
                     );
