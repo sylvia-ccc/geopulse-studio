@@ -22,6 +22,7 @@ import {
   Cpu,
   Crown,
   Edit3,
+  ExternalLink,
   FileText,
   KeyRound,
   Layers,
@@ -206,7 +207,20 @@ export function AdminView({
   const [generating, setGenerating] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [savingSite, setSavingSite] = useState(false);
-  const [seedingGrowth, setSeedingGrowth] = useState(false);
+  const [smartPromoting, setSmartPromoting] = useState(false);
+  const [smartPromoteLang, setSmartPromoteLang] = useState<"auto" | "zh" | "en">("auto");
+  const [smartPromoteResult, setSmartPromoteResult] = useState<{
+    articleTitle: string;
+    articleUrl: string;
+    language: "zh" | "en";
+    geoScore: number;
+    topicReason: string;
+    generationSource: "managed_llm" | "zero_token_fallback";
+    generationDetail: string;
+    publishedChannels: Array<{ platformName: string; platformType: string; publishedUrl: string }>;
+    skippedChannels: Array<{ name: string; platformType: string; reason: string }>;
+    indexNow: { ok: boolean; status: number; submittedCount: number };
+  } | null>(null);
 
   // New platform account state (Global Official Auto-API First)
   const [accName, setAccName] = useState("");
@@ -369,19 +383,35 @@ export function AdminView({
     }
   };
 
-  const handleSeedGrowthPack = async () => {
-    setSeedingGrowth(true);
+  const handleSmartPromote = async () => {
+    setSmartPromoting(true);
     try {
-      const res = await fetch("/api/admin/seed-growth-pack", { method: "POST" });
+      const res = await fetch("/api/admin/smart-promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferredLanguage: smartPromoteLang }),
+      });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "发布失败");
+      if (!res.ok) throw new Error(data.error || "一键出新文推广失败");
+      setSmartPromoteResult({
+        articleTitle: data.articleTitle,
+        articleUrl: data.articleUrl,
+        language: data.language,
+        geoScore: data.geoScore,
+        topicReason: data.topicReason,
+        generationSource: data.generationSource,
+        generationDetail: data.generationDetail,
+        publishedChannels: data.publishedChannels || [],
+        skippedChannels: data.skippedChannels || [],
+        indexNow: data.indexNow || { ok: false, status: 0, submittedCount: 0 },
+      });
       await loadData();
       if (onRefreshGlobal) await onRefreshGlobal();
-      onNotify(data.message);
+      onNotify(data.message || "全新文章已上线并完成合规推广");
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "发布失败", "error");
+      onNotify(err instanceof Error ? err.message : "推广失败", "error");
     } finally {
-      setSeedingGrowth(false);
+      setSmartPromoting(false);
     }
   };
 
@@ -766,21 +796,118 @@ export function AdminView({
           </div>
         ))}
         <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-          <div className="text-xs font-bold text-emerald-900">以 GEO 推 GEO 自推广</div>
-          <p className="mt-1 text-[11px] text-emerald-800/90">
-            一键为本站上线 3 篇高权重对比/教程文进 /llms.txt
+          <div className="flex items-center justify-between gap-1">
+            <div className="text-xs font-bold text-emerald-900">⚡ 智能动态出新文推广</div>
+            <select
+              value={smartPromoteLang}
+              onChange={(e) => setSmartPromoteLang(e.target.value as "auto" | "zh" | "en")}
+              aria-label="出文语种"
+              className="rounded-md border border-emerald-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 outline-none"
+            >
+              <option value="auto">中英轮换</option>
+              <option value="zh">中文</option>
+              <option value="en">EN</option>
+            </select>
+          </div>
+          <p className="mt-1 text-[11px] leading-snug text-emerald-800/90">
+            每次点产全新不重复选题（优先托管大模型，无额度自动切实时数据）+ 合规外发 + IndexNow
           </p>
           <button
             type="button"
-            disabled={seedingGrowth}
-            onClick={() => void handleSeedGrowthPack()}
+            disabled={smartPromoting}
+            onClick={() => void handleSmartPromote()}
             className="mt-2 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
           >
-            {seedingGrowth ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
-            一键上线推广包
+            {smartPromoting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Rocket className="h-3.5 w-3.5" />
+            )}
+            {smartPromoting ? "正在出新文并合规外发..." : "一键出新文并推广"}
           </button>
         </div>
       </div>
+      )}
+
+      {smartPromoteResult && (
+        <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
+                  ✓ 全新文章已上线 · GEO {smartPromoteResult.geoScore} 分
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    smartPromoteResult.generationSource === "managed_llm"
+                      ? "bg-indigo-100 text-indigo-800"
+                      : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {smartPromoteResult.generationDetail}
+                </span>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  IndexNow：{smartPromoteResult.indexNow.ok ? `已推送 (HTTP ${smartPromoteResult.indexNow.status})` : "已跳过/待重试"}
+                </span>
+              </div>
+              <a
+                href={smartPromoteResult.articleUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex items-center gap-1 text-sm font-extrabold text-slate-900 hover:text-indigo-600 hover:underline"
+              >
+                {smartPromoteResult.articleTitle}
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+              <div className="mt-1 text-[11px] text-slate-500">
+                动态选题依据：{smartPromoteResult.topicReason}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSmartPromoteResult(null)}
+              className="rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-50"
+            >
+              收起
+            </button>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <div className="rounded-xl bg-emerald-50/60 p-3 text-xs">
+              <div className="font-bold text-emerald-900">
+                本次已上线/外发入口（{smartPromoteResult.publishedChannels.length} 个）
+              </div>
+              <ul className="mt-1.5 space-y-1 text-[11px]">
+                {smartPromoteResult.publishedChannels.map((c, idx) => (
+                  <li key={idx} className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-slate-700">{c.platformName}</span>
+                    <a
+                      href={c.publishedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 font-mono text-indigo-600 underline"
+                    >
+                      查看 ↗
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {smartPromoteResult.skippedChannels.length > 0 && (
+              <div className="rounded-xl bg-slate-50 p-3 text-xs">
+                <div className="font-bold text-slate-700">
+                  防风控自动跳过渠道（{smartPromoteResult.skippedChannels.length} 个）
+                </div>
+                <ul className="mt-1.5 space-y-1 text-[11px] text-slate-500">
+                  {smartPromoteResult.skippedChannels.slice(0, 5).map((s, idx) => (
+                    <li key={idx} className="truncate">
+                      <span className="font-semibold text-slate-700">{s.name.split("·")[0]}</span>：{s.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {subTab === "executive" && canAnalytics && (
@@ -1758,38 +1885,26 @@ export function AdminView({
                   🚀 GEO 定时内容增长队列（GEO Autopilot）
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  计划每日 UTC 10:00 由服务器 Cron 尝试处理下一篇选题。符合条件的已核验教程可通过质量门槛后发布；缺少证据的研究或对比选题先生成待审核草稿，补充来源并完成编辑审核后才可分发。评分不保证收录或引用，实际执行以队列状态与发布记录为准。
+                  服务器每 2 小时自动巡航 1 次（主站内置 3 小时 / 日上限 6 篇反外链农场节流，第三方渠道按语种与冷却规则自动筛选防封）。也可随时点击右侧按钮立即动态生成全新选题并合规外发。
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={autopilotBusy}
-                  onClick={async () => {
-                    setAutopilotBusy(true);
-                    try {
-                      const res = await fetch("/api/cron/autopilot", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "seed_official" }),
-                      });
-                      const data = await res.json();
-                      if (!res.ok) throw new Error(data.error || "初始化失败");
-                      await loadData();
-                      onNotify(`已向 Autopilot 队列装入 ${data.addedCount} 篇官方高意向选题`);
-                    } catch (err) {
-                      onNotify(err instanceof Error ? err.message : "失败", "error");
-                    } finally {
-                      setAutopilotBusy(false);
-                    }
-                  }}
-                  className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                  disabled={smartPromoting || autopilotBusy}
+                  onClick={() => void handleSmartPromote()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  装入 6 篇高意向官方选题
+                  {smartPromoting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Rocket className="h-3.5 w-3.5" />
+                  )}
+                  {smartPromoting ? "正在出新文推广..." : "⚡ 一键出新文并合规推广"}
                 </button>
                 <button
                   type="button"
-                  disabled={autopilotBusy}
+                  disabled={autopilotBusy || smartPromoting}
                   onClick={async () => {
                     setAutopilotBusy(true);
                     try {
@@ -1812,7 +1927,7 @@ export function AdminView({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {autopilotBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
-                  尝试执行下一篇（须通过质量检查）
+                  执行下方待发队列下一篇
                 </button>
               </div>
             </div>

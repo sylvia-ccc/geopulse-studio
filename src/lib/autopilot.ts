@@ -537,7 +537,7 @@ export function selectAntiBanPacedAccounts<
   return { eligible, skipped };
 }
 
-interface BenchmarkSpotlightSpec {
+export interface BenchmarkSpotlightSpec {
   slug: string;
   language: "en" | "zh";
   leaderDomain: string;
@@ -603,7 +603,7 @@ export function checkAutopilotVelocityGuard(params?: {
   return { allowed: true };
 }
 
-const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
+export const ZERO_TOKEN_BENCHMARK_SPOTLIGHTS: BenchmarkSpotlightSpec[] = [
   {
     slug: "ai-crawler-benchmark-zapier-vs-lemonsqueezy-2026",
     language: "en",

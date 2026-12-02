@@ -294,11 +294,12 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
           <button
             type="button"
             disabled={pushingIndexNow}
+            title="向 Bing（ChatGPT Search 底层索引）与 Yandex 批量通报当前全站最新文章、测评页与 /llms.txt"
             onClick={() => void handlePushIndexNow()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
             {pushingIndexNow ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            一键推送 IndexNow 收录
+            全站 URL 催抓（IndexNow）
           </button>
           <button
             type="button"
