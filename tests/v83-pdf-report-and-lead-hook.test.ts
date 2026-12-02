@@ -68,10 +68,10 @@ describe("v8.3.0 Printable PDF Audit Diagnosis Report & Lead Magnet Hook", () =>
           origin: "https://example-b2b.com",
           targetUrl: "https://spoofed-should-be-overwritten.evil",
           ttfbMs: 240,
-          botPermissions: {
-            "OAI-SearchBot": "allowed",
-            GPTBot: "blocked",
-          },
+          botPermissions: [
+            { bot: "OAI-SearchBot", engine: "ChatGPT Search", allowed: true },
+            { bot: "GPTBot", engine: "OpenAI", allowed: false },
+          ],
           checks: [
             { id: "llms", label: "/llms.txt", passed: false, detail: "HTTP 404" },
           ],

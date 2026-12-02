@@ -23,7 +23,20 @@ const snapshotSchema = z
       )
       .max(20)
       .optional(),
-    botPermissions: z.record(z.string().max(40), z.string().max(40)).optional(),
+    botPermissions: z
+      .union([
+        z.record(z.string().max(40), z.string().max(40)),
+        z
+          .array(
+            z.object({
+              bot: z.string().max(40),
+              engine: z.string().max(80).optional(),
+              allowed: z.boolean(),
+            })
+          )
+          .max(20),
+      ])
+      .optional(),
     topRecommendations: z
       .array(
         z.object({
@@ -104,9 +117,20 @@ export async function POST(req: NextRequest) {
   }
 
   const baseUrl = getBaseUrl(req);
+  const normalizedBots = parsed.data.reportSnapshot?.botPermissions
+    ? Array.isArray(parsed.data.reportSnapshot.botPermissions)
+      ? Object.fromEntries(
+          parsed.data.reportSnapshot.botPermissions.map((b) => [
+            b.bot,
+            b.allowed ? "allowed" : "blocked",
+          ])
+        )
+      : parsed.data.reportSnapshot.botPermissions
+    : undefined;
   const snapshotJson = parsed.data.reportSnapshot
     ? JSON.stringify({
         ...parsed.data.reportSnapshot,
+        ...(normalizedBots ? { botPermissions: normalizedBots } : {}),
         // Always anchor canonical target & score to the server-signed audit receipt
         targetUrl: receipt.websiteUrl || parsed.data.reportSnapshot.targetUrl || "",
         overallScore: receipt.auditScore,

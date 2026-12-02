@@ -329,7 +329,9 @@ export function PublicAuditWidget({
                   : `首屏直出文本偏少（约 ${siteReport.checks.wordCount} 词），部分 AI 爬虫不执行复杂 JS`,
               },
             ],
-            botPermissions: siteReport.botPermissions,
+            botPermissions: Object.fromEntries(
+              siteReport.botPermissions.map((b) => [b.bot, b.allowed ? "allowed" : "blocked"])
+            ),
             topRecommendations: siteReport.topRecommendations.map((r) => ({
               severity: r.severity,
               title: r.title,
