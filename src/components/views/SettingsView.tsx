@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Cpu,
   ExternalLink,
@@ -12,6 +14,7 @@ import {
   Loader2,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import type { CommercialSiteSettings, PlanQuota, PlanTier } from "@/types/geo";
 import { LLM_PROVIDER_PRESETS, type LlmProviderPreset } from "@/lib/geo/llm-presets";
@@ -51,6 +54,13 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
   const [llmModel, setLlmModel] = useState(user.llmModel);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [discovering, setDiscovering] = useState(false);
+  const [detectedPlatform, setDetectedPlatform] = useState("");
+  const [availableModels, setAvailableModels] = useState<string[]>(
+    user.llmModel ? [user.llmModel] : []
+  );
+  const [modelManuallyEdited, setModelManuallyEdited] = useState(false);
+  const [showAdvancedLlm, setShowAdvancedLlm] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [redeemCode, setRedeemCode] = useState("");
   const [redeeming, setRedeeming] = useState(false);
@@ -71,7 +81,45 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
     setLlmProvider(preset.providerKey);
     setLlmBaseUrl(preset.baseUrl);
     setLlmModel(preset.defaultModel);
-    onNotify(`已自动填入「${preset.name}」接口与推荐模型 ${preset.defaultModel}，粘贴 API Key 保存即可`);
+    setAvailableModels(preset.models);
+    setDetectedPlatform(preset.name);
+    setModelManuallyEdited(false);
+    onNotify(`已填入「${preset.name}」接口地址，粘贴 API Key 保存即可自动识别模型`);
+  };
+
+  const handleAutoDiscover = async () => {
+    if (!llmBaseUrl.trim()) {
+      onNotify("请先输入大模型 API 接口地址（URL）", "error");
+      return;
+    }
+    setDiscovering(true);
+    try {
+      const res = await fetch("/api/settings/discover-llm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          llmBaseUrl: llmBaseUrl.trim(),
+          llmApiKey: llmApiKey.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "自动识别失败");
+      setLlmBaseUrl(data.normalizedBaseUrl || llmBaseUrl.trim());
+      setLlmProvider(data.provider || "custom");
+      setDetectedPlatform(data.platformLabel || "OpenAI 兼容接口");
+      setAvailableModels(Array.isArray(data.availableModels) ? data.availableModels : []);
+      if (data.recommendedModel) {
+        setLlmModel(data.recommendedModel);
+        setModelManuallyEdited(false);
+      }
+      onNotify(
+        `已自动识别「${data.platformLabel}」，默认选用模型 ${data.recommendedModel}（共发现 ${data.availableModels?.length || 1} 个可用模型）`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "自动识别失败", "error");
+    } finally {
+      setDiscovering(false);
+    }
   };
 
   const handleRedeem = async (e: React.FormEvent) => {
@@ -104,13 +152,28 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
     e.preventDefault();
     setSaving(true);
     try {
+      const cleanedUrl = llmBaseUrl.trim();
       const payload: Record<string, unknown> = {
         name,
         company,
-        llmProvider,
-        llmBaseUrl,
-        llmModel,
+        llmBaseUrl: cleanedUrl,
       };
+      if (!cleanedUrl) {
+        payload.llmProvider = "none";
+        payload.llmModel = "";
+      } else {
+        // When user only typed URL + Key, let backend auto-infer provider & best model
+        if (modelManuallyEdited && llmModel.trim()) {
+          payload.llmModel = llmModel.trim();
+        } else if (cleanedUrl === user.llmBaseUrl.trim() && llmModel.trim()) {
+          payload.llmModel = llmModel.trim();
+        } else {
+          payload.llmModel = "";
+        }
+        if (llmProvider !== "none") {
+          payload.llmProvider = llmProvider;
+        }
+      }
       if (llmApiKey.trim()) {
         payload.llmApiKey = llmApiKey.trim();
       }
@@ -122,8 +185,24 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "保存失败");
       setLlmApiKey("");
+      if (data.user) {
+        setLlmProvider(data.user.llmProvider);
+        setLlmBaseUrl(data.user.llmBaseUrl);
+        setLlmModel(data.user.llmModel);
+      }
+      if (data.autoDetected) {
+        setDetectedPlatform(data.autoDetected.platformLabel || "");
+        if (Array.isArray(data.autoDetected.availableModels)) {
+          setAvailableModels(data.autoDetected.availableModels);
+        }
+      }
+      setModelManuallyEdited(false);
       await onRefresh();
-      onNotify("系统与大模型配置已保存");
+      onNotify(
+        data.autoDetected?.recommendedModel
+          ? `配置已保存！已自动识别「${data.autoDetected.platformLabel}」并选用模型 ${data.autoDetected.recommendedModel}`
+          : "系统与大模型配置已保存"
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "保存失败", "error");
     } finally {
@@ -138,19 +217,53 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          llmProvider,
-          llmBaseUrl,
+          llmBaseUrl: llmBaseUrl.trim(),
           llmApiKey: llmApiKey.trim() || undefined,
-          llmModel,
+          llmModel: modelManuallyEdited ? llmModel.trim() || undefined : undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "连接失败");
+      if (data.normalizedBaseUrl) setLlmBaseUrl(data.normalizedBaseUrl);
+      if (data.provider) setLlmProvider(data.provider);
+      if (data.platformLabel) setDetectedPlatform(data.platformLabel);
+      if (data.model) setLlmModel(data.model);
+      if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
+        setAvailableModels(data.availableModels);
+      }
       onNotify(data.message);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "连接测试失败", "error");
     } finally {
       setTesting(false);
+    }
+  };
+
+  const handleDisableByok = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          llmProvider: "none",
+          llmBaseUrl: "",
+          llmModel: "",
+        }),
+      });
+      if (!res.ok) throw new Error("切回失败");
+      setLlmProvider("none");
+      setLlmBaseUrl("");
+      setLlmModel("");
+      setLlmApiKey("");
+      setDetectedPlatform("");
+      setAvailableModels([]);
+      await onRefresh();
+      onNotify("已切回内置零配置引擎");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "切回失败", "error");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -202,74 +315,227 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
           className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs lg:col-span-7"
         >
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Cpu className="h-4 w-4 text-indigo-600" />
-              大模型引擎接入（支持 9 大国内外平台一键预设）
-            </h2>
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Cpu className="h-4 w-4 text-indigo-600" />
+                大模型极速接入（仅需填 URL 与 Key）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                填写接口地址与密钥后，系统自动识别平台类型、拉取可用模型并选用最佳写稿模型。
+              </p>
+            </div>
             <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                 (user.hasLlmApiKey && user.llmProvider !== "none") || user.serverLlmEnabled
                   ? "bg-emerald-50 text-emerald-700"
                   : "bg-slate-100 text-slate-600"
               }`}
             >
               {user.hasLlmApiKey && user.llmProvider !== "none"
-                ? `BYOK 已加密接入 (${user.llmProvider})`
+                ? `已接入 · ${user.llmModel || user.llmProvider}`
                 : user.serverLlmEnabled
                   ? "服务端全局算力池已就绪"
-                  : "当前使用内置零配置引擎"}
+                  : "内置零配置引擎"}
             </span>
           </div>
 
-          {/* 9-Provider 1-Click Presets */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold text-slate-700">
-              快捷一键预设（点击自动填好接口地址与推荐模型，密钥采用 AES-256-GCM 加密存储）：
-            </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {LLM_PROVIDER_PRESETS.map((preset) => {
-                const active = selectedPreset?.id === preset.id || (llmBaseUrl === preset.baseUrl && Boolean(llmBaseUrl));
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => applyLlmPreset(preset)}
-                    className={`rounded-xl border p-2.5 text-left transition ${
-                      active
-                        ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-200"
-                        : "border-slate-200 bg-slate-50/60 hover:border-indigo-300 hover:bg-white"
-                    }`}
+          {/* Primary 2-Field Zero-Friction LLM Inputs */}
+          <div className="space-y-4 rounded-2xl border border-indigo-100 bg-indigo-50/30 p-4">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-800">
+                1. API 接口地址（URL）
+              </label>
+              <input
+                value={llmBaseUrl}
+                onChange={(e) => {
+                  setLlmBaseUrl(e.target.value);
+                  setSelectedPreset(null);
+                  setModelManuallyEdited(false);
+                }}
+                placeholder="例如：https://api.deepseek.com/v1（或任意 OpenAI 兼容中转地址）"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs outline-none focus:border-indigo-500"
+              />
+              {/* Compact 1-click URL helper chips */}
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-slate-500">常用地址快填：</span>
+                {LLM_PROVIDER_PRESETS.map((preset) => {
+                  const active = llmBaseUrl.trim() === preset.baseUrl;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyLlmPreset(preset)}
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                        active
+                          ? "bg-indigo-600 text-white"
+                          : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                      }`}
+                    >
+                      {preset.name.split(" ")[0]}
+                    </button>
+                  );
+                })}
+              </div>
+              {selectedPreset && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-[11px] text-emerald-900">
+                  <span>
+                    <strong>{selectedPreset.name}</strong>：{selectedPreset.costNote}
+                  </span>
+                  <a
+                    href={selectedPreset.keyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-bold text-indigo-700 underline"
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="truncate text-xs font-bold text-slate-900">
-                        {preset.name}
-                      </span>
-                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-slate-200">
-                        {preset.badge}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate font-mono text-[10px] text-slate-500">
-                      {preset.defaultModel}
-                    </div>
-                  </button>
-                );
-              })}
+                    前往领取 Key <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              )}
             </div>
-            {selectedPreset && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs text-emerald-900">
-                <span>
-                  <strong>{selectedPreset.name}</strong>：{selectedPreset.costNote}
-                </span>
-                <a
-                  href={selectedPreset.keyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-bold text-indigo-700 underline"
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-800">
+                2. API Key
+                {user.llmApiKeyMasked ? (
+                  <span className="ml-1.5 font-normal text-emerald-700">
+                    （已加密保存：{user.llmApiKeyMasked}，留空则保持不变）
+                  </span>
+                ) : (
+                  <span className="ml-1.5 font-normal text-slate-400">
+                    （AES-256-GCM 加密存储，绝不外泄）
+                  </span>
+                )}
+              </label>
+              <input
+                type="password"
+                value={llmApiKey}
+                onChange={(e) => setLlmApiKey(e.target.value)}
+                placeholder={
+                  user.hasLlmApiKey
+                    ? "已保存密钥（如需更换请粘贴新密钥）"
+                    : "粘贴你的 sk-... 或平台 API Key"
+                }
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-xs outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            {/* Auto-Detected Result Summary Pill */}
+            {(llmModel || detectedPlatform) && llmBaseUrl.trim() && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-white px-3.5 py-2.5 text-xs">
+                <div className="flex items-center gap-2 text-slate-800">
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    自动识别：
+                    <strong className="ml-1 text-slate-900">
+                      {detectedPlatform || llmProvider}
+                    </strong>
+                    {llmModel && (
+                      <>
+                        {" "}
+                        · 当前模型{" "}
+                        <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-700">
+                          {llmModel}
+                        </code>
+                      </>
+                    )}
+                    {availableModels.length > 1 && (
+                      <span className="ml-1 text-[11px] text-slate-500">
+                        （已拉取 {availableModels.length} 个模型）
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAutoDiscover}
+                  disabled={discovering}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
                 >
-                  前往领取 API Key <ExternalLink className="h-3 w-3" />
-                </a>
+                  {discovering ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3 w-3" />
+                  )}
+                  重新拉取模型
+                </button>
               </div>
             )}
+
+            {/* Collapsible Advanced Model Override */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedLlm((v) => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-700"
+              >
+                {showAdvancedLlm ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+                高级选项（可选：手动切换已拉取的模型或停用自带密钥）
+              </button>
+
+              {showAdvancedLlm && (
+                <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {availableModels.length > 0 && (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                          从接口自动拉取的模型中选择
+                        </label>
+                        <select
+                          value={availableModels.includes(llmModel) ? llmModel : ""}
+                          onChange={(e) => {
+                            if (e.target.value) {
+                              setLlmModel(e.target.value);
+                              setModelManuallyEdited(true);
+                            }
+                          }}
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-mono text-xs"
+                        >
+                          <option value="">自动推荐最佳模型</option>
+                          {availableModels.map((m) => (
+                            <option key={m} value={m}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                        自定义指定模型 ID（留空则自动获取）
+                      </label>
+                      <input
+                        value={llmModel}
+                        onChange={(e) => {
+                          setLlmModel(e.target.value);
+                          setModelManuallyEdited(Boolean(e.target.value.trim()));
+                        }}
+                        placeholder="留空自动推荐"
+                        className="w-full rounded-lg border border-slate-300 px-2.5 py-2 font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                    <span className="text-[11px] text-slate-500">
+                      当前自动识别协议类型：<strong className="font-mono">{llmProvider}</strong>
+                    </span>
+                    {user.hasLlmApiKey && user.llmProvider !== "none" && (
+                      <button
+                        type="button"
+                        onClick={handleDisableByok}
+                        disabled={saving}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline"
+                      >
+                        停用自带密钥，切回内置引擎
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -291,86 +557,27 @@ export function SettingsView({ user, plans, siteConfig, onRefresh, onNotify }: P
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                LLM 服务商
-              </label>
-              <select
-                value={llmProvider}
-                onChange={(e) =>
-                  setLlmProvider(
-                    e.target.value as "none" | "openai" | "deepseek" | "gemini" | "custom"
-                  )
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              >
-                <option value="none">不配置（使用内置零配置 GEO 结构化引擎）</option>
-                <option value="deepseek">DeepSeek (deepseek-chat)</option>
-                <option value="openai">OpenAI (gpt-4o-mini / gpt-4o)</option>
-                <option value="gemini">Google Gemini (OpenAI 兼容端点)</option>
-                <option value="custom">自定义 OpenAI 兼容中转 / 私有模型</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                模型名称（留空用默认）
-              </label>
-              <input
-                value={llmModel}
-                onChange={(e) => setLlmModel(e.target.value)}
-                placeholder="例如：deepseek-chat / gpt-4o-mini / gemini-2.5-flash"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              API Base URL（自定义端点时填写）
-            </label>
-            <input
-              value={llmBaseUrl}
-              onChange={(e) => setLlmBaseUrl(e.target.value)}
-              placeholder="例如：https://api.deepseek.com/v1"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
-              LLM API Key {user.llmApiKeyMasked ? `（当前已保存：${user.llmApiKeyMasked}）` : ""}
-            </label>
-            <input
-              type="password"
-              value={llmApiKey}
-              onChange={(e) => setLlmApiKey(e.target.value)}
-              placeholder="输入新密钥覆盖，留空则保持原密钥不变"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
-            />
-          </div>
-
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
               type="button"
               onClick={handleTestLlm}
-              disabled={testing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              disabled={testing || discovering}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
             >
               {testing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
               )}
-              测试模型连通性
+              自动识别模型并测试连通
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
             >
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              保存配置
+              一键保存配置
             </button>
           </div>
         </form>

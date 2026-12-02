@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import {
+  discoverLlmConfig,
+  inferLlmProviderFromUrl,
+  normalizeLlmBaseUrl,
+} from "@/lib/geo/llm-autodiscover";
 
 export async function POST(req: NextRequest) {
   const user = await requireAuthUser(req);
@@ -12,30 +17,75 @@ export async function POST(req: NextRequest) {
     llmModel?: string;
   };
 
-  const provider = body.llmProvider || user.llmProvider;
   const apiKey = body.llmApiKey?.trim() || user.llmApiKey;
-  if (!provider || provider === "none" || !apiKey) {
-    return NextResponse.json({ ok: false, error: "请先选择模型服务商并填写 API Key" }, { status: 400 });
+  if (!apiKey) {
+    return NextResponse.json(
+      { ok: false, error: "请先填写 API Key 再进行连通测试" },
+      { status: 400 }
+    );
   }
 
-  const baseUrl = (
+  const rawBaseUrl =
     body.llmBaseUrl?.trim() ||
     user.llmBaseUrl?.trim() ||
-    (provider === "deepseek"
+    ((body.llmProvider || user.llmProvider) === "deepseek"
       ? "https://api.deepseek.com/v1"
-      : provider === "gemini"
+      : (body.llmProvider || user.llmProvider) === "gemini"
         ? "https://generativelanguage.googleapis.com/v1beta/openai"
-        : "https://api.openai.com/v1")
-  ).replace(/\/$/, "");
+        : (body.llmProvider || user.llmProvider) === "openai"
+          ? "https://api.openai.com/v1"
+          : "");
 
-  const model =
-    body.llmModel?.trim() ||
-    user.llmModel?.trim() ||
-    (provider === "deepseek"
-      ? "deepseek-chat"
-      : provider === "gemini"
-        ? "gemini-2.5-flash"
-        : "gpt-4o-mini");
+  if (!rawBaseUrl) {
+    return NextResponse.json(
+      { ok: false, error: "请先填写大模型 API 接口地址（URL）" },
+      { status: 400 }
+    );
+  }
+
+  let baseUrl = "";
+  try {
+    baseUrl = normalizeLlmBaseUrl(rawBaseUrl);
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "接口地址不合法" },
+      { status: 400 }
+    );
+  }
+
+  const inferred = inferLlmProviderFromUrl(baseUrl);
+  let provider = inferred.provider;
+  let platformLabel = inferred.platformLabel;
+  let model = body.llmModel?.trim() || "";
+  let availableModels: string[] = [];
+
+  // Auto-discover available models & pick best chat model whenever URL+Key is tested
+  try {
+    const discovered = await discoverLlmConfig({ baseUrl, apiKey });
+    baseUrl = discovered.normalizedBaseUrl;
+    provider = discovered.provider;
+    platformLabel = discovered.platformLabel;
+    availableModels = discovered.availableModels;
+    if (!model) {
+      model = discovered.recommendedModel;
+    }
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "模型自动识别失败" },
+      { status: 400 }
+    );
+  }
+
+  if (!model) {
+    model =
+      user.llmModel?.trim() ||
+      inferred.preset?.defaultModel ||
+      (provider === "deepseek"
+        ? "deepseek-chat"
+        : provider === "gemini"
+          ? "gemini-2.5-flash"
+          : "gpt-4o-mini");
+  }
 
   try {
     const start = Date.now();
@@ -64,9 +114,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      provider,
+      platformLabel,
+      normalizedBaseUrl: baseUrl,
       model,
+      availableModels,
       latencyMs,
-      message: `连通成功（模型 ${model}，延迟 ${latencyMs}ms）`,
+      message: `连通成功！已自动识别「${platformLabel}」与模型 ${model}（延迟 ${latencyMs}ms）`,
     });
   } catch (err) {
     return NextResponse.json(
