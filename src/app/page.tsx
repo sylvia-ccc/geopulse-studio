@@ -11,6 +11,7 @@ import {
   Github,
   Globe2,
   Layers,
+  Mail,
   MessageSquareText,
   Send,
   Sparkles,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { AI_ENGINE_LIST, WEIGHT_DIMENSIONS } from "@/lib/geo/weights";
 import { getCommercialSiteSettings, listPublishedArticles } from "@/lib/db";
+import { getTelemetrySummary } from "@/lib/telemetry";
 import { PLAN_QUOTAS } from "@/lib/auth";
 import { PublicAuditWidget } from "@/components/PublicAuditWidget";
 import { HeroQuickAuditForm } from "@/components/HeroQuickAuditForm";
@@ -47,7 +49,9 @@ export default async function LandingPage({
   const refCode = (sp?.ref || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
   const registerHref = `/login?mode=register${isEn ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`;
   const loginHref = `/login${isEn ? "?lang=en" : ""}${refCode ? `${isEn ? "&" : "?"}ref=${encodeURIComponent(refCode)}` : ""}`;
-  const published = listPublishedArticles().slice(0, 6);
+  const allPublished = listPublishedArticles();
+  const published = allPublished.slice(0, 6);
+  const telemetry30d = getTelemetrySummary(30);
   const siteConfig = getCommercialSiteSettings();
   const stripeAvail = getPublicStripeAvailability();
   const plans = Object.values(PLAN_QUOTAS);
@@ -150,7 +154,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.9 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.13 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>
@@ -326,6 +330,61 @@ export default async function LandingPage({
                 <p className="mt-2 text-xs leading-relaxed text-slate-600">{card.desc}</p>
               </div>
             ))}
+          </div>
+
+          {/* Live Verified AI Crawler Proof Strip (real SQLite telemetry, zero invented numbers) */}
+          <div className="mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-3 rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs sm:grid-cols-4">
+            <div className="rounded-xl bg-emerald-50/70 px-3.5 py-2.5">
+              <div className="text-[11px] font-bold text-emerald-700">
+                {isEn ? "Verified AI Crawler Hits (30d)" : "真实 AI 爬虫抓取（近 30 天）"}
+              </div>
+              <div className="mt-0.5 text-xl font-black text-slate-900">
+                {telemetry30d.aiCrawlerHits7d.toLocaleString()}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                GPTBot · ClaudeBot · PerplexityBot
+              </div>
+            </div>
+            <div className="rounded-xl bg-indigo-50/70 px-3.5 py-2.5">
+              <div className="text-[11px] font-bold text-indigo-700">
+                {isEn ? "Indexed GEO Guides" : "已上线结构化专栏"}
+              </div>
+              <div className="mt-0.5 text-xl font-black text-slate-900">
+                {allPublished.length}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                {isEn ? "Synced with /llms.txt & JSON-LD" : "自动同步 /llms.txt 与 JSON-LD"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-slate-50 px-3.5 py-2.5">
+              <div className="text-[11px] font-bold text-slate-700">
+                {isEn ? "Live Site Audits (30d)" : "真实免费体检次数（近 30 天）"}
+              </div>
+              <div className="mt-0.5 text-xl font-black text-slate-900">
+                {telemetry30d.publicAudits7d}
+              </div>
+              <div className="text-[10px] text-slate-500">
+                {isEn ? "Real HTTP & robots.txt checks" : "30 秒出分 · 零虚标实测"}
+              </div>
+            </div>
+            <div className="flex flex-col justify-between rounded-xl bg-slate-900 px-3.5 py-2.5 text-white">
+              <div className="text-[11px] font-bold text-emerald-300">
+                {isEn ? "Async Email Support" : "纯邮件异步对接（无推销）"}
+              </div>
+              <a
+                href={`mailto:Sylviacccyu@gmail.com?subject=${encodeURIComponent(isEn ? "[WorkAgent GEO] Async GEO Setup / Agency Inquiry" : "【WorkAgent GEO 咨询】官网代改 / 机构合作")}`}
+                className="mt-1 inline-flex items-center gap-1 truncate font-mono text-[11px] font-bold text-white underline decoration-emerald-400 hover:text-emerald-300"
+              >
+                <Mail className="h-3 w-3 shrink-0 text-emerald-400" />
+                Sylviacccyu@gmail.com
+              </a>
+              <Link
+                href={isEn ? "/proof?lang=en" : "/proof"}
+                className="mt-1 text-[10px] font-semibold text-slate-300 hover:text-white"
+              >
+                {isEn ? "Inspect live crawler proof →" : "查看实时爬虫实证日志 →"}
+              </Link>
+            </div>
           </div>
 
           {/* Manual Posting vs Automated GEO Growth Conversion Strip */}
@@ -977,15 +1036,24 @@ export default async function LandingPage({
                 : siteConfig.contactWechatOrEmail}
             </div>
           </div>
-          <a
-            href="https://github.com/sylvia-ccc/geopulse-studio"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
-          >
-            <Github className="h-4 w-4" />
-            {isEn ? "Star & Inspect MIT Source" : "Star & 查看开源源码"}
-          </a>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            <a
+              href={`mailto:Sylviacccyu@gmail.com?subject=${encodeURIComponent(isEn ? "[WorkAgent GEO] White-Label / Done-For-You Inquiry" : "【WorkAgent GEO 合作咨询】官网代改 / 白标机构合作")}`}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+            >
+              <Mail className="h-4 w-4" />
+              {isEn ? "Email Sylviacccyu@gmail.com" : "邮件异步洽谈 · Sylviacccyu@gmail.com"}
+            </a>
+            <a
+              href="https://github.com/sylvia-ccc/geopulse-studio"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
+            >
+              <Github className="h-4 w-4" />
+              {isEn ? "Star & Inspect MIT Source" : "Star & 查看开源源码"}
+            </a>
+          </div>
         </div>
       </section>
 
@@ -1071,6 +1139,9 @@ export default async function LandingPage({
             <Link href={isEn ? "/hub?lang=en" : "/hub"} className="hover:text-indigo-600">
               {isEn ? "Guides Hub" : "公开专栏"}
             </Link>
+            <a href="mailto:Sylviacccyu@gmail.com" className="font-semibold text-indigo-600 hover:underline">
+              Sylviacccyu@gmail.com
+            </a>
             <a href="/llms.txt" target="_blank" className="hover:text-indigo-600">
               llms.txt
             </a>

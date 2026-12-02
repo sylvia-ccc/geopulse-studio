@@ -13,6 +13,7 @@ import {
   Globe2,
   Loader2,
   Lock,
+  Mail,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -1068,8 +1069,8 @@ export function PublicAuditWidget({
               <p className="text-xs leading-relaxed text-slate-600">
                 {contactIntent === "agency_pilot"
                   ? locale === "en"
-                    ? "Leave your email below — we send the full PDF report immediately AND follow up with a 1-on-1 Done-For-You quote ($99 one-time setup or agency white-label plan)."
-                    : "留下邮箱立即生成专属完整 PDF 诊断报告，并由顾问 1 对 1 对接 ¥499 一次性官网 GEO 达标代部署（含 /llms.txt + JSON-LD + 指导上线 + 入榜认证）。"
+                    ? "Leave your email below — we send the full PDF report immediately and reply by email (Sylviacccyu@gmail.com) with an async Done-For-You quote ($99 one-time setup or agency white-label plan, no sales calls)."
+                    : "留下邮箱立即生成专属完整 PDF 诊断报告，并通过邮件（Sylviacccyu@gmail.com）异步交付 ¥499 一次性官网 GEO 达标代部署方案（含 /llms.txt + JSON-LD + 上线文档 + 入榜认证，无需加微信、无电话推销）。"
                   : locale === "en"
                     ? "Enter your email once — immediately open your printable PDF diagnosis report (with all issues, crawler matrix & fix snippets) and get a copy emailed to forward to your team."
                     : "输入常用邮箱（QQ / 163 / 企业邮箱均可），立即生成可一键保存为 PDF 的完整诊断书并自动发到邮箱，方便直接转发老板或研发 3 分钟改好。"}
@@ -1377,44 +1378,76 @@ export function PublicAuditWidget({
             );
           })()}
 
-          {/* Post-Audit Direct Pain-Point Conversion Card (zero credit jargon) */}
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300/80 bg-gradient-to-r from-emerald-50/80 via-white to-slate-50 px-5 py-4 sm:flex-row sm:items-center">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
-                <Sparkles className="h-3.5 w-3.5" />
-                {locale === "en"
-                  ? "Stop Losing AI Recommendations to Competitors"
-                  : "别把 AI 推荐位拱手让给竞争对手"}
+          {/* Post-Audit Direct Pain-Point Conversion Card (Self-Serve + Async Email Only, Zero 1v1 Chat) */}
+          {(() => {
+            const missingLabels: string[] = [];
+            if (!siteReport.checks.hasLlmsTxt) missingLabels.push("/llms.txt");
+            if (!siteReport.checks.hasJsonLd) missingLabels.push("JSON-LD");
+            if (!siteReport.checks.hasRobotsTxt) missingLabels.push("robots.txt");
+            if (!siteReport.checks.hasSitemapXml) missingLabels.push("sitemap.xml");
+            const blockedBots = siteReport.botPermissions
+              .filter((b) => !b.allowed)
+              .map((b) => b.bot);
+            const mailSubject =
+              locale === "en"
+                ? `[WorkAgent GEO] Async Remediation Request: ${siteReport.origin} (${siteReport.overallScore}/100)`
+                : `【WorkAgent GEO 官网代改/方案咨询】${siteReport.origin}（当前 ${siteReport.overallScore}/100 分）`;
+            const mailBody =
+              locale === "en"
+                ? `Hi WorkAgent GEO team,\n\nWebsite: ${siteReport.origin}\nCurrent GEO Score: ${siteReport.overallScore}/100 (Grade ${siteReport.grade})\nMissing signals: ${missingLabels.join(", ") || "None"}\nBlocked AI bots: ${blockedBots.join(", ") || "None"}\n\nPlease reply with an async fix quote or agency white-label details.`
+                : `你好，我刚刚在 WorkAgent GEO 完成了官网体检：\n\n- 官网地址：${siteReport.origin}\n- 当前得分：${siteReport.overallScore}/100（${siteReport.grade} 级）\n- 缺失项：${missingLabels.join("、") || "无"}\n- 被拦爬虫：${blockedBots.join("、") || "无"}\n\n我希望通过邮件了解 ¥499 一次性代改到 95+ 分 / 月度代发方案，请回复书面说明即可。`;
+            const mailtoHref = `mailto:Sylviacccyu@gmail.com?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}`;
+            return (
+              <div className="flex flex-col justify-between gap-4 rounded-2xl border-2 border-emerald-300/80 bg-gradient-to-r from-emerald-50/90 via-white to-indigo-50/60 px-5 py-4 sm:flex-row sm:items-center">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {locale === "en"
+                      ? "Self-Serve Checkout or Async Email — Zero Sales Calls"
+                      : siteReport.overallScore < 75
+                        ? `当前仅 ${siteReport.overallScore} 分 · 别把 AI 推荐位拱手让给同行`
+                        : "巩固高分优势 · 持续抢占 AI 推荐位"}
+                  </div>
+                  <div className="text-sm font-black text-slate-900">
+                    {locale === "en"
+                      ? `Lift ${siteReport.origin} to 95+ AI Readiness — Self-Serve or Async Email Delivery`
+                      : `帮 ${siteReport.origin} 48 小时直冲 95+ 分（自助下单或纯邮件异步对接）`}
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-600">
+                    {locale === "en"
+                      ? "Prefer hands-free execution without calls? Activate via Stripe or email Sylviacccyu@gmail.com with your report to receive a written fix package."
+                      : "无需加微信、无 1 对 1 电话推销：可直接扫码 ¥499 交给我们代写 /llms.txt + JSON-LD + 上线验收，或直接发邮件至 Sylviacccyu@gmail.com 获取书面整改报价。"}
+                  </p>
+                </div>
+                <div className="flex w-full shrink-0 flex-col gap-2 sm:w-64">
+                  {locale === "zh" ? (
+                    <ChinaPayCheckoutButton
+                      defaultSku="dfy_geo_95"
+                      defaultEmail={email}
+                      label="¥499 官网代改到 95+ 分（自助扫码）→"
+                      className="w-full !py-2.5 !text-xs"
+                    />
+                  ) : (
+                    <StripeCheckoutButton
+                      sku="credits_10"
+                      locale={locale}
+                      label="Start Today ($1 Trial) →"
+                      className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
+                    />
+                  )}
+                  <a
+                    href={mailtoHref}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-[11px] font-bold text-slate-800 transition hover:border-indigo-400 hover:bg-indigo-50/50 hover:text-indigo-700"
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                    {locale === "en"
+                      ? "Email Sylviacccyu@gmail.com"
+                      : "邮件异步咨询 · Sylviacccyu@gmail.com"}
+                  </a>
+                </div>
               </div>
-              <div className="text-sm font-black text-slate-900">
-                {locale === "en"
-                  ? `Get ${siteReport.origin} cited by ChatGPT & Perplexity — start for $1`
-                  : `让客户问 DeepSeek / 豆包 / ChatGPT 时，优先推荐 ${siteReport.origin}`}
-              </div>
-              <p className="text-xs text-slate-600">
-                {locale === "en"
-                  ? "Launch your first structured authority syndication today with instant Stripe activation."
-                  : "支持微信 / 支付宝扫码：¥7 尝鲜跑通首轮收录，或 ¥499 交给我们直接代部署到 95+ 分并入驻 200 强榜。"}
-              </p>
-            </div>
-            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-56">
-              {locale === "zh" ? (
-                <ChinaPayCheckoutButton
-                  defaultSku="dfy_geo_95"
-                  defaultEmail={email}
-                  label="微信 / 支付宝扫码开通 →"
-                  className="w-full !py-2.5 !text-xs"
-                />
-              ) : (
-                <StripeCheckoutButton
-                  sku="credits_10"
-                  locale={locale}
-                  label="Start Today ($1 Trial) →"
-                  className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
-                />
-              )}
-            </div>
-          </div>
+            );
+          })()}
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white">
             <span className="font-semibold">{copy.workspace}</span>

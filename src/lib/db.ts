@@ -1859,7 +1859,7 @@ export function dbHealthCheck(): boolean {
 
 const DEFAULT_SITE_SETTINGS: Omit<CommercialSiteSettings, "strictBilling"> = {
   brandTitle: "WorkAgent GEO",
-  contactWechatOrEmail: "商务/白标机构合作与收购洽谈：sylviacccyu@gmail.com 或 GitHub Issue",
+  contactWechatOrEmail: "商务/代改/白标机构合作（纯邮件异步对接，无推销）：Sylviacccyu@gmail.com",
   checkoutProUrl: "",
   checkoutEnterpriseUrl: "",
   checkoutCreditsUrl: "",

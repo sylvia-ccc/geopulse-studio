@@ -175,6 +175,79 @@ export function listCreditTransactions(userId: string, limit = 30): CreditTransa
 
 // ---------------- Platform Account Pool ----------------
 
+/**
+ * Value-aligned credit pricing floors for scarce high-authority official channels.
+ * Reflects daily anti-spam posting caps (e.g. Qiita 1/day, WeChat/DEV.to/Cnblogs 2/day)
+ * so official brand channels are never underpriced or abused as cheap spam conduits.
+ */
+export const RECOMMENDED_CHANNEL_CREDITS: Partial<Record<PlatformAccountType, number>> = {
+  wechat_official: 45,
+  qiita: 35,
+  github_pages: 30,
+  devto: 30,
+  hashnode: 30,
+  cnblogs: 25,
+  bluesky: 15,
+  telegraph: 15,
+  geo_network: 10,
+  mastodon: 10,
+  x_twitter: 10,
+  telegram: 8,
+  wechat_managed: 59,
+  zhihu_managed: 45,
+  xiaohongshu_managed: 39,
+  bundle_managed: 99,
+};
+
+/**
+ * Upgrades underpriced high-authority auto_api channels in SQLite to recommended floors.
+ * Never lowers custom higher prices; idempotent and safe to run on production upgrades.
+ */
+export function repriceUnderpricedAuthorityChannels(): Array<{
+  id: string;
+  name: string;
+  platformType: PlatformAccountType;
+  oldCost: number;
+  newCost: number;
+}> {
+  const db = getDb();
+  const rows = db
+    .prepare("SELECT id, name, platform_type, delivery_mode, credit_cost FROM platform_accounts WHERE enabled = 1")
+    .all() as Array<{
+    id: string;
+    name: string;
+    platform_type: string;
+    delivery_mode: string;
+    credit_cost: number;
+  }>;
+
+  const updated: Array<{
+    id: string;
+    name: string;
+    platformType: PlatformAccountType;
+    oldCost: number;
+    newCost: number;
+  }> = [];
+
+  for (const row of rows) {
+    const pType = row.platform_type as PlatformAccountType;
+    const floor = RECOMMENDED_CHANNEL_CREDITS[pType];
+    if (floor === undefined) continue;
+    const oldCost = Number(row.credit_cost || 0);
+    if (oldCost < floor) {
+      db.prepare("UPDATE platform_accounts SET credit_cost = ? WHERE id = ?").run(floor, row.id);
+      updated.push({
+        id: row.id,
+        name: row.name,
+        platformType: pType,
+        oldCost,
+        newCost: floor,
+      });
+    }
+  }
+  return updated;
+}
+
 export function listPlatformAccounts(includeDisabled = false): PlatformAccount[] {
   const sql = includeDisabled
     ? "SELECT * FROM platform_accounts ORDER BY sort_order ASC, created_at DESC"

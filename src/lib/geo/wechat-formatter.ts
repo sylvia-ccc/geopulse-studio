@@ -259,7 +259,7 @@ export function formatArticleForWechatHtml(params: {
         <p style="margin:0 0 10px 0;font-size:14px;font-weight:700;color:#34d399;letter-spacing:0.3px;">📌 ${brandDisplay} · 读者专属免费工具</p>
         <p style="margin:0 0 9px 0;font-size:13px;line-height:1.8;color:#e2e8f0;"><strong style="color:#ffffff;">① 30 秒免费测一测：你的网站会不会被 AI 收录（免注册）：</strong>点击文末左下角 <strong>「阅读原文」</strong>，或复制下方链接到浏览器打开，输入域名当场查看 DeepSeek / 豆包 / ChatGPT 抓取放行状态并解锁专属修复代码：<br/><span style="color:#93c5fd;">${auditEsc}</span></p>
         <p style="margin:0 0 9px 0;font-size:13px;line-height:1.8;color:#e2e8f0;"><strong style="color:#ffffff;">② 2026 跨行业 200 家头部企业 AI 收录实测总榜（20 大行业）：</strong>查看正浩 EcoFlow（100）、PingCAP（100）、花西子（97）、金蝶（94）、空中云汇（91）等完整行业实测：<br/><span style="color:#93c5fd;">${benchEsc}</span></p>
-        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.8;color:#fde68a;"><strong style="color:#fef08a;">③ 免费领《你家 vs 同行业第 1 名 GEO 差距诊断书》：</strong>在公众号后台直接回复你的 <strong>【官网域名】</strong>（或回复 <strong>「体检」</strong> / <strong>「GEO」</strong>），免费发送专属对比诊断与可直接上线的 /llms.txt 修复代码包；如需 1 对 1 官网代部署到 95+ 分或入榜认证，也可直接后台留言。</p>
+        <p style="margin:0 0 10px 0;font-size:13px;line-height:1.8;color:#fde68a;"><strong style="color:#fef08a;">③ 免费领《你家 vs 同行业第 1 名 GEO 差距诊断书》：</strong>在公众号后台回复你的 <strong>【官网域名】</strong>（或回复 <strong>「体检」</strong> / <strong>「GEO」</strong>）即可自动获取诊断入口与 /llms.txt 修复代码包；如需官网代部署到 95+ 分或入榜认证，直接发邮件至 <strong>Sylviacccyu@gmail.com</strong> 异步对接即可。</p>
         <p style="margin:0;padding-top:8px;border-top:1px solid #334155;font-size:12px;line-height:1.65;color:#94a3b8;">完整实测原文与结构化数据溯源（点击左下角「阅读原文」直达）：<br/>${urlEsc}</p>
       </section>`
     );
