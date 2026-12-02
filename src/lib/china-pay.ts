@@ -190,6 +190,9 @@ export function saveChinaPayQrImage(method: ChinaPayMethod, buf: Buffer): { ok: 
   fs.writeFileSync(targetPath, buf, { mode: 0o600 });
   setSiteVal(`china_pay_${method}_qr_ext`, detected.ext);
   setSiteVal(`china_pay_${method}_qr_updated_at`, new Date().toISOString());
+  if (getSiteVal("china_pay_enabled") === "") {
+    setSiteVal("china_pay_enabled", "1");
+  }
   return { ok: true, mime: detected.mime };
 }
 

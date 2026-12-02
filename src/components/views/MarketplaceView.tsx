@@ -75,6 +75,7 @@ export function MarketplaceView({
   const [copiedProof, setCopiedProof] = useState(false);
   const [stripeSkus, setStripeSkus] = useState<string[]>([]);
   const [starterPackClaimed, setStarterPackClaimed] = useState(false);
+  const [showAltTopup, setShowAltTopup] = useState(false);
 
   const loadMarketplace = useCallback(async () => {
     const [res, stripeRes] = await Promise.all([
@@ -255,101 +256,81 @@ export function MarketplaceView({
           </p>
         </div>
 
-        <div className="shrink-0 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur">
-          <div className="flex items-center justify-between gap-6">
+        <div className="w-full shrink-0 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur lg:w-80">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-indigo-200">
-                <Wallet className="h-3.5 w-3.5" />
-                我的发布积分余额
+              <div className="text-xs font-bold text-emerald-300">
+                让客户问 AI 时优先推荐你
               </div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="text-3xl font-black text-white">{credits}</span>
-                <span className="text-xs text-slate-300">积分</span>
+              <div className="mt-0.5 text-sm font-extrabold text-white">
+                {credits > 0 ? "账户已就绪 · 可立即发布" : "开通后立即开启多平台收录"}
               </div>
             </div>
-            <Coins className="h-8 w-8 text-amber-300" />
+            <Wallet className="h-6 w-6 shrink-0 text-emerald-300" />
           </div>
 
-          <form onSubmit={handleRedeemCredits} className="mt-3 flex items-center gap-2">
-            <input
-              value={redeemCode}
-              onChange={(e) => setRedeemCode(e.target.value)}
-              placeholder="请输入官方发放的积分充值码"
-              className="w-48 rounded-lg border border-white/20 bg-slate-900/70 px-2.5 py-1.5 font-mono text-[11px] uppercase text-white placeholder:text-slate-400 outline-none focus:border-emerald-400"
+          <div className="mt-3">
+            <ChinaPayCheckoutButton
+              defaultSku="pro_monthly"
+              label="微信 / 支付宝扫码立即开通"
+              className="w-full !bg-emerald-500 !py-2.5 !text-slate-950 hover:!bg-emerald-400"
+              onSuccess={(code) =>
+                onNotify(`扫码订单 ${code} 已提交，核销后将自动开通！`)
+              }
             />
-            <button
-              type="submit"
-              disabled={redeeming}
-              className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
-            >
-              {redeeming ? "..." : "充值"}
-            </button>
-          </form>
-          {(stripeSkus.includes("credits_10") ||
-            stripeSkus.includes("credits_100") ||
-            stripeSkus.includes("credits_300") ||
-            stripeSkus.includes("credits_1000")) && (
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {stripeSkus.includes("credits_10") &&
-                (starterPackClaimed ? (
-                  <div className="flex items-center rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200">
-                    ✓ $1 体验包已领取（限1次）
-                  </div>
-                ) : (
-                  <div className="min-w-32 flex-1">
-                    <StripeCheckoutButton
-                      sku="credits_10"
-                      label="$1 新手体验包 (+10 · 限1次)"
-                      onError={(m) => onNotify(m, "error")}
-                      className="!py-1.5 !text-[11px] bg-emerald-500 text-slate-950 hover:bg-emerald-400"
-                    />
-                  </div>
-                ))}
-              {stripeSkus.includes("credits_100") && (
-                <div className="min-w-24 flex-1">
-                  <StripeCheckoutButton
-                    sku="credits_100"
-                    label="+100 积分 ($29)"
-                    onError={(m) => onNotify(m, "error")}
-                    className="!py-1.5 !text-[11px] bg-indigo-500 text-white hover:bg-indigo-400"
-                  />
-                </div>
-              )}
-              {stripeSkus.includes("credits_300") && (
-                <div className="min-w-24 flex-1">
-                  <StripeCheckoutButton
-                    sku="credits_300"
-                    label="+300 积分 ($79)"
-                    onError={(m) => onNotify(m, "error")}
-                    className="!py-1.5 !text-[11px] bg-amber-400 text-slate-950 hover:bg-amber-300"
-                  />
-                </div>
-              )}
-              {stripeSkus.includes("credits_1000") && (
-                <div className="min-w-24 flex-1">
-                  <StripeCheckoutButton
-                    sku="credits_1000"
-                    label="+1000 积分 ($249)"
-                    onError={(m) => onNotify(m, "error")}
-                    className="!py-1.5 !text-[11px] bg-emerald-400 text-slate-950 hover:bg-emerald-300"
-                  />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAltTopup((v) => !v)}
+            className="mt-2.5 w-full text-center text-[11px] font-medium text-slate-300 hover:text-white"
+          >
+            {showAltTopup ? "收起其他方式 ▴" : "有激活码 / 使用海外信用卡支付 ▾"}
+          </button>
+
+          {showAltTopup && (
+            <div className="mt-2.5 space-y-2.5 border-t border-white/15 pt-2.5">
+              <form onSubmit={handleRedeemCredits} className="flex items-center gap-2">
+                <input
+                  value={redeemCode}
+                  onChange={(e) => setRedeemCode(e.target.value)}
+                  placeholder="输入激活码"
+                  className="min-w-0 flex-1 rounded-lg border border-white/20 bg-slate-900/70 px-2.5 py-1.5 font-mono text-[11px] uppercase text-white placeholder:text-slate-400 outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={redeeming}
+                  className="rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100 disabled:opacity-60"
+                >
+                  {redeeming ? "..." : "兑换"}
+                </button>
+              </form>
+              {stripeSkus.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {stripeSkus.includes("credits_10") && !starterPackClaimed && (
+                    <div className="min-w-28 flex-1">
+                      <StripeCheckoutButton
+                        sku="credits_10"
+                        label="$1 尝鲜体验"
+                        onError={(m) => onNotify(m, "error")}
+                        className="!py-1.5 !text-[11px] bg-white/15 text-white hover:bg-white/25"
+                      />
+                    </div>
+                  )}
+                  {stripeSkus.includes("pro_monthly") && (
+                    <div className="min-w-28 flex-1">
+                      <StripeCheckoutButton
+                        sku="pro_monthly"
+                        label="Stripe Pro ($39)"
+                        onError={(m) => onNotify(m, "error")}
+                        className="!py-1.5 !text-[11px] bg-indigo-500 text-white hover:bg-indigo-400"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           )}
-          <div className="mt-2.5">
-            <ChinaPayCheckoutButton
-              defaultSku="credits_100"
-              label="微信 / 支付宝扫码买积分（人民币）"
-              className="w-full !border-emerald-400/40 !bg-emerald-500/20 !text-emerald-200 hover:!bg-emerald-500/30"
-              onSuccess={(code) =>
-                onNotify(`扫码订单 ${code} 已提交，核销后积分将自动到账！`)
-              }
-            />
-          </div>
-          <p className="mt-2 text-[10px] leading-relaxed text-slate-300">
-            国内无外币信用卡？支持微信/支付宝扫码购买或联系管理员购官方积分卡密，核销后秒到账。
-          </p>
         </div>
       </div>
 

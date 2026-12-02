@@ -25,6 +25,7 @@ import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
 import type { IndustryPkComparison } from "@/lib/geo/industry-pk";
 import { buildBadgeEmbedSnippets } from "@/lib/geo/badge";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
+import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { buildAuditSocialPack } from "@/lib/geo/social-pack";
 import { extractReferrerHost } from "@/lib/attribution";
 
@@ -1291,37 +1292,42 @@ export function PublicAuditWidget({
             );
           })()}
 
-          {/* Post-Audit Peak-Intent $1 Starter Pack Conversion Card */}
-          <div className="flex flex-col justify-between gap-3 rounded-xl border-2 border-emerald-400/70 bg-gradient-to-r from-emerald-50 via-white to-indigo-50 px-4 py-3.5 sm:flex-row sm:items-center">
-            <div className="space-y-0.5">
+          {/* Post-Audit Direct Pain-Point Conversion Card (zero credit jargon) */}
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-emerald-300/80 bg-gradient-to-r from-emerald-50/80 via-white to-slate-50 px-5 py-4 sm:flex-row sm:items-center">
+            <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
                 <Sparkles className="h-3.5 w-3.5" />
                 {locale === "en"
-                  ? "New Account Offer · Limit 1 per Account"
-                  : "体检专属加速 · 新账号限购 1 次"}
+                  ? "Stop Losing AI Recommendations to Competitors"
+                  : "别把 AI 推荐位拱手让给竞争对手"}
               </div>
               <div className="text-sm font-black text-slate-900">
                 {locale === "en"
-                  ? `Boost ${siteReport.origin} AI citations for $1 (10 Publishing Credits)`
-                  : `仅需 $1 领取新手体验包（+10 积分），立即为 ${siteReport.origin} 铺设外部高权 AI 引用`}
+                  ? `Get ${siteReport.origin} cited by ChatGPT & Perplexity — start for $1`
+                  : `让客户问 DeepSeek / 豆包 / ChatGPT 时，优先推荐 ${siteReport.origin}`}
               </div>
-              <p className="text-[11px] text-slate-600">
+              <p className="text-xs text-slate-600">
                 {locale === "en"
-                  ? "Auto-creates your account if new, then credits +10 instantly via Stripe Webhook so you can syndicate authority articles today."
-                  : "未注册将自动建号并直达 Stripe，付款秒到账 +10 积分，可立刻体验全球公开渠道官方 API 分发。"}
+                  ? "Launch your first structured authority syndication today with instant Stripe activation."
+                  : "支持微信 / 支付宝扫码：¥7 尝鲜跑通首轮收录，或 ¥499 交给我们直接代部署到 95+ 分并入驻 200 强榜。"}
               </p>
             </div>
-            <div className="w-full shrink-0 sm:w-56">
-              <StripeCheckoutButton
-                sku="credits_10"
-                locale={locale}
-                label={
-                  locale === "en"
-                    ? "Claim $1 Starter Pack (+10) →"
-                    : "领取 $1 新手体验包 (+10) →"
-                }
-                className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
-              />
+            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-56">
+              {locale === "zh" ? (
+                <ChinaPayCheckoutButton
+                  defaultSku="dfy_geo_95"
+                  defaultEmail={email}
+                  label="微信 / 支付宝扫码开通 →"
+                  className="w-full !py-2.5 !text-xs"
+                />
+              ) : (
+                <StripeCheckoutButton
+                  sku="credits_10"
+                  locale={locale}
+                  label="Start Today ($1 Trial) →"
+                  className="!py-2 !text-xs bg-emerald-600 text-white hover:bg-emerald-700"
+                />
+              )}
             </div>
           </div>
 

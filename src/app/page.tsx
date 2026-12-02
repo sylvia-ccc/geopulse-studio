@@ -776,124 +776,57 @@ export default async function LandingPage({
           })}
         </div>
 
-        {/* Transparent Credit Rules Strip */}
-        <div className="mt-8 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-900">
-              {isEn ? "Transparent Credit Pricing Rules" : "对外积分规则一览 · 明码标价"}
-            </h3>
-            <span className="text-xs text-slate-500">
+        {/* Direct Pain-Point Conversion Bar (zero credit jargon) */}
+        <div className="mt-8 flex flex-col items-start justify-between gap-5 rounded-3xl border border-emerald-200 bg-gradient-to-r from-emerald-50/70 via-white to-slate-50 p-6 shadow-xs md:flex-row md:items-center">
+          <div className="max-w-2xl space-y-1.5">
+            <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
               {isEn
-                ? "New accounts start with +6 free credits (3 LLM drafts) · $1 Starter Pack = 10 credits ($0.10/credit)"
-                : "新用户免费注册送 6 积分（够试写 3 篇行业大模型精写）· 新手体验包 $1 = 10 积分（约 ¥7）"}
+                ? "Fastest Way to Win AI Recommendations"
+                : "不想研究技术配置？直接拿结果"}
             </span>
-          </div>
-          <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-              <div className="font-semibold text-slate-900">
-                {isEn ? "30s Site Audit + Fix Kit" : "官网 30 秒体检 + 修复包"}
-              </div>
-              <div className="mt-1 text-sm font-bold text-emerald-700">
-                {isEn ? "Free (No Login)" : "免费 · 免注册"}
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {isEn ? "6 AI bots check + email code kit" : "6 大 AI 爬虫体检与邮件代码包"}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-              <div className="font-semibold text-slate-900">
-                {isEn ? "0-Token Structured Draft" : "0-Token 行业结构化写文"}
-              </div>
-              <div className="mt-1 text-sm font-bold text-slate-900">
-                {isEn ? "0 Credits (Sign Up)" : "0 积分 · 注册即用"}
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {isEn ? "6 industries auto-matched + /p/ hosting" : "6 大行业自动匹配 + 公开专栏托管"}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-              <div className="font-semibold text-slate-900">
-                {isEn ? "Managed LLM Deep Draft" : "平台托管大模型精写"}
-              </div>
-              <div className="mt-1 text-sm font-bold text-indigo-700">
-                {isEn ? "2 Credits / Article" : "2 积分 / 篇"}
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {isEn ? "No API key needed · 100% auto-refund on error" : "免配 Key · 失败自动 100% 退还积分"}
-              </p>
-            </div>
-            <div className="rounded-xl border border-slate-200/80 bg-white p-3.5">
-              <div className="font-semibold text-slate-900">
-                {isEn ? "9-Channel Official API Blast" : "9 平台官方 API 自动外发"}
-              </div>
-              <div className="mt-1 text-sm font-bold text-slate-900">
-                {isEn ? "1–2 Credits / Channel" : "1–2 积分 / 渠道"}
-              </div>
-              <p className="mt-1 text-[11px] text-slate-500">
-                {isEn ? "Or bring your own API key (0 credits)" : "自带官方凭证或大模型 Key 均 0 积分"}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* $1 New-User Starter Pack (Limit 1 per Account) */}
-        {stripeAvail.availableSkus.includes("credits_10") && (
-          <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border-2 border-emerald-400/70 bg-gradient-to-r from-emerald-50 via-white to-indigo-50 p-6 shadow-xs md:flex-row md:items-center">
-            <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-3 py-0.5 text-[11px] font-bold text-emerald-800">
-                {isEn ? "New Account Offer · Limit 1 per Account" : "新用户专属 · 每账号限购 1 次"}
-              </div>
-              <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                <h3 className="text-lg font-black text-slate-900">
-                  {isEn
-                    ? "$1 Starter Trial Pack — 10 Publishing Credits"
-                    : "$1 新手体验包 — 10 积分一次性充值"}
-                </h3>
-                <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
-                  $1 USD · {isEn ? "One-time" : "限购 1 次"}
-                </span>
-              </div>
-              <p className="mt-1 text-sm text-slate-600">
-                {isEn
-                  ? "Experience live official-API multi-channel syndication and instant Stripe credit fulfillment for just $1 before upgrading to Pro or larger credit packs."
-                  : "仅需 $1 即可实测全链路多渠道官方 API 自动分发与 Stripe 实时到账（登录免费账号后可领 1 次），满意后再升级 Pro 或更大积分包。"}
-              </p>
-            </div>
-            <div className="w-full shrink-0 md:w-64">
-              <StripeCheckoutButton
-                sku="credits_10"
-                locale={isEn ? "en" : "zh"}
-                label={
-                  isEn
-                    ? "Claim $1 Starter Pack (+10 Credits) →"
-                    : "领取 $1 新手体验包 (+10 积分) →"
-                }
-                className="bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Domestic CN WeChat / Alipay Credit-Code Purchase Strip */}
-        <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-xs text-slate-600 md:flex-row md:items-center">
-          <div>
-            <div className="font-bold text-slate-900">
+            <h3 className="text-lg font-black text-slate-900">
               {isEn
-                ? "Need local invoicing, WeChat Pay / Alipay, or bulk team credit codes?"
-                : "国内用户没有外币信用卡？支持微信 / 支付宝购积分卡密，自助秒到账"}
-            </div>
-            <p className="mt-0.5 text-slate-500">
+                ? "Stop letting AI recommend your competitors — launch in 5 minutes"
+                : "别把 DeepSeek / 豆包 / ChatGPT 的推荐位让给竞争对手"}
+            </h3>
+            <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
               {isEn
-                ? `Contact ${siteConfig.contactWechatOrEmail} for instant activation or credit codes, then redeem inside your workspace.`
-                : `联系 ${siteConfig.contactWechatOrEmail} 获取官方充值卡密（支持 ¥7 体验 10 积分 / ¥199 得 100 积分），登录工作台后在「发码兑换」框输入立即到账。`}
+                ? "Start with a $1 live trial or upgrade straight to Pro. Zero setup friction, instant activation."
+                : "支持微信 / 支付宝直接扫码：¥7 尝鲜跑通首轮 AI 收录，或 ¥499 交给我们一次性代部署官网到 95+ 分并免费入驻 200+ 行业权威榜。"}
             </p>
           </div>
-          <Link
-            href="/login?mode=register&next=%2Fapp%3Ftab%3Dmarketplace"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 font-semibold text-slate-800 hover:bg-slate-100"
-          >
-            {isEn ? "Redeem Code in Workspace →" : "去工作台兑换卡密 →"}
-          </Link>
+          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-64">
+            {isEn ? (
+              stripeAvail.availableSkus.includes("credits_10") ? (
+                <StripeCheckoutButton
+                  sku="credits_10"
+                  locale="en"
+                  label="Start $1 Live Trial →"
+                  className="bg-emerald-600 text-white shadow-sm hover:bg-emerald-700"
+                />
+              ) : (
+                <Link
+                  href="/login?mode=register&lang=en"
+                  className="block w-full rounded-xl bg-emerald-600 py-2.5 text-center text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  Start Free Trial →
+                </Link>
+              )
+            ) : (
+              <>
+                <ChinaPayCheckoutButton
+                  defaultSku="dfy_geo_95"
+                  label="微信 / 支付宝扫码立即开通 →"
+                  className="w-full py-3 text-xs"
+                />
+                <ChinaPayCheckoutButton
+                  defaultSku="credits_10"
+                  label="先花 ¥7 首单尝鲜体验"
+                  className="w-full !border !border-slate-300 !bg-white !text-slate-800 hover:!bg-slate-50"
+                />
+              </>
+            )}
+          </div>
         </div>
 
         {/* Commercial Contact & Acquisition Banner */}
