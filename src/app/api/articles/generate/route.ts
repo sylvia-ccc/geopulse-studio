@@ -12,8 +12,15 @@ import {
 import { generateGeoArticle } from "@/lib/geo/generator";
 import { auditGeoContent } from "@/lib/geo/scorer";
 import { blendEngineWeights, normalizeWeights } from "@/lib/geo/weights";
-import { getManagedLlmRuntimeConfig, recordManagedLlmUsage } from "@/lib/managed-llm";
+import {
+  acquireManagedLlmUserLock,
+  checkManagedLlmGuardrails,
+  getManagedLlmRuntimeConfig,
+  recordManagedLlmUsage,
+  releaseManagedLlmUserLock,
+} from "@/lib/managed-llm";
 import { adjustUserCredits } from "@/lib/marketplace";
+import { assertSafeExternalUrl } from "@/lib/ssrf";
 import type { AIEngineId, WeightVector } from "@/types/geo";
 
 const generateSchema = z.object({
@@ -110,6 +117,7 @@ export async function POST(req: NextRequest) {
     let chargedTxId = "";
     let managedModelName = "";
     let managedProviderName = "";
+    let acquiredManagedLock = false;
 
     if (resolvedMode === "byok") {
       if (!hasOwnByokKey) {
@@ -117,6 +125,16 @@ export async function POST(req: NextRequest) {
           { error: "尚未在设置页配置您自己的大模型 API Key，请先配置或改用 0-Token 精写 / 平台托管精写" },
           { status: 400 }
         );
+      }
+      if (user.llmBaseUrl) {
+        try {
+          assertSafeExternalUrl(user.llmBaseUrl);
+        } catch (err) {
+          return NextResponse.json(
+            { error: err instanceof Error ? err.message : "自定义大模型接口地址不合法" },
+            { status: 400 }
+          );
+        }
       }
       llmUserOverride = user;
       preferBuiltinEffective = false;
@@ -137,6 +155,25 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
+      try {
+        assertSafeExternalUrl(managed.baseUrl);
+      } catch (err) {
+        return NextResponse.json(
+          { error: err instanceof Error ? err.message : "平台托管大模型接口地址不合法" },
+          { status: 400 }
+        );
+      }
+      const guard = checkManagedLlmGuardrails(user, managed);
+      if (!guard.allowed) {
+        return NextResponse.json({ error: guard.error }, { status: guard.status });
+      }
+      if (!acquireManagedLlmUserLock(user.id)) {
+        return NextResponse.json(
+          { error: "您当前已有 1 篇托管精写正在生成中，请等待本篇完成后再继续（防止重复扣分）" },
+          { status: 429 }
+        );
+      }
+      acquiredManagedLock = true;
       managedModelName = managed.model;
       managedProviderName = managed.provider;
       const chargeCost = isSuperAdminUser(user) ? 0 : managed.creditCost;
@@ -148,6 +185,8 @@ export async function POST(req: NextRequest) {
           refId: "managed_llm_generate",
         });
         if (!deduct.ok) {
+          releaseManagedLlmUserLock(user.id);
+          acquiredManagedLock = false;
           return NextResponse.json(
             {
               error: `积分余额不足（当前 ${user.creditsBalance ?? 0} 积分，平台托管精写需 ${chargeCost} 积分/篇），请先前往设置/代发页充值积分或切回 0-Token 免费精写`,
@@ -200,6 +239,10 @@ export async function POST(req: NextRequest) {
         });
       }
       throw genErr;
+    } finally {
+      if (acquiredManagedLock) {
+        releaseManagedLlmUserLock(user.id);
+      }
     }
 
     // Strict protection: if user paid credits for managed LLM but upstream failed/degraded to builtin,

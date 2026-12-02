@@ -827,8 +827,9 @@ ${industry.llmDomainPrompt}
   try {
     const baseUrl = effectiveLlm.baseUrl;
     const model = effectiveLlm.model;
+    const endpoint = `${baseUrl}/chat/completions`;
 
-    const res = await fetch(`${baseUrl}/chat/completions`, {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -837,6 +838,7 @@ ${industry.llmDomainPrompt}
       body: JSON.stringify({
         model,
         temperature: 0.4,
+        max_tokens: 4096,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },

@@ -125,18 +125,35 @@ export function adjustUserCredits(params: {
   if (!user) return { ok: false, error: "用户不存在" };
 
   const current = user.creditsBalance ?? 0;
-  const next = current + params.delta;
-  if (next < 0) {
-    return {
-      ok: false,
-      error: `发布积分不足（当前余额 ${current} 积分，需要 ${Math.abs(params.delta)} 积分），请先兑换积分充值卡密`,
-    };
-  }
-
   const now = new Date().toISOString();
   const txId = newId("ctx");
   const db = getDb();
-  db.prepare("UPDATE users SET credits_balance = ? WHERE id = ?").run(next, params.userId);
+
+  // Atomic SQLite conditional update prevents concurrent double-spend race conditions
+  const updateRes =
+    params.delta < 0
+      ? db
+          .prepare(
+            "UPDATE users SET credits_balance = credits_balance + ? WHERE id = ? AND credits_balance + ? >= 0"
+          )
+          .run(params.delta, params.userId, params.delta)
+      : db
+          .prepare("UPDATE users SET credits_balance = credits_balance + ? WHERE id = ?")
+          .run(params.delta, params.userId);
+
+  if (!Number(updateRes.changes || 0)) {
+    const latestBal = findUserById(params.userId)?.creditsBalance ?? current;
+    return {
+      ok: false,
+      error: `发布积分不足（当前余额 ${latestBal} 积分，需要 ${Math.abs(params.delta)} 积分），请先充值积分或兑换卡密`,
+    };
+  }
+
+  const balRow = db
+    .prepare("SELECT credits_balance FROM users WHERE id = ?")
+    .get(params.userId) as { credits_balance?: number } | undefined;
+  const next = Number(balRow?.credits_balance ?? current + params.delta);
+
   db.prepare(
     `INSERT INTO credit_transactions (id, user_id, delta, balance_after, reason, ref_id, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`

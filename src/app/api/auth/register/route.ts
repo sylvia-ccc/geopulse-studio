@@ -10,6 +10,28 @@ import {
 } from "@/lib/auth";
 import { applyReferralOnRegistration, ensureUserReferralCode } from "@/lib/referrals";
 import { claimPendingPaymentCodesForUser } from "@/lib/payment-webhooks";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  "mailinator.com",
+  "guerrillamail.com",
+  "guerrillamail.org",
+  "sharklasers.com",
+  "10minutemail.com",
+  "10minutemail.net",
+  "tempmail.com",
+  "temp-mail.org",
+  "yopmail.com",
+  "trashmail.com",
+  "dispostable.com",
+  "maildrop.cc",
+  "getnada.com",
+  "mohmal.com",
+  "fakeinbox.com",
+  "throwawaymail.com",
+  "linshiyouxiang.net",
+  "bccto.me",
+]);
 
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
@@ -33,6 +55,27 @@ export async function POST(req: NextRequest) {
     const email = parsed.data.email.trim().toLowerCase();
     if (email === DEMO_EMAIL || email === process.env.ADMIN_EMAIL?.trim().toLowerCase()) {
       return NextResponse.json({ error: "此邮箱不可用于公开注册" }, { status: 403 });
+    }
+    const emailDomain = email.split("@")[1] || "";
+    if (DISPOSABLE_EMAIL_DOMAINS.has(emailDomain)) {
+      return NextResponse.json(
+        { error: "请使用常用个人或企业邮箱注册（暂不支持一次性临时邮箱）" },
+        { status: 400 }
+      );
+    }
+    if (process.env.NODE_ENV !== "test") {
+      const ip = getClientIp(req.headers);
+      const rl = checkRateLimit({
+        key: `auth-register-ip:${ip}`,
+        limit: 3,
+        windowMs: 24 * 60 * 60_000,
+      });
+      if (!rl.allowed) {
+        return NextResponse.json(
+          { error: "当前网络今日注册账号数已达上限（3 个/天），请明日再试或直接登录已有账号" },
+          { status: 429 }
+        );
+      }
     }
     // Validate deployment configuration before creating an account.
     getSessionSecret();
