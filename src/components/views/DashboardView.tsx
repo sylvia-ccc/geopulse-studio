@@ -38,6 +38,9 @@ interface Props {
   quota: PlanQuota;
   locale?: "en" | "zh";
   referral?: ReferralSummary | null;
+  creditsBalance?: number;
+  managedLlmEnabled?: boolean;
+  isAdmin?: boolean;
   usage: {
     brandsCount: number;
     articlesTotal: number;
@@ -60,6 +63,9 @@ export function DashboardView({
   quota,
   locale = "zh",
   referral,
+  creditsBalance = 0,
+  managedLlmEnabled = false,
+  isAdmin = false,
   usage,
   onNavigate,
   onRefresh,
@@ -69,6 +75,17 @@ export function DashboardView({
   const [growth, setGrowth] = useState<DashboardGrowthPayload | null>(null);
   const [loadingGrowth, setLoadingGrowth] = useState(true);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
+
+  // P1: 60-Second New-User Quickstart Wizard state (for brands.length === 0)
+  const [qsUrl, setQsUrl] = useState("");
+  const [qsName, setQsName] = useState("");
+  const [qsOneLiner, setQsOneLiner] = useState("");
+  const [qsBusy, setQsBusy] = useState(false);
+  const [qsStep, setQsStep] = useState<"brand" | "done">("brand");
+  const [qsPublishedUrl, setQsPublishedUrl] = useState("");
+  const [qsPublishedTitle, setQsPublishedTitle] = useState("");
+  const [qsError, setQsError] = useState("");
+  const [publishingDraftId, setPublishingDraftId] = useState<string | null>(null);
 
   const loadGrowth = useCallback(async () => {
     setLoadingGrowth(true);
@@ -91,7 +108,186 @@ export function DashboardView({
     await Promise.all([loadGrowth(), onRefresh?.()]);
   };
 
-  const avgByEngine = AI_ENGINE_LIST.map((engine) => {
+  const handleQuickstartLaunch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setQsError("");
+    const rawUrl = qsUrl.trim();
+    const rawName = qsName.trim();
+    const rawOneLiner = qsOneLiner.trim();
+    if (!rawUrl && (!rawName || rawOneLiner.length < 4)) {
+      setQsError(
+        isEn
+          ? "Paste your website URL, or enter a company name + 1-line description."
+          : "请先粘贴贵司官网网址，或填写公司名 + 一句话主营业务介绍。"
+      );
+      return;
+    }
+
+    setQsBusy(true);
+    try {
+      let brandPayload: Record<string, unknown> = {
+        name: rawName || "My Brand",
+        companyName: rawName || "My Brand",
+        productName: rawName || "My Product",
+        category: isEn ? "B2B Software / Services" : "企业服务与产品",
+        oneLiner: rawOneLiner || (isEn ? "Core products and solutions" : "核心产品与行业解决方案"),
+        targetAudience: isEn ? "B2B buyers and decision makers" : "企业采购与行业目标客户",
+        coreAdvantages: [],
+        proofPoints: [],
+        pricingInfo: "",
+        competitors: [],
+        websiteUrl: "",
+        regionFocus: isEn ? "Global" : "CN",
+      };
+
+      if (rawUrl) {
+        const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+        brandPayload.websiteUrl = normalizedUrl;
+        try {
+          const ingestRes = await fetch("/api/brands/ingest", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: normalizedUrl }),
+          });
+          if (ingestRes.ok) {
+            const ingestData = await ingestRes.json();
+            const d = ingestData.draft;
+            if (d) {
+              brandPayload = {
+                name: rawName || d.name || "My Brand",
+                companyName: rawName || d.companyName || d.name || "My Brand",
+                productName: d.productName || rawName || d.name || "My Product",
+                category: d.category || (isEn ? "B2B Software / Services" : "企业服务"),
+                oneLiner: rawOneLiner || d.oneLiner || (isEn ? `${d.name} solutions` : `${d.name}核心产品与服务`),
+                targetAudience: d.targetAudience || (isEn ? "B2B buyers" : "目标企业客户"),
+                coreAdvantages: Array.isArray(d.coreAdvantages) ? d.coreAdvantages : [],
+                proofPoints: Array.isArray(d.proofPoints) ? d.proofPoints : [],
+                pricingInfo: d.pricingInfo || "",
+                competitors: Array.isArray(d.competitors) ? d.competitors : [],
+                websiteUrl: d.websiteUrl || normalizedUrl,
+                regionFocus: isEn ? "Global" : "CN",
+              };
+            }
+          } else if (!rawName) {
+            const host = new URL(normalizedUrl).hostname.replace(/^www\./i, "").split(".")[0] || "My Brand";
+            brandPayload.name = host;
+            brandPayload.companyName = host;
+            brandPayload.productName = host;
+            brandPayload.oneLiner = isEn
+              ? `${host} official products, pricing & buyer guide`
+              : `${host} 官网核心产品、服务优势与客户选型指南`;
+          }
+        } catch {
+          if (!rawName) {
+            const fallbackHost = normalizedUrl.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[./]/)[0] || "My Brand";
+            brandPayload.name = fallbackHost;
+            brandPayload.companyName = fallbackHost;
+            brandPayload.productName = fallbackHost;
+          }
+        }
+      }
+
+      // 1. Create Brand Profile
+      const createRes = await fetch("/api/brands", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(brandPayload),
+      });
+      const createJson = await createRes.json();
+      if (!createRes.ok) {
+        throw new Error(createJson.error || (isEn ? "Failed to create brand" : "品牌建档失败"));
+      }
+      const createdBrandId = String(createJson.brand?.id || "");
+      if (!createdBrandId) {
+        throw new Error(isEn ? "Brand creation returned no ID" : "品牌创建未返回有效 ID");
+      }
+
+      // 2. Immediately generate & auto-publish 1st GEO page free to /p/ + /llms.txt
+      const useManaged = managedLlmEnabled && creditsBalance >= 2;
+      const genRes = await fetch("/api/articles/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          brandId: createdBrandId,
+          archetype: "comparison_matrix",
+          targetEngines: isEn
+            ? ["chatgpt", "perplexity", "gemini"]
+            : ["doubao", "deepseek", "chatgpt"],
+          outputLanguage: isEn ? "en" : "zh",
+          writingMode: useManaged ? "managed_llm" : "builtin",
+          preferBuiltin: !useManaged,
+          autoPublish: true,
+        }),
+      });
+      const genJson = await genRes.json();
+      if (!genRes.ok) {
+        // Brand is created even if article generation hit a limit — still refresh & guide user
+        await handleRefreshAll();
+        onNotify?.(
+          isEn
+            ? "Brand profile created! Opening Studio to write your first article."
+            : "品牌档案已建好！正在带您进入写文工作台。"
+        );
+        onNavigate("studio", undefined, createdBrandId);
+        return;
+      }
+
+      const slug = genJson.article?.slug ? `/p/${genJson.article.slug}` : "/hub";
+      setQsPublishedUrl(slug);
+      setQsPublishedTitle(String(genJson.article?.title || ""));
+      setQsStep("done");
+      onNotify?.(
+        isEn
+          ? "Your first GEO page is live and indexed into /llms.txt!"
+          : "恭喜！您的第 1 篇 GEO 专栏已免费上线并写入 /llms.txt！"
+      );
+      await handleRefreshAll();
+    } catch (err) {
+      setQsError(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? "Quickstart failed. Please try again."
+            : "极速上线失败，请检查输入后重试。"
+      );
+    } finally {
+      setQsBusy(false);
+    }
+  };
+
+  const handlePublishFirstDraft = async (articleId: string) => {
+    setPublishingDraftId(articleId);
+    try {
+      const res = await fetch(`/api/articles/${articleId}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "publish_hub" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || (isEn ? "Publish failed" : "上线失败"));
+      onNotify?.(
+        isEn
+          ? "Published free to /p/ & /llms.txt! AI crawlers can now discover your page."
+          : "已免费上线至 /p/ 专栏并同步 /llms.txt，AI 爬虫即将开始抓取！"
+      );
+      await handleRefreshAll();
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : isEn ? "Publish failed" : "上线失败",
+        "error"
+      );
+    } finally {
+      setPublishingDraftId(null);
+    }
+  };
+
+  const firstDraft = articles.find((a) => a.status === "draft") || null;
+
+  const displayedEngines = isEn
+    ? AI_ENGINE_LIST.filter((e) => e.region === "Global")
+    : AI_ENGINE_LIST;
+
+  const avgByEngine = displayedEngines.map((engine) => {
     const score =
       articles.length > 0
         ? Math.round(
@@ -145,6 +341,230 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
+      {/* P1: 60-Second New-User Quickstart Wizard + Real Platform Crawler Proof Preview */}
+      {!isAdmin && (brands.length === 0 || qsStep === "done") && (
+        <section className="grid gap-5 rounded-3xl border-2 border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-emerald-50/70 p-6 shadow-sm lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-7">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-extrabold text-white">
+              <Sparkles className="h-3.5 w-3.5" />
+              {isEn
+                ? "60-Second Quickstart · Launch Your 1st AI-Indexed Page Free"
+                : "60 秒新手极速上手 · 免费上线你的第 1 篇 AI 收录页"}
+            </div>
+            {qsStep === "done" && qsPublishedUrl ? (
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-5">
+                <div className="flex items-center gap-2 text-sm font-black text-emerald-900">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                  {isEn
+                    ? "Your 1st GEO page is LIVE & indexed in /llms.txt!"
+                    : "太棒了！您的第 1 篇 GEO 专栏已成功上线并写入 /llms.txt！"}
+                </div>
+                {qsPublishedTitle && (
+                  <p className="text-xs font-bold text-slate-800">{qsPublishedTitle}</p>
+                )}
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <a
+                    href={qsPublishedUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+                  >
+                    {isEn ? "Open Live Page" : "立即查看公开专栏页"}
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("marketplace")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-extrabold text-white hover:bg-slate-800"
+                  >
+                    <Rocket className="h-3.5 w-3.5 text-emerald-400" />
+                    {isEn ? "Syndicate to Global Channels →" : "去全平台高权分发放大收录 →"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h2 className="text-xl font-black tracking-tight text-slate-900">
+                    {isEn
+                      ? "Paste 1 URL — we build your brand fact card & publish your 1st /llms.txt page"
+                      : "只需填 1 个官网网址，60 秒自动建档 + 写好并免费上线第 1 篇 AI 收录页"}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    {isEn
+                      ? `Your current balance: ${creditsBalance} credits (${managedLlmEnabled && creditsBalance >= 2 ? "will use Managed AI LLM" : "0-credit structured engine ready"}). Publishing to /p/ & /llms.txt is always 0 credits.`
+                      : `当前余额 ${creditsBalance} 积分（${managedLlmEnabled && creditsBalance >= 2 ? "自动优先托管大模型精写 · 2 积分" : "自动使用 0-Token 结构化引擎免费生成"}），上线至公开专栏与 /llms.txt 永久 0 积分免费。`}
+                  </p>
+                </div>
+                <form onSubmit={handleQuickstartLaunch} className="space-y-2.5">
+                  <div className="relative">
+                    <Globe2 className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={qsUrl}
+                      onChange={(e) => {
+                        setQsUrl(e.target.value);
+                        if (qsError) setQsError("");
+                      }}
+                      placeholder={
+                        isEn
+                          ? "Paste your company website (e.g. yourcompany.com)"
+                          : "粘贴贵司官网网址，例如 yourcompany.com（自动抓档，不用手动填长表单）"
+                      }
+                      className="w-full rounded-xl border-2 border-indigo-200 bg-white py-3 pl-10 pr-3.5 text-sm font-medium text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={qsName}
+                      onChange={(e) => setQsName(e.target.value)}
+                      placeholder={isEn ? "Company / Brand name (optional)" : "品牌简称（选填，不填自动提取）"}
+                      className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                    <input
+                      type="text"
+                      value={qsOneLiner}
+                      onChange={(e) => setQsOneLiner(e.target.value)}
+                      placeholder={isEn ? "1-line what you sell (optional)" : "一句话卖什么（选填，无官网时必填）"}
+                      className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  {qsError && (
+                    <p className="text-xs font-semibold text-rose-600">{qsError}</p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                    <button
+                      type="submit"
+                      disabled={qsBusy}
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-5 py-3 text-xs font-extrabold text-white shadow-md transition hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-60"
+                    >
+                      {qsBusy ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Rocket className="h-4 w-4" />
+                      )}
+                      {qsBusy
+                        ? isEn
+                          ? "Ingesting site & publishing your 1st GEO page…"
+                          : "正在抓取建档并免费上线第 1 篇文章…"
+                        : isEn
+                          ? "Launch My 1st GEO Page Now (60s)"
+                          : "一键建档 + 免费上线第 1 篇 GEO 专栏 →"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("audit")}
+                      className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      {isEn ? "Or run site audit first" : "先跑官网 AI 体检"}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+
+          {/* Right: Live Platform Proof Preview (so new users immediately see what real success looks like) */}
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-950 p-5 text-white lg:col-span-5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-300">
+                  <Bot className="h-3 w-3" />
+                  {isEn ? "REAL PLATFORM RESULT PREVIEW" : "真实运营成效参考（本站实测）"}
+                </span>
+                <Link
+                  href={isEn ? "/proof?lang=en" : "/proof"}
+                  target="_blank"
+                  className="text-[11px] font-semibold text-slate-300 hover:text-emerald-300"
+                >
+                  {isEn ? "Live log ↗" : "实时日志 ↗"}
+                </Link>
+              </div>
+              <h3 className="mt-2.5 text-sm font-extrabold text-white">
+                {isEn
+                  ? "What your dashboard looks like after publishing & syndicating"
+                  : "上线专栏 + 高权分发后，AI 爬虫真实抓取效果长这样"}
+              </h3>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                {isEn
+                  ? "Live Nginx-verified crawler logs observed on geo.workagentpro.com (score 100/100 + /llms.txt + DEV.to/Write.as syndication):"
+                  : "以下是 geo.workagentpro.com 自身（100 分 + /llms.txt + 外部高权分发）近 6 天 Nginx 真实记录到的 AI 爬虫抓取量："}
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                {[
+                  { bot: "GPTBot (ChatGPT)", hits: "4,009", color: "text-emerald-300" },
+                  { bot: "Google AI (Gemini)", hits: "3,580", color: "text-sky-300" },
+                  { bot: "ClaudeBot (Claude)", hits: "1,141", color: "text-indigo-300" },
+                  { bot: "PerplexityBot", hits: "131", color: "text-amber-300" },
+                ].map((row) => (
+                  <div
+                    key={row.bot}
+                    className="rounded-xl border border-white/10 bg-white/5 px-3 py-2"
+                  >
+                    <div className="truncate font-mono text-[10px] text-slate-400">{row.bot}</div>
+                    <div className={`mt-0.5 font-mono text-lg font-black ${row.color}`}>
+                      {row.hits}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="mt-3 text-[10px] text-slate-400">
+              {isEn
+                ? "* Reference from WorkAgent GEO's own live telemetry. Individual site crawl volume depends on domain & publishing cadence."
+                : "* 以上为本站自身公开可查的真实爬虫日志，非虚假演示数据；您的首篇文章上线后，下方看板将开始记录您的专属爬虫走势。"}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* P1b: Stuck-at-Draft Nudge (for users who created a brand/draft like 姜宇 but haven't published free yet) */}
+      {!isAdmin && brands.length > 0 && usage.publishedCount === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50/80 px-5 py-4">
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-amber-950">
+              {firstDraft
+                ? isEn
+                  ? `1 Click Left! Publish "${firstDraft.title}" Free to /llms.txt (0 Credits)`
+                  : `还差最后 1 步就能让 AI 爬虫抓到您！免费上线草稿《${firstDraft.title.slice(0, 28)}》`
+                : isEn
+                  ? "Brand profile ready! Generate & publish your first /llms.txt GEO page now"
+                  : "品牌档案已建好！现在去生成并免费上线第 1 篇 GEO 文章（0 积分直入 /llms.txt）"}
+            </div>
+            <p className="mt-0.5 text-[11px] text-amber-900/80">
+              {isEn
+                ? "Drafts are private and invisible to ChatGPT/Claude/Google bots. Publishing to /p/ & /llms.txt is 100% free."
+                : "停留在草稿状态时，外部 AI 搜索引擎看不到您的内容；点击右侧免费发布即可进入公开专栏与 /llms.txt。"}
+            </p>
+          </div>
+          {firstDraft ? (
+            <button
+              type="button"
+              disabled={publishingDraftId === firstDraft.id}
+              onClick={() => void handlePublishFirstDraft(firstDraft.id)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {publishingDraftId === firstDraft.id ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Rocket className="h-3.5 w-3.5" />
+              )}
+              {isEn ? "Publish Free to /llms.txt →" : "免费发布上线（0 积分）→"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate("studio", undefined, brands[0]?.id)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {isEn ? "Write 1st GEO Article →" : "去写第 1 篇 GEO 文章 →"}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Compact Outcome-First Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs">
         <div>
@@ -787,12 +1207,16 @@ export function DashboardView({
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-8">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">5 大 AI 引擎内容适配度</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              {isEn ? "Global AI Engine Content Fit" : "5 大 AI 引擎内容适配度"}
+            </h2>
             <span className="text-[11px] text-slate-400">
-              基于 {articles.length} 篇文章结构权重统计 · 品牌档案 {brands.length}/{quota.maxBrands}
+              {isEn
+                ? `Based on ${articles.length} articles · Brands ${brands.length}/${quota.maxBrands}`
+                : `基于 ${articles.length} 篇文章结构权重统计 · 品牌档案 ${brands.length}/${quota.maxBrands}`}
             </span>
           </div>
-          <div className="mt-4 grid gap-3 sm:grid-cols-5">
+          <div className={`mt-4 grid gap-3 ${isEn ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
             {avgByEngine.map(({ engine, score }) => (
               <div key={engine.id} className="rounded-xl border border-slate-100 bg-slate-50/70 p-3">
                 <div className="truncate text-[11px] font-bold text-slate-700">{engine.shortName}</div>

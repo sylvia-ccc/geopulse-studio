@@ -12,7 +12,7 @@ import { applyReferralOnRegistration, ensureUserReferralCode } from "@/lib/refer
 import { claimPendingPaymentCodesForUser } from "@/lib/payment-webhooks";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getBaseUrl } from "@/lib/api-auth";
-import { sendMemberWelcomeGiftEmail } from "@/lib/member-ops";
+import { ensureMemberWelcomeGiftCode, sendMemberWelcomeGiftEmail } from "@/lib/member-ops";
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
   "mailinator.com",
@@ -38,8 +38,8 @@ const DISPOSABLE_EMAIL_DOMAINS = new Set([
 const registerSchema = z.object({
   email: z.string().email("请输入有效的邮箱地址"),
   password: z.string().min(6, "密码至少需要 6 位字符"),
-  name: z.string().min(1, "请输入姓名或昵称").max(50),
-  company: z.string().max(80).optional().default(""),
+  name: z.string().trim().max(50).optional().default(""),
+  company: z.string().trim().max(80).optional().default(""),
   referralCode: z.string().trim().max(32).optional().default(""),
 });
 
@@ -87,10 +87,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "该邮箱已注册，请直接登录" }, { status: 409 });
     }
 
+    const derivedName =
+      parsed.data.name.trim() ||
+      email
+        .split("@")[0]
+        .replace(/[._-]+/g, " ")
+        .trim()
+        .slice(0, 40) ||
+      "用户";
+
     const user = createUser({
       email: parsed.data.email,
       password: parsed.data.password,
-      name: parsed.data.name,
+      name: derivedName,
       company: parsed.data.company,
       plan: "free",
     });
@@ -104,7 +113,9 @@ export async function POST(req: NextRequest) {
     const claimedPurchases = claimPendingPaymentCodesForUser(user.id, user.email);
     const refreshedUser = findUserById(user.id) || user;
 
-    // Automatically mint & email a one-time +8 credit welcome gift code with 1-click redeem link
+    // Synchronously mint idempotent +8 credit welcome gift so /app can offer 1-click claim immediately,
+    // and send the welcome email asynchronously in non-test environments.
+    ensureMemberWelcomeGiftCode(refreshedUser.id, 8);
     if (process.env.NODE_ENV !== "test") {
       void sendMemberWelcomeGiftEmail({
         userId: refreshedUser.id,

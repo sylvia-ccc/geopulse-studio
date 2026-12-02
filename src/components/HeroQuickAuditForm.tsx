@@ -2,18 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CheckCircle2, Globe2, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, Globe2, Sparkles, Trophy } from "lucide-react";
 
 interface Props {
   isEn?: boolean;
 }
 
-const SAMPLE_DOMAINS = ["openai.com", "supabase.com", "stripe.com"];
+const SAMPLE_DOMAINS_EN = ["stripe.com", "figma.com", "canva.com"];
+const SAMPLE_DOMAINS_ZH = ["shoplazza.com", "kingdee.com", "byd.com"];
 
 export function HeroQuickAuditForm({ isEn = false }: Props) {
   const router = useRouter();
   const [rawUrl, setRawUrl] = useState("");
   const [error, setError] = useState("");
+  const sampleDomains = isEn ? SAMPLE_DOMAINS_EN : SAMPLE_DOMAINS_ZH;
 
   const launchAudit = (input: string) => {
     const cleaned = input.trim();
@@ -97,10 +100,18 @@ export function HeroQuickAuditForm({ isEn = false }: Props) {
         <p className="mt-2 text-center text-xs font-semibold text-rose-600">{error}</p>
       )}
 
-      {/* One-click instant examples */}
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
-        <span>{isEn ? "No URL handy? Try 1-click live test:" : "手头没网址？点一下看 30 秒实测效果："}</span>
-        {SAMPLE_DOMAINS.map((domain) => (
+      {/* One-click zero-typing preview actions + Industry Peer Rank shortcut */}
+      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
+        <Link
+          href={isEn ? "/rank?lang=en&utm_source=homepage_hero&utm_medium=rank_pill" : "/rank?utm_source=homepage_hero&utm_medium=rank_pill"}
+          className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-900 shadow-2xs transition hover:bg-amber-100"
+        >
+          <Trophy className="h-3.5 w-3.5 text-amber-600" />
+          {isEn ? "Test Your Industry Peer Rank →" : "🏆 测一测你的公司在同行排第几 →"}
+        </Link>
+        <span className="hidden text-slate-300 sm:inline">|</span>
+        <span>{isEn ? "1-tap sample:" : "不想打字？点一下看实测："}</span>
+        {sampleDomains.map((domain) => (
           <button
             key={domain}
             type="button"
@@ -120,7 +131,7 @@ export function HeroQuickAuditForm({ isEn = false }: Props) {
         </span>
         <span className="inline-flex items-center gap-1">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-          {isEn ? "Checks GPTBot, DeepSeek & Claude" : "直查 DeepSeek / 豆包 / ChatGPT 抓取状态"}
+          {isEn ? "Checks GPTBot, ClaudeBot, PerplexityBot & Google AI" : "直查豆包 / DeepSeek / ChatGPT / Perplexity 抓取状态"}
         </span>
         <span className="inline-flex items-center gap-1">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />

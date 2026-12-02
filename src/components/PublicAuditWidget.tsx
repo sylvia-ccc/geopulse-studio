@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Trophy,
   XCircle,
 } from "lucide-react";
 import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
@@ -294,43 +295,63 @@ export function PublicAuditWidget({
             checks: [
               {
                 id: "robots",
-                label: "robots.txt 爬虫访问协议",
+                label: locale === "en" ? "robots.txt Crawler Policy" : "robots.txt 爬虫访问协议",
                 passed: siteReport.checks.hasRobotsTxt,
                 detail: siteReport.checks.hasRobotsTxt
-                  ? "已配置公开 robots.txt 文件"
-                  : "未检测到标准 /robots.txt，建议显式放行主流 AI 爬虫",
+                  ? locale === "en"
+                    ? "Public /robots.txt file detected"
+                    : "已配置公开 robots.txt 文件"
+                  : locale === "en"
+                    ? "No standard /robots.txt detected; explicitly allow major AI search crawlers"
+                    : "未检测到标准 /robots.txt，建议显式放行主流 AI 爬虫",
               },
               {
                 id: "llms",
-                label: "/llms.txt AI 事实索引文件",
+                label: locale === "en" ? "/llms.txt AI Index File" : "/llms.txt AI 事实索引文件",
                 passed: siteReport.checks.hasLlmsTxt,
                 detail: siteReport.checks.hasLlmsTxt
-                  ? "已部署纯文本 /llms.txt，便于大模型直接读取品牌定位"
-                  : "缺失 /llms.txt（核心丢分项），建议立即放在网站根目录",
+                  ? locale === "en"
+                    ? "Plain-text /llms.txt detected for direct AI reading"
+                    : "已部署纯文本 /llms.txt，便于大模型直接读取品牌定位"
+                  : locale === "en"
+                    ? "Missing /llms.txt (major gap) — place at your domain root"
+                    : "缺失 /llms.txt（核心丢分项），建议立即放在网站根目录",
               },
               {
                 id: "sitemap",
-                label: "sitemap.xml 站点地图",
+                label: locale === "en" ? "sitemap.xml Discovery Index" : "sitemap.xml 站点地图",
                 passed: siteReport.checks.hasSitemapXml,
                 detail: siteReport.checks.hasSitemapXml
-                  ? "已提供 XML 站点地图便于批量索引"
-                  : "未检测到 /sitemap.xml，新页面被发现速度较慢",
+                  ? locale === "en"
+                    ? "Valid XML sitemap detected"
+                    : "已提供 XML 站点地图便于批量索引"
+                  : locale === "en"
+                    ? "No /sitemap.xml detected; new pages may be discovered more slowly"
+                    : "未检测到 /sitemap.xml，新页面被发现速度较慢",
               },
               {
                 id: "jsonld",
-                label: "Schema.org JSON-LD 结构化数据",
+                label: locale === "en" ? "Schema.org JSON-LD Structured Data" : "Schema.org JSON-LD 结构化数据",
                 passed: siteReport.checks.hasJsonLd,
                 detail: siteReport.checks.hasJsonLd
-                  ? "已嵌入结构化实体标记，AI 更容易准确识别品牌信息"
-                  : "缺少 JSON-LD 实体标记（Organization / Product / FAQPage）",
+                  ? locale === "en"
+                    ? "Structured entity markup detected"
+                    : "已嵌入结构化实体标记，AI 更容易准确识别品牌信息"
+                  : locale === "en"
+                    ? "Missing JSON-LD entity markup (Organization / Product / FAQPage)"
+                    : "缺少 JSON-LD 实体标记（Organization / Product / FAQPage）",
               },
               {
                 id: "ssr",
-                label: "首屏服务端渲染与文本丰度",
+                label: locale === "en" ? "Server-Rendered HTML Readability" : "首屏服务端渲染与文本丰度",
                 passed: siteReport.checks.isSsrRich,
                 detail: siteReport.checks.isSsrRich
-                  ? `首屏 HTML 直接包含可抓取正文（约 ${siteReport.checks.wordCount} 词）`
-                  : `首屏直出文本偏少（约 ${siteReport.checks.wordCount} 词），部分 AI 爬虫不执行复杂 JS`,
+                  ? locale === "en"
+                    ? `Initial HTML contains ~${siteReport.checks.wordCount} readable characters`
+                    : `首屏 HTML 直接包含可抓取正文（约 ${siteReport.checks.wordCount} 词）`
+                  : locale === "en"
+                    ? `Sparse initial HTML (~${siteReport.checks.wordCount} chars); many AI crawlers skip heavy client JS`
+                    : `首屏直出文本偏少（约 ${siteReport.checks.wordCount} 词），部分 AI 爬虫不执行复杂 JS`,
               },
             ],
             botPermissions: Object.fromEntries(
@@ -883,7 +904,7 @@ export function PublicAuditWidget({
               {copy.workspace}
             </span>
             <Link
-              href="/login"
+              href={locale === "en" ? "/login?lang=en" : "/login"}
               className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3.5 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
             >
               {copy.login}
@@ -932,6 +953,115 @@ export function PublicAuditWidget({
                   {c.label}: {c.ok ? copy.detected : copy.notDetected}
                 </span>
               ))}
+            </div>
+          </div>
+
+          {/* P3: First-Screen Dual-Track Conversion Strip (immediately below headline score, zero scrolling!) */}
+          <div className="grid gap-3 rounded-2xl border-2 border-indigo-200 bg-white p-4 shadow-sm lg:grid-cols-12">
+            {/* Left: 1-Field Email PDF Fix Kit */}
+            <div className="lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-700">
+                  <Mail className="h-3.5 w-3.5" />
+                  {locale === "en"
+                    ? "Free 1-Click PDF Diagnosis + All Copy-Paste Fix Files"
+                    : "免注册 · 填 1 个邮箱立刻领完整 PDF 诊断书 + 全套修复代码"}
+                </span>
+                <Link
+                  href={`/rank?url=${encodeURIComponent(siteReport.origin)}&auto=1${locale === "en" ? "&lang=en" : ""}`}
+                  className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                >
+                  <Trophy className="h-3 w-3 text-amber-600" />
+                  {locale === "en" ? "See Peer Rank →" : "测在同行排第几 →"}
+                </Link>
+              </div>
+              {captureMessage ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs">
+                  <span className="font-bold text-emerald-800">✓ {captureMessage}</span>
+                  {captureReportUrl && (
+                    <a
+                      href={captureReportUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg bg-emerald-600 px-3 py-1 font-extrabold text-white hover:bg-emerald-700"
+                    >
+                      {locale === "en" ? "Open PDF Report →" : "打开 PDF 诊断书 →"}
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <form onSubmit={handleCapture} className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="email"
+                    required
+                    maxLength={254}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={
+                      locale === "en"
+                        ? "you@company.com (1 field — instant PDF + fix snippets)"
+                        : "输入常用邮箱（QQ/163/企业邮箱，1 步直发 PDF + 修复代码）"
+                    }
+                    className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium outline-none focus:border-indigo-500 focus:bg-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={captureBusy || loading}
+                    className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-indigo-700 disabled:opacity-60"
+                  >
+                    {captureBusy
+                      ? copy.saving
+                      : locale === "en"
+                        ? "Send PDF Fix Kit →"
+                        : "免费发我 PDF 报告 →"}
+                  </button>
+                </form>
+              )}
+              {captureError && (
+                <p role="alert" className="mt-1.5 text-[11px] font-semibold text-rose-700">
+                  {captureError}
+                </p>
+              )}
+            </div>
+
+            {/* Right: Fast Self-Serve Checkout / Free 14 Credits */}
+            <div className="flex flex-col justify-center gap-1.5 border-t border-slate-100 pt-3 lg:col-span-5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-4">
+              <div className="text-[11px] font-extrabold text-emerald-800">
+                {locale === "en"
+                  ? "Want to jump to 95+ fast?"
+                  : "不想自己改代码？最快提分通道："}
+              </div>
+              {locale === "en" ? (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <StripeCheckoutButton
+                    sku="credits_10"
+                    locale="en"
+                    label="$1 Trial Pack"
+                    className="w-full bg-emerald-600 py-2 text-[11px] text-white hover:bg-emerald-700"
+                  />
+                  <Link
+                    href={`/login?mode=register&lang=en${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`}
+                    className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-2.5 py-2 text-[11px] font-extrabold text-emerald-300 hover:bg-slate-800"
+                  >
+                    14 Free Credits →
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <ChinaPayCheckoutButton
+                    defaultSku="dfy_geo_95"
+                    defaultEmail={email}
+                    label="¥499 48h代改95+"
+                    className="w-full !py-2 !text-[11px]"
+                  />
+                  <ChinaPayCheckoutButton
+                    defaultSku="credits_10"
+                    defaultEmail={email}
+                    label="¥7 体验包"
+                    className="w-full !border !border-emerald-300 !bg-emerald-50 !py-2 !text-[11px] !text-emerald-900 hover:!bg-emerald-100"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
@@ -1459,7 +1589,7 @@ export function PublicAuditWidget({
                 {locale === "en" ? "View Pro / Agency plans" : "查看 Pro / 机构方案"}
               </Link>
               <Link
-                href="/login"
+                href={locale === "en" ? "/login?lang=en" : "/login"}
                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3.5 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
               >
                 {copy.login}

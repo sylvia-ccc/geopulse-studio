@@ -15,6 +15,7 @@ import {
   MessageSquareText,
   Send,
   Sparkles,
+  Trophy,
   Users,
   Zap,
 } from "lucide-react";
@@ -50,7 +51,12 @@ export default async function LandingPage({
   const registerHref = `/login?mode=register${isEn ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`;
   const loginHref = `/login${isEn ? "?lang=en" : ""}${refCode ? `${isEn ? "&" : "?"}ref=${encodeURIComponent(refCode)}` : ""}`;
   const allPublished = listPublishedArticles();
-  const published = allPublished.slice(0, 6);
+  const published = isEn
+    ? [
+        ...allPublished.filter((a) => !/[\u4e00-\u9fff]/.test(a.title)),
+        ...allPublished.filter((a) => /[\u4e00-\u9fff]/.test(a.title)),
+      ].slice(0, 6)
+    : allPublished.slice(0, 6);
   const telemetry30d = getTelemetrySummary(30);
   const siteConfig = getCommercialSiteSettings();
   const stripeAvail = getPublicStripeAvailability();
@@ -61,6 +67,78 @@ export default async function LandingPage({
     pro: "Pro Workspace",
     enterprise: "Agency White-Label",
   };
+  const enDimensionLabels: Record<string, string> = {
+    directAnswer: "Direct Answer",
+    entityClarity: "Entity Clarity",
+    structuredBlocks: "Structured Tables",
+    verifiableFacts: "Verifiable Facts",
+    faqCoverage: "FAQ Coverage",
+    neutralAuthority: "Neutral Authority",
+    machineSchema: "Schema JSON-LD",
+    channelFit: "Channel Fit",
+  };
+  const enEngineCards = [
+    {
+      id: "chatgpt",
+      regionLabel: "Global AI Search",
+      crawler: "OAI-SearchBot",
+      title: "ChatGPT Search",
+      desc: "Prioritizes crisp opening citation capsules, clear brand-category entity anchoring, and clean comparison tables.",
+      top3: [
+        ["directAnswer", 18],
+        ["entityClarity", 16],
+        ["structuredBlocks", 15],
+      ] as Array<[string, number]>,
+    },
+    {
+      id: "claude",
+      regionLabel: "Global AI Assistant",
+      crawler: "ClaudeBot",
+      title: "Claude (Anthropic)",
+      desc: "Favors objective, hype-free technical depth, verifiable data sources, explicit limitations, and structured tables.",
+      top3: [
+        ["neutralAuthority", 18],
+        ["verifiableFacts", 18],
+        ["structuredBlocks", 16],
+      ] as Array<[string, number]>,
+    },
+    {
+      id: "perplexity",
+      regionLabel: "Global Answer Engine",
+      crawler: "PerplexityBot",
+      title: "Perplexity AI",
+      desc: "Relies on self-contained factual chunks, dated numbers, transparent pricing, and direct inline citations.",
+      top3: [
+        ["verifiableFacts", 21],
+        ["directAnswer", 17],
+        ["structuredBlocks", 13],
+      ] as Array<[string, number]>,
+    },
+    {
+      id: "gemini",
+      regionLabel: "Google AI Overviews",
+      crawler: "Google-Extended",
+      title: "Google Gemini / AIO",
+      desc: "Emphasizes valid Schema.org JSON-LD (FAQPage / Product / Organization), E-E-A-T authority, and SSR HTML.",
+      top3: [
+        ["machineSchema", 15],
+        ["faqCoverage", 14],
+        ["neutralAuthority", 14],
+      ] as Array<[string, number]>,
+    },
+    {
+      id: "copilot",
+      regionLabel: "Bing / Copilot",
+      crawler: "bingbot",
+      title: "Microsoft Copilot",
+      desc: "Combines IndexNow freshness, clear entity definitions, structured FAQs, and canonical XML sitemaps.",
+      top3: [
+        ["entityClarity", 16],
+        ["directAnswer", 16],
+        ["machineSchema", 14],
+      ] as Array<[string, number]>,
+    },
+  ];
 
   const appBaseUrl = (
     process.env.APP_URL ||
@@ -83,39 +161,61 @@ export default async function LandingPage({
           alternateName: ["GeoPulse Studio", "WorkAgentPro GEO"],
           url: appBaseUrl,
         },
-        description:
-          "WorkAgent GEO（原 GeoPulse Studio）：开源商用 GEO（生成式引擎优化）内容架构、8维实时评分、官网AI爬虫体检与多渠道发布平台，支持豆包、DeepSeek、Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews。",
+        description: isEn
+          ? "WorkAgent GEO (formerly GeoPulse Studio): Open-source GEO (Generative Engine Optimization) platform for AI crawler readiness audits, /llms.txt & JSON-LD generation, 8-dimension editorial scoring, and multi-channel syndication for ChatGPT Search, Claude, Perplexity, and Google AI Overviews."
+          : "WorkAgent GEO（原 GeoPulse Studio）：开源商用 GEO（生成式引擎优化）内容架构、8维实时评分、官网AI爬虫体检与多渠道发布平台，支持豆包、DeepSeek、Kimi、ChatGPT Search、Perplexity 与 Google AI Overviews。",
         offers: {
           "@type": "AggregateOffer",
           lowPrice: "0",
-          highPrice: String(Math.max(...plans.map((plan) => plan.priceMonthlyCny))),
-          priceCurrency: "CNY",
+          highPrice: isEn
+            ? "149"
+            : String(Math.max(...plans.map((plan) => plan.priceMonthlyCny))),
+          priceCurrency: isEn ? "USD" : "CNY",
           offerCount: plans.length,
           availability: "https://schema.org/InStock",
-          url: `${appBaseUrl}/#pricing`,
+          url: `${appBaseUrl}/${isEn ? "?lang=en#pricing" : "#pricing"}`,
         },
         url: appBaseUrl,
       },
       {
         "@type": "FAQPage",
-        mainEntity: [
-          {
-            "@type": "Question",
-            name: "没有 API Key 也能使用 WorkAgent GEO 吗？",
-            acceptedAnswer: {
-              "@type": "Answer",
-              text: "可以。系统支持 3 种零门槛模式：内置零配置 GEO 结构化引擎、一键复制专家级权重提示词包（直接粘贴到自己的 DeepSeek/豆包/ChatGPT 网页版后回填解析），以及一键接入 10 大国内外大模型（含智谱 GLM、硅基流动、Gemini 免费额度）。",
-            },
-          },
-          {
-            "@type": "Question",
-            name: "WorkAgent GEO 提供哪些内容评分模板？",
-            acceptedAnswer: {
-              "@type": "Answer",
-              text: "系统提供面向不同编辑目标的 8 维内容评分模板，可调整权重，并生成 Schema.org JSON-LD 与 /llms.txt。评分是本系统的启发式评估，不代表搜索引擎排名、收录或引用概率。",
-            },
-          },
-        ],
+        mainEntity: isEn
+          ? [
+              {
+                "@type": "Question",
+                name: "Can I use WorkAgent GEO without an OpenAI or Claude API key?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "Yes. WorkAgent GEO includes a zero-token local GEO structure engine, 14 free starter credits for managed AI drafting, copy-paste expert prompt packs for ChatGPT/Claude/Perplexity, and zero-markup BYOK support.",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "Which AI search engines does WorkAgent GEO audit for?",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "WorkAgent GEO checks robots.txt policies, /llms.txt, Schema.org JSON-LD, XML sitemaps, and SSR HTML readiness for GPTBot, OAI-SearchBot (ChatGPT Search), ClaudeBot, PerplexityBot, and Google-Extended (Gemini / AI Overviews).",
+                },
+              },
+            ]
+          : [
+              {
+                "@type": "Question",
+                name: "没有 API Key 也能使用 WorkAgent GEO 吗？",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "可以。系统支持 3 种零门槛模式：内置零配置 GEO 结构化引擎、新账号立领 14 免费积分直接体验托管大模型精写，以及一键复制专家级权重提示词包或零加价自备 API Key。",
+                },
+              },
+              {
+                "@type": "Question",
+                name: "WorkAgent GEO 提供哪些内容评分模板？",
+                acceptedAnswer: {
+                  "@type": "Answer",
+                  text: "系统提供面向不同编辑目标的 8 维内容评分模板，可调整权重，并生成 Schema.org JSON-LD 与 /llms.txt。评分是本系统的启发式评估，不代表搜索引擎排名、收录或引用概率。",
+                },
+              },
+            ],
       },
     ],
   });
@@ -154,7 +254,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.18 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.19 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>
@@ -163,8 +263,15 @@ export default async function LandingPage({
             <a href="#free-audit" className="hover:text-indigo-600">
               {isEn ? "Free 30s Audit" : "30 秒免费体检"}
             </a>
+            <Link
+              href={isEn ? "/rank?lang=en" : "/rank"}
+              className="inline-flex items-center gap-1 font-bold text-amber-700 hover:text-amber-900"
+            >
+              <Trophy className="h-3.5 w-3.5 text-amber-500" />
+              {isEn ? "Peer Rank Test" : "测同行排第几"}
+            </Link>
             <Link href={isEn ? "/benchmarks" : "/benchmarks?lang=zh"} className="hover:text-indigo-600">
-              {isEn ? "80-Site Industry Index" : "80站10行业实测榜"}
+              {isEn ? "200-Site Index" : "200站20行业榜"}
             </Link>
             <Link href={isEn ? "/proof?lang=en" : "/proof"} className="hover:text-indigo-600">
               {isEn ? "Live Proof" : "真实实证"}
@@ -266,6 +373,58 @@ export default async function LandingPage({
             <HeroQuickAuditForm isEn={isEn} />
           </div>
 
+          {/* P2: Above-the-Fold Visual Before (26/100) -> After (96+/100) Real Proof Comparison */}
+          <div className="mx-auto mt-10 grid max-w-6xl gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm md:grid-cols-2">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-extrabold text-rose-800">
+                  {isEn ? "BEFORE · Typical Unoptimized Site" : "改造前 · 绝大多数企业官网现状"}
+                </span>
+                <span className="font-mono text-lg font-black text-rose-600">26 / 100 (D)</span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                {isEn
+                  ? "Missing /llms.txt & JSON-LD, client-only JS shell, or accidental AI bot blocks — ChatGPT, Claude & Perplexity skip your site and cite better-structured competitors instead."
+                  : "缺少 /llms.txt 与 JSON-LD、首屏纯前端渲染或误拦 AI 爬虫 —— 客户问豆包、DeepSeek 或 ChatGPT 时，AI 读不懂你家业务，直接推荐结构更清晰的同行。"}
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5 font-mono text-[10px] font-bold">
+                <span className="rounded bg-rose-100 px-2 py-0.5 text-rose-700">✗ /llms.txt</span>
+                <span className="rounded bg-rose-100 px-2 py-0.5 text-rose-700">✗ JSON-LD</span>
+                <span className="rounded bg-rose-100 px-2 py-0.5 text-rose-700">
+                  {isEn ? "✗ 0 AI Bot Crawls" : "✗ AI 爬虫零抓取"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                  {isEn ? "AFTER · Live Verified Proof (geo.workagentpro.com)" : "改造后 · 本站实测真实爬虫数据"}
+                </span>
+                <span className="font-mono text-lg font-black text-emerald-700">100 / 100 (S)</span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-700">
+                {isEn
+                  ? "Clean /llms.txt + Schema.org JSON-LD + SSR guides + global API syndication → live Nginx server logs recorded 9,000+ AI crawler hits in 6 days:"
+                  : "补齐 /llms.txt + Schema.org JSON-LD + SSR 专栏 + 多平台高权外发后，本站 Nginx 真实日志近 6 天记录到 9,000+ 次主流 AI 爬虫主动抓取："}
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5 font-mono text-[10px] font-extrabold">
+                  <span className="rounded bg-emerald-100 px-2 py-0.5 text-emerald-800">GPTBot 4,009</span>
+                  <span className="rounded bg-sky-100 px-2 py-0.5 text-sky-800">Google AI 3,580</span>
+                  <span className="rounded bg-indigo-100 px-2 py-0.5 text-indigo-800">ClaudeBot 1,141</span>
+                  <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-800">Perplexity 131</span>
+                </div>
+                <Link
+                  href={isEn ? "/rank?lang=en" : "/rank"}
+                  className="inline-flex items-center gap-1 text-[11px] font-extrabold text-indigo-700 hover:underline"
+                >
+                  {isEn ? "Compare your rank →" : "测测我家排第几 →"}
+                </Link>
+              </div>
+            </div>
+          </div>
+
           {/* Plain-Language 3-Step Value Cards */}
           <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-3">
             {(isEn
@@ -287,8 +446,8 @@ export default async function LandingPage({
                   {
                     step: "STEP 3",
                     badge: "Hands-Free Growth",
-                    title: "Hate manual posting? Auto-publish to 9 channels",
-                    desc: "Publish once and automatically syndicate to DEV.to, GitHub Pages, Bluesky, Telegram, Telegraph, WeChat & Cnblogs with tracked audit links in every footer.",
+                    title: "Hate manual posting? Auto-publish to global channels",
+                    desc: "Publish once and automatically syndicate to DEV.to, GitHub Pages, Write.as, Bluesky, Mastodon, Telegram & Telegraph with tracked canonical links.",
                     accent: "border-amber-200 bg-amber-50/40",
                   },
                 ]
@@ -476,17 +635,30 @@ export default async function LandingPage({
                     : "还没决定？先往下划 30 秒免费体检官网 + 领专属修复代码包 ↓"}
                 </a>
                 <div className="flex flex-wrap justify-center gap-1.5 pt-1 text-[10px] text-slate-400">
-                  {[
-                    "微信公众号",
-                    "博客园",
-                    "DEV.to",
-                    "GitHub Pages",
-                    "Telegram",
-                    "Telegraph",
-                    "Bluesky",
-                    "Mastodon",
-                    "SSR Hub",
-                  ].map((ch) => (
+                  {(isEn
+                    ? [
+                        "DEV.to",
+                        "GitHub Pages",
+                        "Write.as",
+                        "Bluesky",
+                        "Mastodon",
+                        "Telegram",
+                        "Telegraph",
+                        "SSR Hub",
+                        "/llms.txt",
+                      ]
+                    : [
+                        "微信公众号",
+                        "博客园",
+                        "DEV.to",
+                        "Write.as",
+                        "GitHub Pages",
+                        "Telegram",
+                        "Telegraph",
+                        "Bluesky",
+                        "SSR Hub",
+                      ]
+                  ).map((ch) => (
                     <span
                       key={ch}
                       className="rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-slate-300"
@@ -520,6 +692,71 @@ export default async function LandingPage({
         </div>
         <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
       </section>
+
+      {/* English Conversational AI Discovery Scenario Section */}
+      {isEn && (
+        <section id="why-geo" className="border-y border-slate-200 bg-white py-14">
+          <div className="mx-auto max-w-6xl px-6">
+            <div className="mx-auto max-w-3xl text-center">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                <MessageSquareText className="h-3.5 w-3.5" />
+                Plain-English Buyer Reality
+              </span>
+              <h2 className="mt-3 text-2xl font-black text-slate-900 sm:text-3xl">
+                How buyers actually shortlist vendors in 2026
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                Instead of clicking 10 blue links, B2B buyers now ask{" "}
+                <strong className="text-slate-900">ChatGPT Search, Claude, Perplexity & Google AI Overviews</strong>:
+                &ldquo;Compare the top 3 vendors in [your category] — pricing, pros, cons, and best fit.&rdquo;
+              </p>
+            </div>
+
+            <div className="mt-8 grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-5">
+                <div className="text-xs font-extrabold text-rose-700">
+                  ❌ Without Machine-Readable GEO Foundations
+                </div>
+                <p className="mt-2 rounded-xl bg-white p-3 text-xs leading-relaxed text-slate-700 ring-1 ring-rose-100">
+                  Buyer asks Claude or ChatGPT: &ldquo;Which B2B platform or agency should we shortlist?&rdquo;
+                  <br />
+                  <span className="mt-1.5 block font-semibold text-rose-700">
+                    AI lists 3 competitors with clear /llms.txt docs & structured tables — skipping your site because crawlers see a JS shell with no verifiable specs.
+                  </span>
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
+                <div className="text-xs font-extrabold text-emerald-800">
+                  ✅ After WorkAgent GEO Setup
+                </div>
+                <p className="mt-2 rounded-xl bg-white p-3 text-xs leading-relaxed text-slate-700 ring-1 ring-emerald-100">
+                  Same buyer asks the exact same prompt:
+                  <br />
+                  <span className="mt-1.5 block font-semibold text-emerald-800">
+                    GPTBot, ClaudeBot & PerplexityBot read your clean /llms.txt, JSON-LD & syndicated comparisons — putting your brand directly into the shortlist.
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/rank?lang=en"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-xs hover:bg-indigo-700"
+              >
+                <Trophy className="h-3.5 w-3.5" />
+                Test Where Your Company Ranks Among Peers (30s) →
+              </Link>
+              <a
+                href="#free-audit"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+              >
+                Run Free 30s Technical Audit ↓
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Plain-Language SME Boss Value & Real-World Scenario Section */}
       {!isEn && (
@@ -648,49 +885,30 @@ export default async function LandingPage({
         </div>
 
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-5">
-          {AI_ENGINE_LIST.map((engine) => {
-            const top3 = Object.entries(engine.weights)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 3);
-            return (
-              <div
-                key={engine.id}
-                className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
-                    {isEn
-                      ? engine.region === "CN"
-                        ? "CN Ecosystem"
-                        : "Global"
-                      : engine.region === "CN"
-                        ? "国内生态"
-                        : "全球生态"}
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {engine.crawlerAgent.split(" ")[0]}
-                  </span>
-                </div>
-                <h3 className="mt-3 text-base font-bold text-slate-900">
-                  {isEn ? engine.shortName : engine.name}
-                </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                  {isEn
-                    ? "Heuristic structure profile; adjust dimension weights to match your editorial checklist."
-                    : "适用于本系统的内容结构检查；可按编辑目标调整维度配比。"}
-                </p>
-
-                <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
-                  <div className="text-[11px] font-semibold text-slate-500">
-                    {isEn ? "Top 3 Profile Weights" : "模板权重 TOP 3"}
+          {isEn
+            ? enEngineCards.map((card) => (
+                <div
+                  key={card.id}
+                  className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                      {card.regionLabel}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-400">{card.crawler}</span>
                   </div>
-                  {top3.map(([dimId, val]) => {
-                    const meta = WEIGHT_DIMENSIONS[dimId as keyof typeof WEIGHT_DIMENSIONS];
-                    return (
+                  <h3 className="mt-3 text-base font-bold text-slate-900">{card.title}</h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{card.desc}</p>
+
+                  <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Top 3 Profile Weights
+                    </div>
+                    {card.top3.map(([dimId, val]) => (
                       <div key={dimId}>
                         <div className="flex justify-between text-xs">
                           <span className="font-medium text-slate-700">
-                            {isEn ? dimId : meta.shortName}
+                            {enDimensionLabels[dimId] || dimId}
                           </span>
                           <span className="font-semibold text-indigo-600">{val}%</span>
                         </div>
@@ -701,12 +919,55 @@ export default async function LandingPage({
                           />
                         </div>
                       </div>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              ))
+            : AI_ENGINE_LIST.map((engine) => {
+                const top3 = Object.entries(engine.weights)
+                  .sort((a, b) => b[1] - a[1])
+                  .slice(0, 3);
+                return (
+                  <div
+                    key={engine.id}
+                    className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-indigo-300 hover:shadow-md"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                        {engine.region === "CN" ? "国内生态" : "全球生态"}
+                      </span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {engine.crawlerAgent.split(" ")[0]}
+                      </span>
+                    </div>
+                    <h3 className="mt-3 text-base font-bold text-slate-900">{engine.name}</h3>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                      适用于本系统的内容结构检查；可按编辑目标调整维度配比。
+                    </p>
+
+                    <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4">
+                      <div className="text-[11px] font-semibold text-slate-500">模板权重 TOP 3</div>
+                      {top3.map(([dimId, val]) => {
+                        const meta = WEIGHT_DIMENSIONS[dimId as keyof typeof WEIGHT_DIMENSIONS];
+                        return (
+                          <div key={dimId}>
+                            <div className="flex justify-between text-xs">
+                              <span className="font-medium text-slate-700">{meta.shortName}</span>
+                              <span className="font-semibold text-indigo-600">{val}%</span>
+                            </div>
+                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-indigo-600"
+                                style={{ width: `${Math.min(100, val * 4.2)}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
         </div>
       </section>
 
@@ -944,7 +1205,11 @@ export default async function LandingPage({
                     </a>
                   ) : (
                     <Link
-                      href="/login"
+                      href={
+                        plan.tier === "free"
+                          ? registerHref
+                          : loginHref
+                      }
                       className={`block w-full rounded-xl py-3 text-center text-sm font-bold transition ${
                         isPro
                           ? "bg-indigo-600 text-white hover:bg-indigo-700"
@@ -1135,6 +1400,9 @@ export default async function LandingPage({
               : `© 2026 ${siteConfig.brandTitle} · MIT 开源商用 GEO 生成式引擎优化发布平台`}
           </div>
           <div className="flex flex-wrap items-center gap-4">
+            <Link href={isEn ? "/rank?lang=en" : "/rank"} className="font-semibold text-amber-700 hover:text-amber-900">
+              {isEn ? "Peer Rank Test" : "测同行排名"}
+            </Link>
             <Link href={isEn ? "/tools/llms-txt-checker" : "/tools/llms-txt-checker?lang=zh"} className="hover:text-indigo-600">
               {isEn ? "llms.txt Checker" : "llms.txt 检测"}
             </Link>

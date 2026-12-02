@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Sparkles, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Gift, Sparkles, Trophy, X } from "lucide-react";
 
 interface Props {
   locale: "zh" | "en";
@@ -66,13 +67,13 @@ export function StickyArticleAuditBar({ locale, campaignSlug }: Props) {
           <div className="min-w-0">
             <div className="truncate text-xs font-extrabold text-slate-900">
               {isEn
-                ? "Will ChatGPT & Perplexity recommend your site?"
+                ? "Will ChatGPT, Claude & Perplexity recommend your site?"
                 : "30 秒免费测一测：DeepSeek / 豆包 / ChatGPT 会推荐你的官网吗？"}
             </div>
             <div className="hidden truncate text-[11px] text-slate-500 sm:block">
               {isEn
-                ? "Free no-signup check · Instant robots.txt & /llms.txt fix kit sent to your email"
-                : "免注册立出分 · 自动生成专属 robots.txt + /llms.txt 修复代码包秒发到邮箱"}
+                ? "Free 30s check · Or claim 14 free credits to publish your first /llms.txt AI guide"
+                : "免注册立出分 · 或 10 秒免费注册领 14 积分，直接试写 7 篇 AI 文章"}
             </div>
           </div>
         </div>
@@ -82,17 +83,39 @@ export function StickyArticleAuditBar({ locale, campaignSlug }: Props) {
             type="text"
             value={domain}
             onChange={(e) => setDomain(e.target.value)}
-            placeholder={isEn ? "yourdomain.com" : "输入你的官网域名（如 yoursite.com）"}
+            placeholder={isEn ? "yourdomain.com" : "输入官网域名（如 yoursite.com）"}
             aria-label={isEn ? "Your website domain" : "你的官网域名"}
-            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:w-52"
+            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-indigo-500 focus:bg-white sm:w-44"
           />
           <button
             type="submit"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs hover:from-indigo-700 hover:to-emerald-700"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs hover:from-indigo-700 hover:to-emerald-700"
           >
-            {isEn ? "Free 30s Check" : "免费测收录"}
+            {isEn ? "30s Check" : "测收录"}
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
+          <Link
+            href={
+              isEn
+                ? `/rank?lang=en&utm_source=article_sticky&utm_campaign=${encodeURIComponent(campaignSlug.slice(0, 48))}`
+                : `/rank?utm_source=article_sticky&utm_campaign=${encodeURIComponent(campaignSlug.slice(0, 48))}`
+            }
+            className="hidden shrink-0 items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 md:inline-flex"
+          >
+            <Trophy className="h-3.5 w-3.5 text-amber-600" />
+            {isEn ? "Peer Rank" : "测同行排名"}
+          </Link>
+          <Link
+            href={
+              isEn
+                ? `/login?mode=register&lang=en&utm_source=article_sticky&utm_campaign=${encodeURIComponent(campaignSlug.slice(0, 48))}`
+                : `/login?mode=register&utm_source=article_sticky&utm_campaign=${encodeURIComponent(campaignSlug.slice(0, 48))}`
+            }
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-extrabold text-emerald-300 hover:bg-slate-800"
+          >
+            <Gift className="h-3.5 w-3.5" />
+            {isEn ? "14 Free Credits" : "领 14 积分"}
+          </Link>
           <button
             type="button"
             onClick={() => setDismissed(true)}

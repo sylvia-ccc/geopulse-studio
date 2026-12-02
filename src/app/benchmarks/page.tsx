@@ -197,11 +197,11 @@ export default async function BenchmarksPage({
               {isEn ? "Live Proof" : "实时实证"}
             </Link>
             <Link
-              href={isEn ? "/tools/ai-crawler-audit" : "/tools/ai-crawler-audit?lang=zh"}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
+              href={isEn ? "/rank?lang=en" : "/rank"}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-3 py-1.5 text-slate-950 hover:bg-amber-400"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {isEn ? "Test Your Site Free" : "免费测我的网站"}
+              {isEn ? "Test Your Peer Rank" : "测我司排第几"}
             </Link>
           </div>
         </div>
@@ -264,10 +264,10 @@ export default async function BenchmarksPage({
                 : `切换查看 ${BENCHMARK_REPORTS.length - 1} 份跨行业官网实测专项报告（共 ${BENCHMARK_OBSERVATIONS.length} 家真实官网）：`}
             </span>
             <Link
-              href={isEn ? "/audit?lang=en" : "/audit"}
+              href={isEn ? `/rank?industry=${activeReport.id}&lang=en` : `/rank?industry=${activeReport.id}`}
               className="font-bold text-indigo-600 hover:underline"
             >
-              {isEn ? "Run 30s audit on your own domain →" : "30 秒测测你的官网能排第几 →"}
+              {isEn ? "Test where your company ranks in this sector →" : "30 秒测测你的公司在这个行业排第几 →"}
             </Link>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -380,10 +380,10 @@ export default async function BenchmarksPage({
               </p>
             </div>
             <Link
-              href={isEn ? "/audit?lang=en" : "/audit"}
+              href={isEn ? `/rank?industry=${activeReport.id}&lang=en` : `/rank?industry=${activeReport.id}`}
               className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-700"
             >
-              {isEn ? "Benchmark Your Own Site →" : "测测你的网站排第几 →"}
+              {isEn ? "Test Your Peer Rank Now →" : "测测你的公司在同行排第几 →"}
             </Link>
           </div>
 
@@ -526,8 +526,8 @@ export default async function BenchmarksPage({
             </h2>
             <p className="mt-1 text-xs text-slate-600">
               {isEn
-                ? "Zero login required for the 30s site audit and tailored fix kit; sign up free (+20 credits) to generate industry-matched GEO articles."
-                : "免登录 30 秒体检出分并领取定制修复代码包或动态 SVG 徽章；免费注册即送 20 积分，解锁全行业 GEO 精准写文。"}
+                ? "Zero login required for the 30s site audit & peer ranking test; sign up free (14 credits: 6 instant + 8 welcome gift) to generate industry-matched GEO articles."
+                : "免登录 30 秒体检出分并测行业排名；10 秒免费注册立领 14 积分（注册送 6 + 礼遇 +8），解锁全行业 GEO 精准写文。"}
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">

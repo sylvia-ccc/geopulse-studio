@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
+  Gift,
   Globe2,
   LayoutDashboard,
   Loader2,
@@ -43,6 +44,7 @@ import { SiteAuditView } from "./views/SiteAuditView";
 import { SettingsView } from "./views/SettingsView";
 import { PageGuideBanner } from "./PageGuideBanner";
 import { ChinaPayCheckoutButton } from "./ChinaPayCheckoutButton";
+import { StripeCheckoutButton } from "./StripeCheckoutButton";
 
 interface MeResponse {
   user: {
@@ -72,6 +74,10 @@ interface MeResponse {
     model: string;
     creditCost: number;
   };
+  unclaimedWelcomeGift?: {
+    code: string;
+    creditsAmount: number;
+  } | null;
   referral?: {
     referralCode: string;
     referredCount: number;
@@ -189,6 +195,7 @@ export function AppShell() {
   const [publishArticleId, setPublishArticleId] = useState<string | undefined>(undefined);
 
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
+  const [claimingGift, setClaimingGift] = useState(false);
 
   const notify = useCallback((msg: string, type: "success" | "error" = "success") => {
     setToast({ msg, type });
@@ -303,7 +310,34 @@ export function AppShell() {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
+    router.push(locale === "en" ? "/login?lang=en" : "/login");
+  };
+
+  const handleClaimWelcomeGift = async () => {
+    if (!me?.unclaimedWelcomeGift?.code || claimingGift) return;
+    setClaimingGift(true);
+    try {
+      const res = await fetch("/api/billing/redeem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: me.unclaimedWelcomeGift.code }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || (locale === "en" ? "Redemption failed" : "领取失败"));
+      notify(
+        locale === "en"
+          ? `Success! +${me.unclaimedWelcomeGift.creditsAmount} welcome credits added to your balance.`
+          : `领取成功！+${me.unclaimedWelcomeGift.creditsAmount} 积分礼遇已实时到账！`
+      );
+      await refreshAll();
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : locale === "en" ? "Claim failed" : "领取失败",
+        "error"
+      );
+    } finally {
+      setClaimingGift(false);
+    }
   };
 
   const navigateTab = (nextTab: string, articleId?: string, brandId?: string) => {
@@ -322,7 +356,9 @@ export function AppShell() {
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600">
           <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-          正在加载 WorkAgent GEO 商用工作台...
+          {locale === "en"
+            ? "Loading WorkAgent GEO Workspace..."
+            : "正在加载 WorkAgent GEO 商用工作台..."}
         </div>
       </div>
     );
@@ -346,7 +382,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.11 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.19 · GEO Suite"}
               </div>
             </div>
           </Link>
@@ -439,19 +475,28 @@ export function AppShell() {
                   : "一键开通全平台高权分发或 ¥499 官网代部署"}
               </p>
               <div className="mt-2">
-                <ChinaPayCheckoutButton
-                  defaultSku="pro_monthly"
-                  defaultEmail={me.user.email}
-                  label={locale === "en" ? "WeChat / Alipay" : "微信 / 支付宝开通"}
-                  className="w-full py-1.5 text-[11px]"
-                />
+                {locale === "en" ? (
+                  <StripeCheckoutButton
+                    sku="pro_monthly"
+                    locale="en"
+                    label="Upgrade Pro ($39/mo) →"
+                    className="w-full bg-indigo-600 py-1.5 text-[11px] text-white hover:bg-indigo-700"
+                  />
+                ) : (
+                  <ChinaPayCheckoutButton
+                    defaultSku="pro_monthly"
+                    defaultEmail={me.user.email}
+                    label="微信 / 支付宝开通"
+                    className="w-full py-1.5 text-[11px]"
+                  />
+                )}
               </div>
             </div>
           )}
 
           <div className="rounded-xl bg-slate-50 p-3 text-xs">
             <div className="flex items-center justify-between font-semibold text-slate-700">
-              <span>本月文章配额</span>
+              <span>{locale === "en" ? "Monthly articles" : "本月文章配额"}</span>
               <span>
                 {me.usage.articlesThisMonth}/{me.quota.maxArticlesPerMonth}
               </span>
@@ -468,8 +513,12 @@ export function AppShell() {
               />
             </div>
             <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
-              <Link href="/hub" target="_blank" className="inline-flex items-center gap-1 hover:text-indigo-600">
-                公开专栏 <ExternalLink className="h-2.5 w-2.5" />
+              <Link
+                href={locale === "en" ? "/hub?lang=en" : "/hub"}
+                target="_blank"
+                className="inline-flex items-center gap-1 hover:text-indigo-600"
+              >
+                {locale === "en" ? "Public Hub" : "公开专栏"} <ExternalLink className="h-2.5 w-2.5" />
               </Link>
               <a href="/llms.txt" target="_blank" className="font-mono hover:text-indigo-600">
                 /llms.txt
@@ -486,7 +535,7 @@ export function AppShell() {
               type="button"
               onClick={handleLogout}
               className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              title="退出登录"
+              title={locale === "en" ? "Sign out" : "退出登录"}
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -567,6 +616,44 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+          {/* P4: In-App 1-Click Unclaimed +8 Credit Welcome Gift Bar */}
+          {me.unclaimedWelcomeGift && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50/80 to-indigo-50/60 px-4 py-3 shadow-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                  <Gift className="h-4 w-4" />
+                </span>
+                <div className="text-xs">
+                  <div className="font-extrabold text-emerald-950">
+                    {locale === "en"
+                      ? `Unclaimed Welcome Gift: +${me.unclaimedWelcomeGift.creditsAmount} Free Credits Ready!`
+                      : `🎁 您有一份未领取的 +${me.unclaimedWelcomeGift.creditsAmount} 积分专属礼遇（无需翻邮箱）`}
+                  </div>
+                  <div className="text-[11px] text-emerald-800">
+                    {locale === "en"
+                      ? `Current balance: ${me.user.creditsBalance} credits · Click once to add +${me.unclaimedWelcomeGift.creditsAmount} credits for Managed AI drafting & external syndication.`
+                      : `当前余额 ${me.user.creditsBalance} 积分 · 点一下立即到账 +${me.unclaimedWelcomeGift.creditsAmount} 积分，可直接精写 AI 文章或体验全平台分发。`}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={claimingGift}
+                onClick={() => void handleClaimWelcomeGift()}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+              >
+                {claimingGift ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Gift className="h-3.5 w-3.5" />}
+                {claimingGift
+                  ? locale === "en"
+                    ? "Claiming…"
+                    : "正在领取…"
+                  : locale === "en"
+                    ? `Claim +${me.unclaimedWelcomeGift.creditsAmount} Credits Now →`
+                    : `一键领取 +${me.unclaimedWelcomeGift.creditsAmount} 积分 →`}
+              </button>
+            </div>
+          )}
+
           <PageGuideBanner pageKey={tab} onNavigate={navigateTab} />
           {tab === "dashboard" && (
             <DashboardView
@@ -577,6 +664,9 @@ export function AppShell() {
               locale={locale}
               referral={me.referral}
               usage={me.usage}
+              creditsBalance={me.user.creditsBalance}
+              managedLlmEnabled={Boolean(me.managedLlm?.enabled)}
+              isAdmin={me.user.role === "admin"}
               onNavigate={navigateTab}
               onRefresh={refreshAll}
               onNotify={notify}

@@ -25,9 +25,8 @@ function LoginFormInner() {
   const [mode, setMode] = useState<"login" | "register" | "checkout">(initialMode);
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [company, setCompany] = useState("");
   const [referralCode, setReferralCode] = useState(initialRef);
+  const [showRefInput, setShowRefInput] = useState(Boolean(initialRef));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -48,10 +47,7 @@ function LoginFormInner() {
           : mode === "login"
             ? "/api/auth/login"
             : "/api/auth/register";
-      const payload =
-        mode === "register"
-          ? { email, password, name, company, referralCode: referralCode.trim() }
-          : { email, password, referralCode: referralCode.trim() };
+      const payload = { email, password, referralCode: referralCode.trim() };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -132,25 +128,39 @@ function LoginFormInner() {
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-          {/* Quick No-Login Trial CTA */}
-          <Link
-            href={isEn ? "/audit?lang=en" : "/audit"}
-            className="mb-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-indigo-800"
-          >
-            <Zap className="h-4 w-4" />
-            {isEn ? "Run Free 30s Website Audit (No Login)" : "免登录 30 秒免费体检官网 AI 收录分"}
-          </Link>
+          {/* P0: In register mode, show high-contrast +14 credits incentive instead of deflecting users back to /audit */}
+          {mode === "register" ? (
+            <div className="mb-5 rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-indigo-50/70 px-4 py-3 text-xs leading-relaxed text-emerald-950">
+              <div className="flex items-center gap-1.5 font-extrabold text-emerald-800">
+                <Gift className="h-4 w-4 shrink-0 text-emerald-600" />
+                {isEn
+                  ? "10-Second Free Signup · Claim 14 Free Credits"
+                  : "10 秒免费建号 · 立领 14 免费积分"}
+              </div>
+              <p className="mt-1 text-[11px] text-slate-700">
+                {isEn
+                  ? "6 instant signup credits + 8 welcome gift credits (1-click claim inside workspace) = draft 7 AI GEO articles & publish free to /llms.txt."
+                  : "注册秒到 6 积分 + 进工作台一键领 +8 礼遇积分 = 免费精写 7 篇 AI 文章 + 永久上线 /llms.txt。"}
+              </p>
+            </div>
+          ) : (
+            <>
+              <Link
+                href={isEn ? "/audit?lang=en" : "/audit"}
+                className="mb-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-indigo-800"
+              >
+                <Zap className="h-4 w-4" />
+                {isEn ? "Run Free 30s Website Audit (No Login)" : "免登录 30 秒免费体检官网 AI 收录分"}
+              </Link>
 
-          <div className="relative mb-6 flex items-center justify-center">
-            <div className="w-full border-t border-slate-200" />
-            <span className="absolute bg-white px-3 text-xs text-slate-400">
-              {isEn
-                ? mode === "login"
-                  ? "Or sign in to your workspace"
-                  : "Or create your free workspace"
-                : `或使用账号${mode === "login" ? "登录" : "注册"}`}
-            </span>
-          </div>
+              <div className="relative mb-5 flex items-center justify-center">
+                <div className="w-full border-t border-slate-200" />
+                <span className="absolute bg-white px-3 text-xs text-slate-400">
+                  {isEn ? "Or sign in to your workspace" : "或使用账号登录"}
+                </span>
+              </div>
+            </>
+          )}
 
           {/* Mode Tabs */}
           <div className="mb-5 grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
@@ -216,36 +226,6 @@ function LoginFormInner() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === "register" && (
-              <>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    {isEn ? "Your name" : "您的姓名 / 昵称"}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={isEn ? "e.g. Alex Chen" : "例如：张明"}
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    {isEn ? "Company or agency (optional)" : "公司 / 团队名称（选填）"}
-                  </label>
-                  <input
-                    type="text"
-                    value={company}
-                    onChange={(e) => setCompany(e.target.value)}
-                    placeholder={isEn ? "e.g. Northwind Digital / Indie" : "例如：星火数科 / 独立开发者"}
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                  />
-                </div>
-              </>
-            )}
-
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
                 {isEn ? "Email address" : "邮箱地址"}
@@ -253,6 +233,7 @@ function LoginFormInner() {
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@company.com"
@@ -262,12 +243,13 @@ function LoginFormInner() {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                {isEn ? "Password" : "密码"}
+                {isEn ? "Password" : "设置密码"}
               </label>
               <input
                 type="password"
                 required
                 minLength={6}
+                autoComplete={mode === "register" ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={isEn ? "At least 6 characters" : "至少 6 位密码"}
@@ -277,24 +259,36 @@ function LoginFormInner() {
 
             {mode === "register" && (
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  {isEn ? "Referral invite code (optional, +10 bonus credits)" : "好友邀请码（选填，双方各赠免费积分）"}
-                </label>
-                <input
-                  type="text"
-                  maxLength={24}
-                  value={referralCode}
-                  onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                  placeholder={isEn ? "e.g. GP12AB34" : "例如：GP12AB34"}
-                  className="w-full rounded-lg border border-slate-300 px-3.5 py-2 font-mono text-xs uppercase outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-                />
+                {showRefInput ? (
+                  <>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      {isEn ? "Referral invite code (optional, +10 bonus credits)" : "好友邀请码（选填，双方各赠 +10 积分）"}
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={referralCode}
+                      onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                      placeholder={isEn ? "e.g. GP12AB34" : "例如：GP12AB34"}
+                      className="w-full rounded-lg border border-slate-300 px-3.5 py-2 font-mono text-xs uppercase outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                    />
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowRefInput(true)}
+                    className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                  >
+                    {isEn ? "+ Have a referral invite code? (+10 bonus credits)" : "+ 有好友邀请码？（选填，多领 +10 积分）"}
+                  </button>
+                )}
               </div>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-900 bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-emerald-600 px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-60"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {isEn
@@ -304,23 +298,33 @@ function LoginFormInner() {
                     : "Continue to Stripe Checkout"
                   : mode === "login"
                     ? "Sign in to workspace"
-                    : "Create free account"
+                    : "Create Free Account & Claim 14 Credits"
                 : mode === "checkout"
                   ? billingSuccess
                     ? "登录 / 自动建号并领取积分"
                     : "确认账号（未注册自动建号）并去付款"
                   : mode === "login"
                     ? "登录工作台"
-                    : "创建免费商用账号"}
+                    : "10 秒免费注册 · 立即领 14 积分"}
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
           <p className="mt-4 text-center text-xs text-slate-400">
             {isEn
-              ? "Free workspace includes zero-token built-in GEO drafts, full site remediation kit, and BYOK support."
-              : "免费工作台含零 Token 结构化生文、完整修复代码包及自备 API Key 零加价接入。"}
+              ? "Free workspace includes 14 starter credits, 0-token drafts, /llms.txt hosting & BYOK support."
+              : "免费工作台含 14 新手积分、0-Token 结构化生文、永久 /llms.txt 托管与自备 Key 零加价。"}
           </p>
+          {mode === "register" && (
+            <div className="mt-3 text-center">
+              <Link
+                href={isEn ? "/audit?lang=en" : "/audit"}
+                className="text-[11px] font-medium text-slate-400 underline underline-offset-4 hover:text-indigo-600"
+              >
+                {isEn ? "Or run a quick 30s website check without an account →" : "只想先看看分数？免注册 30 秒体检官网 →"}
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>

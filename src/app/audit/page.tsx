@@ -58,19 +58,27 @@ export default async function PublicAuditPage(context: {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
           <Link
-            href="/"
+            href={locale === "en" ? "/?lang=en" : "/"}
             className="inline-flex items-center gap-2 text-sm font-bold text-slate-800 hover:text-indigo-600"
           >
             <ArrowLeft className="h-4 w-4" />
             {copy.home}
           </Link>
-          <Link
-            href="/login"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {copy.login}
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <Link
+              href={locale === "en" ? "/rank?lang=en" : "/rank"}
+              className="hidden rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900 hover:bg-amber-100 sm:inline-flex"
+            >
+              {locale === "en" ? "🏆 Peer Rank Test" : "🏆 测公司在同行排第几"}
+            </Link>
+            <Link
+              href={locale === "en" ? "/login?mode=register&lang=en" : "/login?mode=register"}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              {locale === "en" ? "Claim 14 Free Credits" : "免费注册领 14 积分"}
+            </Link>
+          </div>
         </div>
       </header>
 

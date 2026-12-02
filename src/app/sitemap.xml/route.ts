@@ -24,6 +24,8 @@ export async function GET(req: NextRequest) {
     { loc: `${baseUrl}/?lang=en`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/audit`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/audit?lang=en`, changefreq: "daily", priority: "0.95" },
+    { loc: `${baseUrl}/rank`, changefreq: "daily", priority: "0.96" },
+    { loc: `${baseUrl}/rank?lang=en`, changefreq: "daily", priority: "0.96" },
     { loc: `${baseUrl}/tools/llms-txt-checker`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/tools/ai-crawler-audit`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/tools/free-geo-writer`, changefreq: "daily", priority: "0.95" },

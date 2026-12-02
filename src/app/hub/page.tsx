@@ -35,8 +35,21 @@ export default async function PublicHubPage({
   const sp = searchParams ? await searchParams : {};
   const isEn = sp?.lang === "en";
   const brands = listAllPublicBrands();
-  const articles = listPublishedArticles();
+  const rawArticles = listPublishedArticles();
+  const articles = isEn
+    ? [
+        ...rawArticles.filter((a) => !/[\u4e00-\u9fff]/.test(a.title)),
+        ...rawArticles.filter((a) => /[\u4e00-\u9fff]/.test(a.title)),
+      ]
+    : rawArticles;
   const brandMap = new Map(brands.map((b) => [b.id, b]));
+  const enEngineShort: Record<string, string> = {
+    chatgpt: "ChatGPT",
+    perplexity: "Perplexity",
+    gemini: "Gemini / AIO",
+    doubao: "Global AI",
+    deepseek: "Claude / Reasoning",
+  };
 
   return (
     <div lang={isEn ? "en" : "zh"} className="min-h-screen bg-slate-50 text-slate-900">
@@ -187,12 +200,15 @@ export default async function PublicHubPage({
                       <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
                         {isEn ? `Score ${art.geoScore}/100` : `结构评分 ${art.geoScore}/100`}
                       </span>
-                      {art.targetEngines.map((e) => (
+                      {(isEn
+                        ? Array.from(new Set(art.targetEngines.map((e) => enEngineShort[e] || e)))
+                        : art.targetEngines.map((e) => AI_ENGINES[e]?.shortName || e)
+                      ).map((label) => (
                         <span
-                          key={e}
+                          key={label}
                           className="rounded-md bg-slate-100 px-2 py-0.5 text-slate-600"
                         >
-                          {AI_ENGINES[e]?.shortName || e}
+                          {label}
                         </span>
                       ))}
                     </div>

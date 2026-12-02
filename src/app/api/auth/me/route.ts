@@ -10,6 +10,7 @@ import {
 } from "@/lib/db";
 import { getUserReferralSummary } from "@/lib/referrals";
 import { getManagedLlmPublicConfig } from "@/lib/managed-llm";
+import { getMemberGiftRecord } from "@/lib/member-ops";
 
 export async function GET(req: NextRequest) {
   const user = await requireAuthUser(req);
@@ -33,6 +34,14 @@ export async function GET(req: NextRequest) {
       : 0;
 
   const managedLlm = getManagedLlmPublicConfig();
+  const welcomeGift = getMemberGiftRecord(user.id);
+  const unclaimedWelcomeGift =
+    welcomeGift.code && welcomeGift.codeStatus === "active"
+      ? {
+          code: welcomeGift.code,
+          creditsAmount: welcomeGift.creditsAmount || 8,
+        }
+      : null;
 
   return NextResponse.json({
     user: sanitizeUser(user),
@@ -44,6 +53,7 @@ export async function GET(req: NextRequest) {
       model: managedLlm.model,
       creditCost: managedLlm.creditCost,
     },
+    unclaimedWelcomeGift,
     referral: getUserReferralSummary(user.id),
     usage: {
       brandsCount: brands.length,

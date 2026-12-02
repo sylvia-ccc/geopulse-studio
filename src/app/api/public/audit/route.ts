@@ -145,7 +145,13 @@ export async function POST(req: NextRequest) {
           grade: full.grade,
           ttfbMs: full.ttfbMs,
           checks: full.checks,
-          botPermissions: full.botPermissions,
+          botPermissions: full.botPermissions.map((b) => ({
+            ...b,
+            engine:
+              locale === "en" && b.bot === "Bytespider"
+                ? "ByteDance / TikTok AI"
+                : b.engine,
+          })),
           topRecommendations: localizedRecs.slice(0, 3).map((r) => ({
             id: r.id,
             severity: r.severity,
