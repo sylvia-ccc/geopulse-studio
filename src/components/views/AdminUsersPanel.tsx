@@ -2,18 +2,26 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  Building2,
   Coins,
   Crown,
+  ExternalLink,
+  Eye,
+  FileText,
+  Gift,
   History,
   KeyRound,
   Loader2,
+  Mail,
   RefreshCw,
   Search,
   Sparkles,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import type { AdminPermission, CreditTransaction, PlanTier, UserRole } from "@/types/geo";
+import type { MemberActivationInfo, MemberGiftRecord, MemberOpsSnapshot } from "@/lib/member-ops";
 
 interface ManagedUserRow {
   id: string;
@@ -28,7 +36,11 @@ interface ManagedUserRow {
   creditsBalance: number;
   brandsCount: number;
   articlesCount: number;
+  publishedArticlesCount?: number;
+  draftArticlesCount?: number;
   ordersCount: number;
+  activation?: MemberActivationInfo;
+  welcomeGift?: MemberGiftRecord;
   createdAt: string;
 }
 
@@ -69,6 +81,13 @@ export function AdminUsersPanel({
   const [txUserEmail, setTxUserEmail] = useState("");
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
   const [txLoading, setTxLoading] = useState(false);
+
+  // Member content & stuck-point ops inspector drawer
+  const [inspectSnapshot, setInspectSnapshot] = useState<MemberOpsSnapshot | null>(null);
+  const [inspectLoading, setInspectLoading] = useState(false);
+  const [expandedArticleId, setExpandedArticleId] = useState<string | null>(null);
+  const [giftBatchBusy, setGiftBatchBusy] = useState(false);
+  const [giftSendingId, setGiftSendingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -190,6 +209,75 @@ export function AdminUsersPanel({
     }
   };
 
+  const loadMemberSnapshot = async (u: ManagedUserRow) => {
+    setInspectLoading(true);
+    setExpandedArticleId(null);
+    try {
+      const res = await fetch(`/api/admin/users?inspectUserId=${encodeURIComponent(u.id)}`, {
+        cache: "no-store",
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "加载会员内容明细失败");
+      setInspectSnapshot(json.snapshot || null);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "加载会员内容明细失败", "error");
+    } finally {
+      setInspectLoading(false);
+    }
+  };
+
+  const handleSendGiftEmail = async (u: ManagedUserRow, forceResend = false) => {
+    setGiftSendingId(u.id);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_gift_email",
+          userId: u.id,
+          creditsAmount: 8,
+          forceResend,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "发送失败");
+      onNotify(json.message || "已发送 +8 积分专属兑换码邮件");
+      await load();
+      if (inspectSnapshot?.user.id === u.id) {
+        await loadMemberSnapshot(u);
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "发送失败", "error");
+    } finally {
+      setGiftSendingId(null);
+    }
+  };
+
+  const handleSendGiftEmailBatch = async () => {
+    if (!window.confirm("确定向所有尚未收到过礼遇邮件的真实注册会员，批量发送「+8 积分专属兑换码 + 一键直达兑换页链接」邮件吗？（自动跳过管理员、演示号和已发送用户）")) {
+      return;
+    }
+    setGiftBatchBusy(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_gift_email_batch",
+          creditsAmount: 8,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "批量发送失败");
+      onNotify(json.message || "批量礼遇邮件发送完成");
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "批量发送失败", "error");
+    } finally {
+      setGiftBatchBusy(false);
+    }
+  };
+
   const handleDeleteUser = async (u: ManagedUserRow) => {
     if (!confirm(`确定永久删除用户 ${u.email} 及其名下数据吗？此操作不可撤销！`)) return;
     setBusyUserId(u.id);
@@ -210,9 +298,63 @@ export function AdminUsersPanel({
   };
 
   const selfRow = users.find((u) => u.id === currentUserId) || users.find((u) => u.isSuperAdmin);
+  const realMembers = users.filter(
+    (u) => u.role !== "admin" && u.email.toLowerCase() !== "demo@geopulse.ai"
+  );
+  const stuckEarlyCount = realMembers.filter(
+    (u) => u.activation?.stageKey === "no_brand" || u.activation?.stageKey === "no_article"
+  ).length;
+  const stuckDraftCount = realMembers.filter(
+    (u) => u.activation?.stageKey === "draft_only"
+  ).length;
+  const unsentGiftCount = realMembers.filter((u) => !u.welcomeGift?.sent).length;
 
   return (
     <div className="space-y-6">
+      {/* Member Activation Funnel Ops Strip + 1-Click Batch +8 Credit Retention Email */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="text-[11px] font-semibold text-slate-500">真实注册会员</div>
+          <div className="mt-1.5 text-2xl font-black text-slate-900">{realMembers.length}</div>
+          <div className="mt-0.5 text-[11px] text-slate-400">不含管理员与演示号</div>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/50 p-4 shadow-xs">
+          <div className="text-[11px] font-semibold text-amber-800">卡在建档 / 未写文</div>
+          <div className="mt-1.5 text-2xl font-black text-amber-900">{stuckEarlyCount}</div>
+          <div className="mt-0.5 text-[11px] text-amber-700">最需要首单邮件促活</div>
+        </div>
+        <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-xs">
+          <div className="text-[11px] font-semibold text-indigo-800">卡在草稿未上线</div>
+          <div className="mt-1.5 text-2xl font-black text-indigo-900">{stuckDraftCount}</div>
+          <div className="mt-0.5 text-[11px] text-indigo-700">已写文，待上线 /llms.txt</div>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-xs">
+          <div className="text-[11px] font-semibold text-emerald-800">已发 +8 积分礼遇</div>
+          <div className="mt-1.5 text-2xl font-black text-emerald-900">
+            {realMembers.length - unsentGiftCount} / {realMembers.length}
+          </div>
+          <div className="mt-0.5 text-[11px] text-emerald-700">自动绑定新注册会员</div>
+        </div>
+        <div className="flex flex-col justify-between rounded-2xl border border-indigo-200 bg-slate-900 p-4 text-white shadow-xs">
+          <div className="text-[11px] font-bold text-emerald-300">🎁 会员留存礼遇批处理</div>
+          <button
+            type="button"
+            disabled={giftBatchBusy || unsentGiftCount === 0}
+            onClick={() => void handleSendGiftEmailBatch()}
+            className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+          >
+            {giftBatchBusy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Gift className="h-3.5 w-3.5" />
+            )}
+            {unsentGiftCount > 0
+              ? `向 ${unsentGiftCount} 位未发会员发 +8 积分码`
+              : "全部注册会员均已发送"}
+          </button>
+        </div>
+      </div>
+
       {/* Super Admin Infinite Credit Self-Top-Up Bar */}
       {isSuperAdmin && selfRow && (
         <div className="rounded-2xl border border-amber-300 bg-gradient-to-r from-amber-50 via-white to-indigo-50/60 p-5 shadow-xs">
@@ -355,6 +497,28 @@ export function AdminUsersPanel({
                             ? ` · 至 ${new Date(u.planExpiresAt).toLocaleDateString("zh-CN")}`
                             : ""}
                         </span>
+                        {!u.isSuperAdmin && u.role !== "admin" && !isDemo && u.activation && (
+                          <span
+                            title={u.activation.stuckDiagnosis}
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              u.activation.stageTone === "emerald"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : u.activation.stageTone === "sky"
+                                  ? "bg-sky-100 text-sky-800"
+                                  : u.activation.stageTone === "indigo"
+                                    ? "bg-indigo-100 text-indigo-800"
+                                    : "bg-amber-100 text-amber-800"
+                            }`}
+                          >
+                            {u.activation.stageLabel}
+                          </span>
+                        )}
+                        {!isDemo && u.role !== "admin" && u.welcomeGift?.sent && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                            <Gift className="h-2.5 w-2.5" />
+                            +8 码{u.welcomeGift.codeStatus === "redeemed" ? "已核销" : "已发邮件"}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
                         <span>
@@ -364,13 +528,48 @@ export function AdminUsersPanel({
                           </strong>
                         </span>
                         <span>品牌 {u.brandsCount}</span>
-                        <span>文章 {u.articlesCount}</span>
+                        <span>
+                          文章 {u.articlesCount}
+                          {typeof u.publishedArticlesCount === "number" && u.articlesCount > 0
+                            ? `（已发 ${u.publishedArticlesCount} / 草稿 ${u.draftArticlesCount || 0}）`
+                            : ""}
+                        </span>
                         <span>分发单 {u.ordersCount}</span>
                         <span>注册于 {new Date(u.createdAt).toLocaleDateString("zh-CN")}</span>
                       </div>
+                      {!isDemo && u.role !== "admin" && u.activation && (
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          卡点诊断：{u.activation.stuckDiagnosis}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {!isDemo && (
+                        <button
+                          type="button"
+                          onClick={() => void loadMemberSnapshot(u)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          看品牌与文章
+                        </button>
+                      )}
+                      {!isDemo && u.role !== "admin" && (
+                        <button
+                          type="button"
+                          disabled={giftSendingId === u.id}
+                          onClick={() => void handleSendGiftEmail(u, Boolean(u.welcomeGift?.sent))}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          {giftSendingId === u.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Mail className="h-3.5 w-3.5" />
+                          )}
+                          {u.welcomeGift?.sent ? "重发 +8 积分码" : "发 +8 积分邮件"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => void loadTransactions(u)}
@@ -535,6 +734,203 @@ export function AdminUsersPanel({
           </div>
         )}
       </div>
+
+      {/* Member Content & Stuck-Point Ops Inspector Drawer */}
+      {(inspectLoading || inspectSnapshot) && (
+        <div className="rounded-2xl border-2 border-indigo-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <Eye className="h-4 w-4 text-indigo-600" />
+                会员内容与卡点运维透视：
+                {inspectSnapshot ? `${inspectSnapshot.user.name} (${inspectSnapshot.user.email})` : "加载中..."}
+              </h3>
+              {inspectSnapshot && (
+                <p className="mt-1 text-xs text-slate-600">
+                  当前阶段：<strong>{inspectSnapshot.activation.stageLabel}</strong> · 建议动作：
+                  {inspectSnapshot.activation.nextBestAction}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setInspectSnapshot(null)}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              <X className="h-3.5 w-3.5" /> 关闭透视
+            </button>
+          </div>
+
+          {inspectLoading && !inspectSnapshot ? (
+            <div className="flex items-center gap-2 py-8 text-xs text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+              正在拉取该会员的品牌档案、生成文章与分发记录...
+            </div>
+          ) : inspectSnapshot ? (
+            <div className="mt-4 space-y-5">
+              {/* Welcome Gift Code Status */}
+              {inspectSnapshot.welcomeGift.code && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-950">
+                  <span>
+                    🎁 专属 +8 积分码：<code className="font-mono font-bold">{inspectSnapshot.welcomeGift.code}</code>
+                    {" · "}状态：{inspectSnapshot.welcomeGift.codeStatus === "redeemed" ? "已核销使用" : "待用户兑换"}
+                    {inspectSnapshot.welcomeGift.sentAt
+                      ? ` · 发信时间：${new Date(inspectSnapshot.welcomeGift.sentAt).toLocaleString("zh-CN")}`
+                      : ""}
+                  </span>
+                </div>
+              )}
+
+              {/* Brands */}
+              <div>
+                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                  <Building2 className="h-3.5 w-3.5 text-indigo-600" />
+                  已建品牌档案（{inspectSnapshot.brands.length}）
+                </h4>
+                {inspectSnapshot.brands.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-amber-200 bg-amber-50/50 px-3.5 py-3 text-xs text-amber-900">
+                    该会员尚未创建任何品牌（卡在第一步：建档）。
+                  </p>
+                ) : (
+                  <div className="grid gap-2.5 md:grid-cols-2">
+                    {inspectSnapshot.brands.map((b) => (
+                      <div key={b.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">{b.name}</span>
+                          {b.category && (
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                              {b.category}
+                            </span>
+                          )}
+                        </div>
+                        {b.websiteUrl && (
+                          <a
+                            href={b.websiteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-1 inline-flex items-center gap-1 font-mono text-[11px] text-indigo-600 hover:underline"
+                          >
+                            {b.websiteUrl} <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        {b.oneLiner && <p className="mt-1 text-[11px] text-slate-600">{b.oneLiner}</p>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Generated Articles */}
+              <div>
+                <h4 className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                  <FileText className="h-3.5 w-3.5 text-indigo-600" />
+                  已生成文章内容（{inspectSnapshot.articles.length}）
+                </h4>
+                {inspectSnapshot.articles.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-amber-200 bg-amber-50/50 px-3.5 py-3 text-xs text-amber-900">
+                    该会员尚未生成任何文章（卡在第二步：首次写文）。
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {inspectSnapshot.articles.map((art) => {
+                      const openArt = expandedArticleId === art.id;
+                      return (
+                        <div key={art.id} className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                    art.status === "published"
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : "bg-amber-100 text-amber-800"
+                                  }`}
+                                >
+                                  {art.status === "published" ? "已上线专栏" : "草稿（未上线）"}
+                                </span>
+                                <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
+                                  GEO {art.geoScore} 分
+                                </span>
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">
+                                  {art.generationMode}
+                                </span>
+                                <span className="text-[10px] text-slate-400">
+                                  {new Date(art.createdAt).toLocaleString("zh-CN")}
+                                </span>
+                              </div>
+                              <div className="mt-1 font-bold text-slate-900">{art.title}</div>
+                              {art.directAnswerCapsule && (
+                                <p className="mt-1 text-[11px] text-slate-600">
+                                  摘要胶囊：{art.directAnswerCapsule}
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {art.status === "published" && art.slug && (
+                                <a
+                                  href={`/p/${art.slug}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                                >
+                                  看上线页 <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setExpandedArticleId(openArt ? null : art.id)}
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
+                              >
+                                {openArt ? "收起正文" : "展开查看正文"}
+                              </button>
+                            </div>
+                          </div>
+                          {openArt && (
+                            <pre className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 font-sans text-[11px] leading-relaxed text-slate-800">
+                              {art.markdownPreview || "（文章正文为空）"}
+                            </pre>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Distribution Orders */}
+              {inspectSnapshot.orders.length > 0 && (
+                <div>
+                  <h4 className="mb-2 text-xs font-extrabold text-slate-800">
+                    多平台分发记录（{inspectSnapshot.orders.length}）
+                  </h4>
+                  <div className="space-y-1.5">
+                    {inspectSnapshot.orders.map((ord) => (
+                      <div
+                        key={ord.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-[11px]"
+                      >
+                        <span className="font-semibold text-slate-800">
+                          {ord.platformName} · {ord.status} · -{ord.creditsCharged} 积分
+                        </span>
+                        {ord.publishedUrl && (
+                          <a
+                            href={ord.publishedUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-indigo-600 hover:underline"
+                          >
+                            {ord.publishedUrl.slice(0, 60)}
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {/* Credit Transaction Audit Drawer */}
       {txUserId && (

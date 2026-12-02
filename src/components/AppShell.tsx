@@ -167,7 +167,9 @@ const BASE_NAV_GROUPS: NavGroupDef[] = [
 export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialTab = (searchParams.get("tab") as TabId) || "dashboard";
+  const initialRedeemCode = (searchParams.get("redeem") || "").trim().toUpperCase().slice(0, 64);
+  const initialTab =
+    (searchParams.get("tab") as TabId) || (initialRedeemCode ? "marketplace" : "dashboard");
   const initialLocale: "en" | "zh" = searchParams.get("lang") === "en" ? "en" : "zh";
 
   const [tab, setTab] = useState<TabId>(initialTab);
@@ -201,6 +203,8 @@ export function AppShell() {
       const billingParam = searchParams.get("billing");
       const skuParam = searchParams.get("sku") || "";
       const tabParam = searchParams.get("tab") || "";
+      const redeemParam = (searchParams.get("redeem") || "").trim().toUpperCase().slice(0, 64);
+      const emailParam = (searchParams.get("email") || "").trim().slice(0, 254);
       const langParam = searchParams.get("lang") === "en" ? "en" : "";
       if (billingParam === "success") {
         const nextTab = skuParam.startsWith("credits_") ? "marketplace" : "settings";
@@ -212,11 +216,16 @@ export function AppShell() {
         );
         return;
       }
-      if (tabParam) {
-        const nextUrl = encodeURIComponent(
-          `/app?tab=${encodeURIComponent(tabParam)}${langParam ? `&lang=${langParam}` : ""}`
-        );
-        router.replace(`/login?${langParam ? `lang=${langParam}&` : ""}next=${nextUrl}`);
+      if (tabParam || redeemParam) {
+        const nextQs = new URLSearchParams();
+        nextQs.set("tab", tabParam || "marketplace");
+        if (redeemParam) nextQs.set("redeem", redeemParam);
+        if (langParam) nextQs.set("lang", langParam);
+        const loginQs = new URLSearchParams();
+        if (langParam) loginQs.set("lang", langParam);
+        if (emailParam) loginQs.set("email", emailParam);
+        loginQs.set("next", `/app?${nextQs.toString()}`);
+        router.replace(`/login?${loginQs.toString()}`);
         return;
       }
       router.replace(langParam ? `/login?lang=${langParam}` : "/login");
@@ -627,6 +636,7 @@ export function AppShell() {
             <MarketplaceView
               brands={brands}
               articles={articles}
+              initialRedeemCode={initialRedeemCode}
               onRefreshGlobal={refreshAll}
               onGoStudio={(artId) => {
                 setStudioArticleId(artId);

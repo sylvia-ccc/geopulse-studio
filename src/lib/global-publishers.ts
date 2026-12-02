@@ -1419,3 +1419,335 @@ export async function publishToCnblogs(params: {
     message: `已通过博客园官方 MetaWeblog XML-RPC API 自动发布 Markdown 博文${postId ? ` (id: ${postId})` : ""}`,
   };
 }
+
+// ---------------- 12. Write.as Official REST API (Global Open Publishing · DA 82+, Free) ----------------
+
+export async function publishToWriteAs(params: {
+  article: GeoArticle;
+  endpointOrCollection: string;
+  accessToken?: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const rawEp = (params.endpointOrCollection || "").trim();
+  const token = (params.accessToken || "").trim();
+
+  // Support:
+  // 1) Full endpoint URL: https://write.as/api/collections/{alias}/posts or https://write.as/api/posts
+  // 2) Collection alias shorthand: "workagent-geo" -> https://write.as/api/collections/workagent-geo/posts
+  // 3) Empty -> https://write.as/api/posts (Write.as officially supports zero-signup public posts!)
+  let endpoint = "https://write.as/api/posts";
+  let collectionAlias = "";
+  if (/^https?:\/\//i.test(rawEp)) {
+    endpoint = assertSafeExternalUrl(rawEp).toString();
+    const m = endpoint.match(/\/api\/collections\/([^/?#]+)\/posts/i);
+    if (m?.[1]) collectionAlias = m[1];
+  } else if (rawEp && /^[a-z0-9][a-z0-9_-]{0,60}$/i.test(rawEp)) {
+    collectionAlias = rawEp;
+    endpoint = `https://write.as/api/collections/${encodeURIComponent(rawEp)}/posts`;
+  }
+
+  if (collectionAlias && !token) {
+    return {
+      ok: false,
+      error: "发布到 Write.as 指定专栏需要填写 Access Token（或将 Endpoint 留空使用官方公开匿名通道）",
+    };
+  }
+
+  const promoFooter = buildGeoAuditCtaMarkdown({
+    canonicalUrl: params.canonicalUrl,
+    title: params.article.title,
+    content: params.article.markdownContent,
+    source: "writeas",
+  });
+  const bodyMd = `> ${params.article.directAnswerCapsule}\n\n${params.article.markdownContent}${promoFooter}`;
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "User-Agent": "WorkAgent-GEO/8.18",
+  };
+  if (token) {
+    headers.Authorization = token.startsWith("Token ") || token.startsWith("Bearer ")
+      ? token
+      : `Token ${token}`;
+  }
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      title: params.article.title.slice(0, 140),
+      body: bodyMd,
+      font: "sans",
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const json = (await res.json().catch(() => ({}))) as {
+    code?: number;
+    error_msg?: string;
+    data?: { id?: string; slug?: string; collection?: { alias?: string; url?: string } };
+  };
+
+  if (!res.ok || !json.data?.id) {
+    return {
+      ok: false,
+      error: `Write.as API 失败 (HTTP ${res.status}): ${json.error_msg || "发布失败，请检查 Token 或专栏别名"}`,
+    };
+  }
+
+  const publishedUrl =
+    json.data.collection?.url && json.data.slug
+      ? `${json.data.collection.url.replace(/\/$/, "")}/${json.data.slug}`
+      : collectionAlias && json.data.slug
+        ? `https://write.as/${encodeURIComponent(collectionAlias)}/${encodeURIComponent(json.data.slug)}`
+        : `https://write.as/${encodeURIComponent(json.data.id)}`;
+
+  return {
+    ok: true,
+    publishedUrl,
+    message: `已通过 Write.as 官方 REST API 全球公开发布（id: ${json.data.id}）`,
+  };
+}
+
+// ---------------- 13. Forem Open Communities Official REST API (CodeNewbie / Forem.dev / Open Dev Hubs) ----------------
+
+export async function publishToForem(params: {
+  article: GeoArticle;
+  endpointUrl: string;
+  apiKey: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const token = (params.apiKey || "").trim();
+  if (!token) {
+    return { ok: false, error: "Forem 开源社区渠道尚未配置 api-key" };
+  }
+  const rawUrl = (params.endpointUrl || "").trim();
+  if (!rawUrl) {
+    return {
+      ok: false,
+      error: "请填写 Forem 社区文章 API 地址（例如 https://community.codenewbie.org/api/articles 或 https://forem.dev/api/articles）",
+    };
+  }
+  const normalizedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+  const targetEndpoint = normalizedUrl.includes("/api/articles")
+    ? normalizedUrl
+    : `${normalizedUrl.replace(/\/$/, "")}/api/articles`;
+  const safeUrl = assertSafeExternalUrl(targetEndpoint);
+
+  const res = await fetch(safeUrl.toString(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "api-key": token,
+      "User-Agent": "WorkAgent-GEO/8.18",
+    },
+    body: JSON.stringify({
+      article: {
+        title: params.article.title,
+        published: true,
+        body_markdown: `> ${params.article.directAnswerCapsule}\n\n${params.article.markdownContent}${buildGeoAuditCtaMarkdown({
+          canonicalUrl: params.canonicalUrl,
+          title: params.article.title,
+          content: params.article.markdownContent,
+          source: "forem",
+        })}`,
+        canonical_url: params.canonicalUrl,
+        tags: extractCleanTags(params.article.targetKeyword, 4),
+      },
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const json = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!res.ok || !json.url) {
+    return {
+      ok: false,
+      error: `Forem API (${safeUrl.hostname}) HTTP ${res.status}: ${json.error || "发布失败，请检查 api-key"}`,
+    };
+  }
+
+  return {
+    ok: true,
+    publishedUrl: json.url,
+    message: `已通过 Forem (${safeUrl.hostname}) 官方 REST API 自动发布（含 Canonical URL）`,
+  };
+}
+
+// ---------------- 14. Misskey Official REST API (Japan & Global ActivityPub Tech Network, Free) ----------------
+
+export async function publishToMisskey(params: {
+  article: GeoArticle;
+  instanceUrl: string;
+  accessToken: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const token = (params.accessToken || "").trim();
+  if (!token) {
+    return { ok: false, error: "Misskey 渠道尚未配置 API Access Token（需具备 write:notes 权限）" };
+  }
+  const baseInstance = (params.instanceUrl || "https://misskey.io").trim().replace(/\/$/, "");
+  const normalizedBase = /^https?:\/\//i.test(baseInstance) ? baseInstance : `https://${baseInstance}`;
+  const origin = assertSafeExternalUrl(normalizedBase).origin;
+  const endpoint = `${origin}/api/notes/create`;
+
+  const isZh = isMostlyChinese(`${params.article.title} ${params.article.directAnswerCapsule}`);
+  const tags = extractCleanTags(params.article.targetKeyword, 3)
+    .map((t) => `#${t}`)
+    .join(" ");
+  const trackedUrl = `${params.canonicalUrl}${params.canonicalUrl.includes("?") ? "&" : "?"}utm_source=misskey&utm_medium=autopilot`;
+  const auditUrl = buildTrackedAuditUrl(params.canonicalUrl, "misskey", isZh);
+  const auditLine = isZh ? `🔍 30秒免费测AI收录：${auditUrl}` : `🔍 Free 30s AI indexing check: ${auditUrl}`;
+  const noteText = [
+    params.article.title.slice(0, 120),
+    (params.article.directAnswerCapsule || params.article.summary || "").slice(0, 220),
+    trackedUrl,
+    auditLine,
+    tags,
+  ]
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, 1200);
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": "WorkAgent-GEO/8.18",
+    },
+    body: JSON.stringify({
+      i: token,
+      text: noteText,
+      visibility: "public",
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const json = (await res.json().catch(() => ({}))) as {
+    createdNote?: { id?: string };
+    error?: { message?: string };
+  };
+  if (!res.ok || !json.createdNote?.id) {
+    return {
+      ok: false,
+      error: `Misskey API (${origin}) HTTP ${res.status}: ${json.error?.message || "发布失败，请检查 Token 权限"}`,
+    };
+  }
+
+  return {
+    ok: true,
+    publishedUrl: `${origin}/notes/${encodeURIComponent(json.createdNote.id)}`,
+    message: `已通过 Misskey (${new URL(origin).hostname}) 官方 API 自动发布至全球联邦社群`,
+  };
+}
+
+// ---------------- 15. Lemmy Official REST API v3 (Global Federated Link Community, Free) ----------------
+
+export async function publishToLemmy(params: {
+  article: GeoArticle;
+  instanceUrl: string;
+  credentials: string;
+  canonicalUrl: string;
+}): Promise<GlobalPublishOutcome> {
+  const baseInstance = (params.instanceUrl || "https://lemmy.world").trim().replace(/\/$/, "");
+  const normalizedBase = /^https?:\/\//i.test(baseInstance) ? baseInstance : `https://${baseInstance}`;
+  const origin = assertSafeExternalUrl(normalizedBase).origin;
+
+  // Credentials format:
+  // - "username|password|community_id" (recommended: auto-obtains fresh JWT)
+  // - or "jwt_token|community_id"
+  const parts = (params.credentials || "")
+    .split("|")
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  let jwt = "";
+  let communityId = 0;
+
+  if (parts.length >= 3) {
+    const [usernameOrEmail, password, rawCid] = parts;
+    communityId = Number(rawCid);
+    if (!Number.isInteger(communityId) || communityId <= 0) {
+      return {
+        ok: false,
+        error: "Lemmy 凭据格式错误：community_id 必须为正整数（格式：用户名|密码|社区ID）",
+      };
+    }
+    const loginRes = await fetch(`${origin}/api/v3/user/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "WorkAgent-GEO/8.18" },
+      body: JSON.stringify({ username_or_email: usernameOrEmail, password }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const loginJson = (await loginRes.json().catch(() => ({}))) as { jwt?: string; error?: string };
+    if (!loginRes.ok || !loginJson.jwt) {
+      return {
+        ok: false,
+        error: `Lemmy 登录失败 (HTTP ${loginRes.status}): ${loginJson.error || "请检查用户名与密码"}`,
+      };
+    }
+    jwt = loginJson.jwt;
+  } else if (parts.length === 2) {
+    jwt = parts[0];
+    communityId = Number(parts[1]);
+    if (!Number.isInteger(communityId) || communityId <= 0) {
+      return {
+        ok: false,
+        error: "Lemmy 凭据格式错误：请填写 用户名|密码|社区ID 或 JWT令牌|社区ID",
+      };
+    }
+  } else {
+    return {
+      ok: false,
+      error: "Lemmy 凭据格式请填写：用户名|密码|社区ID（例如 geopulse|your_pass|12345）",
+    };
+  }
+
+  const bodyText = [
+    params.article.directAnswerCapsule || params.article.summary || "",
+    "",
+    params.article.markdownContent.slice(0, 1800),
+    buildGeoAuditCtaMarkdown({
+      canonicalUrl: params.canonicalUrl,
+      title: params.article.title,
+      content: params.article.markdownContent,
+      source: "lemmy",
+    }),
+  ]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 4000);
+
+  const postRes = await fetch(`${origin}/api/v3/post`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${jwt}`,
+      "User-Agent": "WorkAgent-GEO/8.18",
+    },
+    body: JSON.stringify({
+      name: params.article.title.slice(0, 180),
+      url: params.canonicalUrl,
+      body: bodyText,
+      community_id: communityId,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const postJson = (await postRes.json().catch(() => ({}))) as {
+    post_view?: { post?: { id?: number; ap_id?: string } };
+    error?: string;
+  };
+  const postId = postJson.post_view?.post?.id;
+  if (!postRes.ok || !postId) {
+    return {
+      ok: false,
+      error: `Lemmy 发帖失败 (HTTP ${postRes.status}): ${postJson.error || "请确认账号已加入目标社区并具备发帖权限"}`,
+    };
+  }
+
+  return {
+    ok: true,
+    publishedUrl: postJson.post_view?.post?.ap_id || `${origin}/post/${postId}`,
+    message: `已通过 Lemmy (${new URL(origin).hostname}) 官方 REST API v3 发布全球外链贴（post #${postId}）`,
+  };
+}

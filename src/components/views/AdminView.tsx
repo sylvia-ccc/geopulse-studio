@@ -1474,6 +1474,10 @@ export function AdminView({
                     "telegraph",
                     "github_pages",
                     "hashnode",
+                    "forem",
+                    "writeas",
+                    "misskey",
+                    "lemmy",
                     "ghost",
                     "wordpress",
                     "webhook",
@@ -1524,6 +1528,22 @@ export function AdminView({
                     setAccRegion("US / EU");
                     setAccUrl("");
                     setAccHeader("Authorization");
+                  } else if (t === "forem") {
+                    setAccRegion("US / EU");
+                    setAccUrl("https://community.codenewbie.org/api/articles");
+                    setAccHeader("api-key");
+                  } else if (t === "writeas") {
+                    setAccRegion("Global");
+                    setAccUrl("https://write.as/api/posts");
+                    setAccHeader("Token (可选)");
+                  } else if (t === "misskey") {
+                    setAccRegion("Japan / Global");
+                    setAccUrl("https://misskey.io");
+                    setAccHeader("AccessToken");
+                  } else if (t === "lemmy") {
+                    setAccRegion("Global");
+                    setAccUrl("https://lemmy.world");
+                    setAccHeader("USER|PASS|COMMUNITY_ID");
                   } else if (t === "ghost") {
                     setAccRegion("US / EU");
                     setAccUrl("https://blog.example.com");
@@ -1548,8 +1568,12 @@ export function AdminView({
                 <option value="cnblogs">⚡ 博客园 MetaWeblog API（国内高权技术源免费）</option>
                 <option value="github_pages">⚡ GitHub Pages API（全球 DA96）</option>
                 <option value="telegraph">⚡ Telegraph 官方 API（全球秒发）</option>
+                <option value="hashnode">⚡ Hashnode GraphQL API（欧美 DA85+ 免费）</option>
+                <option value="forem">⚡ Forem 开源开发者社区 API（CodeNewbie / Forem.dev 多社区）</option>
+                <option value="writeas">⚡ Write.as 官方 REST API（全球 DA82+ 免验证/专栏秒发）</option>
+                <option value="misskey">⚡ Misskey 官方 REST API（日本/全球联邦技术社群免费）</option>
+                <option value="lemmy">⚡ Lemmy 官方 API v3（全球开源外链社区免费）</option>
                 <option value="ghost">⚡ Ghost CMS Admin JWT（欧美专栏）</option>
-                <option value="hashnode">⚡ Hashnode GraphQL API（欧美 Pro）</option>
                 <option value="wordpress">⚡ WordPress REST API（全球独立站）</option>
                 <option value="webhook">⚡ 自定义 Webhook（自动）</option>
                 <option value="zhihu_managed">🛡️ 知乎矩阵（国内人工可选）</option>

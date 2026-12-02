@@ -11,6 +11,8 @@ import {
 import { applyReferralOnRegistration, ensureUserReferralCode } from "@/lib/referrals";
 import { claimPendingPaymentCodesForUser } from "@/lib/payment-webhooks";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { getBaseUrl } from "@/lib/api-auth";
+import { sendMemberWelcomeGiftEmail } from "@/lib/member-ops";
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
   "mailinator.com",
@@ -101,6 +103,15 @@ export async function POST(req: NextRequest) {
     });
     const claimedPurchases = claimPendingPaymentCodesForUser(user.id, user.email);
     const refreshedUser = findUserById(user.id) || user;
+
+    // Automatically mint & email a one-time +8 credit welcome gift code with 1-click redeem link
+    if (process.env.NODE_ENV !== "test") {
+      void sendMemberWelcomeGiftEmail({
+        userId: refreshedUser.id,
+        baseUrl: getBaseUrl(req),
+        creditsAmount: 8,
+      }).catch(() => {});
+    }
 
     const token = signSessionToken(refreshedUser.id);
     const res = NextResponse.json(

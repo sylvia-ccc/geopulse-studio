@@ -9,6 +9,7 @@ import {
   Coins,
   Copy,
   ExternalLink,
+  Gift,
   Layers,
   Loader2,
   Rocket,
@@ -38,6 +39,7 @@ import { ContentSafetyCheckCard } from "@/components/ContentSafetyCheckCard";
 interface Props {
   brands: BrandProfile[];
   articles: GeoArticle[];
+  initialRedeemCode?: string;
   onRefreshGlobal: () => Promise<void>;
   onGoStudio: (articleId?: string) => void;
   onNotify: (msg: string, type?: "success" | "error") => void;
@@ -46,6 +48,7 @@ interface Props {
 export function MarketplaceView({
   brands,
   articles,
+  initialRedeemCode = "",
   onRefreshGlobal,
   onGoStudio,
   onNotify,
@@ -59,8 +62,9 @@ export function MarketplaceView({
   const [selectedArticleId, setSelectedArticleId] = useState(articles[0]?.id || "");
   const [customerNote, setCustomerNote] = useState("");
   const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [redeemCode, setRedeemCode] = useState("");
+  const [redeemCode, setRedeemCode] = useState(initialRedeemCode);
   const [redeeming, setRedeeming] = useState(false);
+  const [redeemedBannerDone, setRedeemedBannerDone] = useState(false);
   const [historyTab, setHistoryTab] = useState<"orders" | "ledger">("orders");
   const [showCnManaged, setShowCnManaged] = useState(false);
   const [blastIds, setBlastIds] = useState<string[]>([]);
@@ -81,7 +85,14 @@ export function MarketplaceView({
   const [copiedProof, setCopiedProof] = useState(false);
   const [stripeSkus, setStripeSkus] = useState<string[]>([]);
   const [starterPackClaimed, setStarterPackClaimed] = useState(false);
-  const [showAltTopup, setShowAltTopup] = useState(false);
+  const [showAltTopup, setShowAltTopup] = useState(Boolean(initialRedeemCode));
+
+  useEffect(() => {
+    if (initialRedeemCode) {
+      setRedeemCode(initialRedeemCode);
+      setShowAltTopup(true);
+    }
+  }, [initialRedeemCode]);
 
   const loadMarketplace = useCallback(async () => {
     const [res, stripeRes] = await Promise.all([
@@ -241,6 +252,7 @@ export function MarketplaceView({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "充值失败");
       setRedeemCode("");
+      setRedeemedBannerDone(true);
       await Promise.all([loadMarketplace(), onRefreshGlobal()]);
       onNotify(
         data.codeType === "credits"
@@ -265,6 +277,35 @@ export function MarketplaceView({
 
   return (
     <div className="space-y-6">
+      {/* Deep-Link Auto-Prefilled Gift Code Banner (from welcome/retention email) */}
+      {initialRedeemCode && !redeemedBannerDone && (
+        <form
+          onSubmit={handleRedeemCredits}
+          className="flex flex-col justify-between gap-3 rounded-2xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-white to-teal-50 p-5 shadow-sm sm:flex-row sm:items-center"
+        >
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-900">
+              <Gift className="h-3.5 w-3.5 text-emerald-700" />
+              专属积分礼遇已就绪 · 已自动填入您的兑换码
+            </div>
+            <div className="text-sm font-extrabold text-slate-900">
+              兑换码：<code className="rounded bg-emerald-100/80 px-2 py-0.5 font-mono text-emerald-900">{redeemCode || initialRedeemCode}</code>
+            </div>
+            <p className="text-xs text-slate-600">
+              点击右侧按钮即可立刻兑换入账，积分可用于「平台托管大模型精写（2 积分/篇）」或「全球高权社区自动发布」。
+            </p>
+          </div>
+          <button
+            type="submit"
+            disabled={redeeming || !redeemCode.trim()}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {redeeming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gift className="h-4 w-4" />}
+            {redeeming ? "正在兑换入账..." : "立即兑换积分到账 →"}
+          </button>
+        </form>
+      )}
+
       {/* Header + Credits Wallet */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 text-white shadow-sm lg:flex-row lg:items-center">
         <div>

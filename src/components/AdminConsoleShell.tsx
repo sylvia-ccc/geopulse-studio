@@ -294,8 +294,8 @@ export function AdminConsoleShell() {
         items: [
           {
             id: "users",
-            label: "全站用户与配额管理",
-            description: "搜索租户、调整会员套餐/积分、查账本流水、重置密码与超管充能台",
+            label: "会员运维与内容透视",
+            description: "查看每位注册会员建了什么品牌、生成了什么文章、卡在哪一步、一键发 +8 积分兑换码邮件与加减积分",
             icon: Coins,
             visible: can("users") || can("credits_grant") || isSuper || perms.includes("team_manage"),
           },

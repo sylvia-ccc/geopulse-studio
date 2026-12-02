@@ -47,6 +47,10 @@ export const REGULATED_SHARED_CHANNELS = new Set<PlatformAccountType>([
   "qiita",
   "devto",
   "hashnode",
+  "forem",
+  "writeas",
+  "misskey",
+  "lemmy",
   "bluesky",
   "mastodon",
   "x_twitter",
@@ -125,6 +129,26 @@ export const PLATFORM_PACING_RULES: Partial<Record<PlatformAccountType, Platform
     minCooldownMinutes: 120,
     languageRuleZh: "仅限英文技术文章 · 每天最多 2 篇（间隔 ≥ 2 小时）",
   },
+  forem: {
+    maxPer24h: 2,
+    minCooldownMinutes: 120,
+    languageRuleZh: "仅限英文技术文章 · 每天最多 2 篇（间隔 ≥ 2 小时）",
+  },
+  writeas: {
+    maxPer24h: 4,
+    minCooldownMinutes: 45,
+    languageRuleZh: "全球公开长文 · 每天最多 4 篇（间隔 ≥ 45 分钟）",
+  },
+  misskey: {
+    maxPer24h: 4,
+    minCooldownMinutes: 30,
+    languageRuleZh: "日本/全球联邦短推 · 每天最多 4 条（间隔 ≥ 30 分钟）",
+  },
+  lemmy: {
+    maxPer24h: 2,
+    minCooldownMinutes: 120,
+    languageRuleZh: "全球联邦外链社区 · 每天最多 2 贴（间隔 ≥ 2 小时）",
+  },
   cnblogs: {
     maxPer24h: 2,
     minCooldownMinutes: 60,
@@ -178,6 +202,8 @@ const STRICT_DEV_COMMUNITIES = new Set<PlatformAccountType>([
   "qiita",
   "devto",
   "hashnode",
+  "forem",
+  "lemmy",
   "cnblogs",
 ]);
 
@@ -270,15 +296,15 @@ export function checkPlatformComplianceForArticle(params: {
     }
   }
 
-  // 3. Strict English developer communities (DEV.to / Hashnode)
-  if (platformType === "devto" || platformType === "hashnode") {
+  // 3. Strict English developer communities (DEV.to / Hashnode / Forem)
+  if (platformType === "devto" || platformType === "hashnode" || platformType === "forem") {
     if (language === "zh") {
       return {
         ok: false,
         language,
         code: "language_mismatch_english_dev",
         reason:
-          "合规拦截：DEV.to / Hashnode 为欧美英文技术社区，禁止发送纯中文文章以防触发反垃圾风控。请先生成英文版技术文章再发。",
+          "合规拦截：DEV.to / Hashnode / Forem 为欧美英文技术社区，禁止发送纯中文文章以防触发反垃圾风控。请先生成英文版技术文章再发。",
         warnings,
       };
     }

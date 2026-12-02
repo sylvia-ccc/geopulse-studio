@@ -37,12 +37,16 @@ import {
   extractCleanTags,
   publishToBluesky,
   publishToCnblogs,
+  publishToForem,
   publishToGhost,
   publishToGitHubPages,
   publishToHashnode,
+  publishToLemmy,
   publishToMastodon,
+  publishToMisskey,
   publishToQiita,
   publishToTelegram,
+  publishToWriteAs,
   publishToTelegraph,
   publishToWechatOfficial,
   publishToX,
@@ -186,11 +190,15 @@ export const RECOMMENDED_CHANNEL_CREDITS: Partial<Record<PlatformAccountType, nu
   github_pages: 30,
   devto: 30,
   hashnode: 30,
+  forem: 25,
   cnblogs: 25,
+  writeas: 15,
+  lemmy: 15,
   bluesky: 15,
   telegraph: 15,
   geo_network: 10,
   mastodon: 10,
+  misskey: 10,
   x_twitter: 10,
   telegram: 8,
   wechat_managed: 59,
@@ -410,10 +418,14 @@ const DUPLICATE_BLOCKED_CHANNELS = new Set<PlatformAccountType>([
   "qiita",
   "devto",
   "hashnode",
+  "forem",
+  "writeas",
+  "lemmy",
   "cnblogs",
   "wechat_official",
   "bluesky",
   "mastodon",
+  "misskey",
   "x_twitter",
   "telegram",
 ]);
@@ -1027,6 +1039,42 @@ export async function dispatchAutoApiOrder(params: {
         article: cleanArticle,
         publicationIdOrEndpoint: account.endpointUrl || account.handleOrDomain,
         token: account.credential,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "forem") {
+      return await publishToForem({
+        article: cleanArticle,
+        endpointUrl: account.endpointUrl,
+        apiKey: account.credential,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "writeas") {
+      return await publishToWriteAs({
+        article: cleanArticle,
+        endpointOrCollection: account.endpointUrl,
+        accessToken: account.credential,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "misskey") {
+      return await publishToMisskey({
+        article: cleanArticle,
+        instanceUrl: account.endpointUrl || "https://misskey.io",
+        accessToken: account.credential,
+        canonicalUrl,
+      });
+    }
+
+    if (account.platformType === "lemmy") {
+      return await publishToLemmy({
+        article: cleanArticle,
+        instanceUrl: account.endpointUrl || "https://lemmy.world",
+        credentials: account.credential,
         canonicalUrl,
       });
     }

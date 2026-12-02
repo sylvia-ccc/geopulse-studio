@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
+import { getBaseUrl, requireAuthUser, unauthorizedResponse } from "@/lib/api-auth";
 import {
   forbiddenAdminPermissionResponse,
   hasAdminPermission,
@@ -15,6 +15,12 @@ import {
   listAllUsersForAdmin,
 } from "@/lib/db";
 import { adjustUserCredits, listCreditTransactions } from "@/lib/marketplace";
+import {
+  computeMemberActivationStage,
+  getMemberGiftRecord,
+  getMemberOpsSnapshotForAdmin,
+  sendMemberWelcomeGiftEmail,
+} from "@/lib/member-ops";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +29,13 @@ export async function GET(req: NextRequest) {
   if (!actor) return unauthorizedResponse();
   if (!hasAnyAdminPermission(actor, ["users", "credits_grant", "team_manage"])) {
     return forbiddenAdminPermissionResponse("用户资产与积分管理");
+  }
+
+  const inspectUserId = req.nextUrl.searchParams.get("inspectUserId")?.trim();
+  if (inspectUserId) {
+    const snapshot = getMemberOpsSnapshotForAdmin(inspectUserId);
+    if (!snapshot) return NextResponse.json({ error: "用户不存在" }, { status: 404 });
+    return NextResponse.json({ snapshot });
   }
 
   const txUserId = req.nextUrl.searchParams.get("txUserId")?.trim();
@@ -64,19 +77,136 @@ export async function GET(req: NextRequest) {
     users = users.filter((u) => u.role === "user");
   }
 
-  // Attach order counts per user
+  // Attach order counts, published article counts, activation funnel diagnosis, and welcome gift status per user
   const orderCountRows = getDb()
     .prepare("SELECT user_id, COUNT(*) AS cnt FROM distribution_orders GROUP BY user_id")
     .all();
   const ordersByUser = new Map<string, number>(
     orderCountRows.map((r) => [String(r.user_id), Number(r.cnt || 0)])
   );
+  const pubCountRows = getDb()
+    .prepare("SELECT user_id, COUNT(*) AS cnt FROM articles WHERE status = 'published' GROUP BY user_id")
+    .all();
+  const pubByUser = new Map<string, number>(
+    pubCountRows.map((r) => [String(r.user_id), Number(r.cnt || 0)])
+  );
 
   return NextResponse.json({
-    users: users.map((u) => ({
-      ...u,
-      ordersCount: ordersByUser.get(u.id) || 0,
-    })),
+    users: users.map((u) => {
+      const ordersCount = ordersByUser.get(u.id) || 0;
+      const publishedArticlesCount = pubByUser.get(u.id) || 0;
+      const draftArticlesCount = Math.max(0, u.articlesCount - publishedArticlesCount);
+      const activation = computeMemberActivationStage({
+        brandsCount: u.brandsCount,
+        articlesCount: u.articlesCount,
+        publishedArticlesCount,
+        ordersCount,
+        plan: u.plan,
+      });
+      const welcomeGift = getMemberGiftRecord(u.id);
+      return {
+        ...u,
+        ordersCount,
+        publishedArticlesCount,
+        draftArticlesCount,
+        activation,
+        welcomeGift,
+      };
+    }),
+  });
+}
+
+const giftPostSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("send_gift_email"),
+    userId: z.string().min(1),
+    creditsAmount: z.number().int().min(1).max(100).optional().default(8),
+    forceResend: z.boolean().optional().default(false),
+  }),
+  z.object({
+    action: z.literal("send_gift_email_batch"),
+    creditsAmount: z.number().int().min(1).max(100).optional().default(8),
+  }),
+]);
+
+export async function POST(req: NextRequest) {
+  const actor = await requireAuthUser(req);
+  if (!actor) return unauthorizedResponse();
+  if (!hasAnyAdminPermission(actor, ["users", "credits_grant"])) {
+    return forbiddenAdminPermissionResponse("发送会员积分礼遇邮件");
+  }
+
+  const body = await req.json().catch(() => null);
+  const parsed = giftPostSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message || "操作参数无效" },
+      { status: 400 }
+    );
+  }
+
+  const baseUrl = getBaseUrl(req);
+
+  if (parsed.data.action === "send_gift_email") {
+    const res = await sendMemberWelcomeGiftEmail({
+      userId: parsed.data.userId,
+      baseUrl,
+      creditsAmount: parsed.data.creditsAmount,
+      forceResend: parsed.data.forceResend,
+    });
+    if (!res.ok) {
+      return NextResponse.json({ error: res.error || "发送失败", result: res }, { status: 400 });
+    }
+    return NextResponse.json({
+      ok: true,
+      result: res,
+      message: res.skipped
+        ? `${res.email} 此前已收到过专属兑换码（${res.code}）`
+        : `已向 ${res.email} 发送 +${parsed.data.creditsAmount} 积分专属兑换码（${res.code}）与一键直达兑换链接`,
+    });
+  }
+
+  // Batch send to all real non-admin, non-demo registered members who have not received the gift email yet
+  const allUsers = listAllUsersForAdmin().filter(
+    (u) => u.role !== "admin" && u.email.toLowerCase() !== DEMO_EMAIL
+  );
+  const results: Array<{
+    userId: string;
+    email: string;
+    ok: boolean;
+    skipped?: boolean;
+    code: string;
+    error?: string;
+  }> = [];
+
+  for (const u of allUsers) {
+    const r = await sendMemberWelcomeGiftEmail({
+      userId: u.id,
+      baseUrl,
+      creditsAmount: parsed.data.creditsAmount,
+      forceResend: false,
+    });
+    results.push({
+      userId: u.id,
+      email: u.email,
+      ok: r.ok,
+      skipped: r.skipped,
+      code: r.code,
+      error: r.error,
+    });
+  }
+
+  const sentCount = results.filter((r) => r.ok && !r.skipped).length;
+  const skippedCount = results.filter((r) => r.skipped).length;
+  const failedCount = results.filter((r) => !r.ok && !r.skipped).length;
+
+  return NextResponse.json({
+    ok: true,
+    sentCount,
+    skippedCount,
+    failedCount,
+    results,
+    message: `批量发送完成：新发送 ${sentCount} 人，跳过已发/退订 ${skippedCount} 人${failedCount > 0 ? `，失败 ${failedCount} 人` : ""}`,
   });
 }
 

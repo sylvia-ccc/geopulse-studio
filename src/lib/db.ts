@@ -1348,7 +1348,7 @@ export function createRedemptionCodes(params: {
   const durationDays = params.durationDays ?? 30;
   const creditsAmount =
     codeType === "credits"
-      ? Math.max(10, params.creditsAmount ?? 100)
+      ? Math.max(1, params.creditsAmount ?? 100)
       : plan === "enterprise"
         ? 300
         : plan === "pro"
