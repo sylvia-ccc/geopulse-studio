@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ExternalLink,
   Sparkles,
-  XCircle,
 } from "lucide-react";
 import { WeChatShareBar } from "@/components/WeChatShareBar";
 import {
@@ -399,6 +398,7 @@ export default async function BenchmarksPage({
                     <td className="py-3 pr-3">
                       <Link
                         href={`/check/${row.domain}${isEn ? "" : "?lang=zh"}`}
+                        prefetch={false}
                         className="group block"
                       >
                         <div className="font-bold text-slate-900 group-hover:text-indigo-600">
@@ -427,38 +427,39 @@ export default async function BenchmarksPage({
                     </td>
                     <td className="py-3 pr-3 text-center">
                       {row.hasLlmsTxt ? (
-                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                        <span aria-label="Yes" className="text-sm font-black text-emerald-600">✓</span>
                       ) : (
-                        <XCircle className="mx-auto h-4 w-4 text-rose-400" />
+                        <span aria-label="No" className="text-sm font-bold text-rose-400">✕</span>
                       )}
                     </td>
                     <td className="py-3 pr-3 text-center">
                       {row.hasJsonLd ? (
-                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                        <span aria-label="Yes" className="text-sm font-black text-emerald-600">✓</span>
                       ) : (
-                        <XCircle className="mx-auto h-4 w-4 text-rose-400" />
+                        <span aria-label="No" className="text-sm font-bold text-rose-400">✕</span>
                       )}
                     </td>
                     <td className="py-3 pr-3 text-center">
                       {row.gptBotAllowed ? (
-                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                        <span aria-label="Allowed" className="text-sm font-black text-emerald-600">✓</span>
                       ) : (
-                        <XCircle className="mx-auto h-4 w-4 text-rose-500" />
+                        <span aria-label="Blocked" className="text-sm font-bold text-rose-500">✕</span>
                       )}
                     </td>
                     <td className="py-3 pr-3 text-center">
                       {row.claudeBotAllowed ? (
-                        <CheckCircle2 className="mx-auto h-4 w-4 text-emerald-600" />
+                        <span aria-label="Allowed" className="text-sm font-black text-emerald-600">✓</span>
                       ) : (
-                        <XCircle className="mx-auto h-4 w-4 text-rose-500" />
+                        <span aria-label="Blocked" className="text-sm font-bold text-rose-500">✕</span>
                       )}
                     </td>
                     <td className="py-3 text-right">
                       <Link
                         href={`/audit?url=${encodeURIComponent(row.url)}&auto=1${isEn ? "&lang=en" : ""}&utm_source=benchmarks&utm_medium=table`}
+                        prefetch={false}
                         className="inline-flex items-center gap-1 font-bold text-indigo-600 hover:underline"
                       >
-                        {isEn ? "Re-Audit" : "复测"} <ArrowRight className="h-3 w-3" />
+                        {isEn ? "Re-Audit →" : "复测 →"}
                       </Link>
                     </td>
                   </tr>

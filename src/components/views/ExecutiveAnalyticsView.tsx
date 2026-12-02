@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Bot,
   Building2,
   Check,
   Copy,
   CreditCard,
+  Eye,
   ExternalLink,
   Flame,
+  GitFork,
+  Github,
   Globe2,
   Lightbulb,
   Linkedin,
@@ -19,9 +23,12 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Star,
+  Terminal,
   TrendingUp,
   Users,
 } from "lucide-react";
+import type { GithubRepoAnalytics } from "@/lib/github-metrics";
 
 interface TopicSuggestion {
   titleHint: string;
@@ -132,6 +139,7 @@ interface AnalyticsData {
     source: string;
     createdAt: string;
   }>;
+  githubMetrics?: GithubRepoAnalytics;
   humanReaderGeo?: {
     countries: Array<{
       countryCode: string;
@@ -230,10 +238,11 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
   const [queuedKeys, setQueuedKeys] = useState<Record<string, boolean>>({});
   const [copiedSiteDomain, setCopiedSiteDomain] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (refreshGithub = false) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/analytics?days=${days}`, { cache: "no-store" });
+      const qs = `days=${days}${refreshGithub ? "&refreshGithub=1" : ""}`;
+      const res = await fetch(`/api/admin/analytics?${qs}`, { cache: "no-store" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "加载全站数据大盘失败");
       setData(json as AnalyticsData);
@@ -777,6 +786,288 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
                 当前周期暂无外部官网体检记录，首页首屏体检入口上线后将自动汇总在这里。
               </p>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* GitHub Open-Source Traffic (Stars / Clones / Views) & Commercial Value Assessment */}
+      {data.githubMetrics && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <Github className="h-4 w-4 text-slate-900" />
+                GitHub 开源数据与项目商业价值评估
+                <a
+                  href={data.githubMetrics.repoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 hover:bg-indigo-50"
+                >
+                  {data.githubMetrics.repo}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                自动追踪 Stars、Forks、近 14 天页面浏览与 Git 克隆趋势（按日永久存档至 SQLite，突破 GitHub 14 天清除限制），并结合营收与用户量客观评估商业价值。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                  data.githubMetrics.trafficAccess === "live_token"
+                    ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                    : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                }`}
+              >
+                {data.githubMetrics.trafficAccess === "live_token"
+                  ? "✓ 实时 Traffic API 已连通"
+                  : data.githubMetrics.trafficAccess === "cached_snapshot"
+                    ? "使用本地存档快照"
+                    : "仅公开指标（未配 Traffic Token）"}
+              </span>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void load(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+                同步 GitHub
+              </button>
+            </div>
+          </div>
+
+          {/* 5 GitHub & Commercial KPIs */}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-amber-900">
+                <span>GitHub Stars</span>
+                <Star className="h-3.5 w-3.5 text-amber-500" />
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-slate-900">
+                {data.githubMetrics.stars}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                Watchers {data.githubMetrics.watchers} · Issues {data.githubMetrics.openIssues}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-600">
+                <span>Forks / 二开</span>
+                <GitFork className="h-3.5 w-3.5 text-indigo-600" />
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-slate-900">
+                {data.githubMetrics.forks}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-500">
+                Releases {data.githubMetrics.releasesCount}
+                {data.githubMetrics.latestReleaseTag ? ` · ${data.githubMetrics.latestReleaseTag}` : ""}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-sky-900">
+                <span>近 14 天页面浏览</span>
+                <Eye className="h-3.5 w-3.5 text-sky-600" />
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-sky-800">
+                {data.githubMetrics.views14d !== null ? data.githubMetrics.views14d : "—"}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-600">
+                独立访客{" "}
+                <strong>
+                  {data.githubMetrics.uniqueViews14d !== null
+                    ? data.githubMetrics.uniqueViews14d
+                    : "—"}
+                </strong>{" "}
+                人（真实开发者发现指标）
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-3.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-violet-900">
+                <span>近 14 天 Git 克隆</span>
+                <Terminal className="h-3.5 w-3.5 text-violet-600" />
+              </div>
+              <div className="mt-1.5 text-2xl font-black text-violet-800">
+                {data.githubMetrics.clones14d !== null ? data.githubMetrics.clones14d : "—"}
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-600">
+                独立克隆源{" "}
+                <strong>
+                  {data.githubMetrics.uniqueCloners14d !== null
+                    ? data.githubMetrics.uniqueCloners14d
+                    : "—"}
+                </strong>
+                {data.githubMetrics.commercial.ciOrBotDominatedClones ? "（含 CI/扫描器）" : ""}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-3.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-900">
+                <span>综合商业成熟度</span>
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+              </div>
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <span className="text-2xl font-black text-emerald-700">
+                  {data.githubMetrics.commercial.overallScore}
+                </span>
+                <span className="text-xs font-bold text-slate-400">/ 100</span>
+              </div>
+              <div className="mt-0.5 truncate text-[10px] font-semibold text-emerald-800" title={data.githubMetrics.commercial.stageLabel}>
+                {data.githubMetrics.commercial.stageLabel}
+              </div>
+            </div>
+          </div>
+
+          {/* Anti-Illusion Clone Reality Diagnosis */}
+          <div
+            className={`mt-4 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
+              data.githubMetrics.commercial.ciOrBotDominatedClones
+                ? "border-amber-200 bg-amber-50/70 text-amber-950"
+                : "border-indigo-200 bg-indigo-50/50 text-slate-800"
+            }`}
+          >
+            <AlertTriangle
+              className={`mt-0.5 h-4 w-4 shrink-0 ${
+                data.githubMetrics.commercial.ciOrBotDominatedClones
+                  ? "text-amber-600"
+                  : "text-indigo-600"
+              }`}
+            />
+            <div>
+              <div className="font-extrabold">
+                {data.githubMetrics.commercial.ciOrBotDominatedClones
+                  ? "克隆数据去水分提醒（避免误判自然热度）"
+                  : "GitHub 真实活跃度诊断"}
+              </div>
+              <p className="mt-0.5">{data.githubMetrics.commercial.cloneRealitySummary}</p>
+            </div>
+          </div>
+
+          {/* 4-Dimension Commercial Value Scorecard + 14-Day Clones/Views Trend */}
+          <div className="mt-4 grid gap-5 lg:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-4">
+              <div className="text-xs font-extrabold text-slate-900">
+                商业价值 4 维拆解（代码资产 vs 社区口碑 vs 变现验证）
+              </div>
+              <div className="mt-3 space-y-3">
+                {data.githubMetrics.commercial.dimensions.map((dim) => (
+                  <div key={dim.id}>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">{dim.label}</span>
+                      <span
+                        className={`font-mono font-extrabold ${
+                          dim.score >= 70
+                            ? "text-emerald-700"
+                            : dim.score >= 35
+                              ? "text-indigo-700"
+                              : "text-amber-700"
+                        }`}
+                      >
+                        {dim.score}/100
+                      </span>
+                    </div>
+                    <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className={`h-full rounded-full ${
+                          dim.score >= 70
+                            ? "bg-emerald-500"
+                            : dim.score >= 35
+                              ? "bg-indigo-500"
+                              : "bg-amber-400"
+                        }`}
+                        style={{ width: `${Math.max(4, dim.score)}%` }}
+                      />
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-slate-500">{dim.detail}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3 text-[11px] leading-relaxed text-slate-700">
+                <strong className="text-slate-900">商业估值参考：</strong>
+                {data.githubMetrics.commercial.valuationNote}
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/40 p-4">
+              <div>
+                <div className="text-xs font-extrabold text-slate-900">
+                  近 14 天克隆与页面访问明细（含来路与热门路径）
+                </div>
+                {data.githubMetrics.clonesSeries.length > 0 ? (
+                  <div className="mt-3">
+                    <div className="flex items-end gap-1.5 h-24">
+                      {data.githubMetrics.clonesSeries.slice(-14).map((pt) => {
+                        const maxClone = Math.max(
+                          1,
+                          ...data.githubMetrics!.clonesSeries.map((x) => x.count)
+                        );
+                        const hPct = Math.max(4, Math.round((pt.count / maxClone) * 100));
+                        return (
+                          <div
+                            key={pt.date}
+                            title={`${pt.date}: ${pt.count} 次克隆 (${pt.uniques} 独立源)`}
+                            className="flex flex-1 flex-col items-center gap-1"
+                          >
+                            <div
+                              className="w-full rounded-t bg-violet-500/80 transition hover:bg-violet-600"
+                              style={{ height: `${pt.count > 0 ? hPct : 3}%` }}
+                            />
+                            <span className="text-[9px] text-slate-400">
+                              {pt.date.slice(8)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+                      <span>柱高 = 每日 Git 克隆次数（悬停看独立克隆源）</span>
+                      <span>
+                        热门路径：
+                        {data.githubMetrics.popularPaths.length > 0
+                          ? data.githubMetrics.popularPaths
+                              .slice(0, 2)
+                              .map((p) => `${p.title || p.path}(${p.uniques})`)
+                              .join(" · ")
+                          : "暂无"}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    暂无 14 天每日克隆曲线（点击右上角「同步 GitHub」拉取最新数据）。
+                  </p>
+                )}
+
+                {data.githubMetrics.referrers.length > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-600">GitHub 外部来路：</span>
+                    {data.githubMetrics.referrers.map((ref) => (
+                      <span
+                        key={ref.referrer}
+                        className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200"
+                      >
+                        {ref.referrer} ({ref.uniques}人 / {ref.count}次)
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                <div className="text-[11px] font-extrabold text-emerald-900">
+                  🚀 拉升项目商业价值的 3 个核心里程碑
+                </div>
+                <ul className="mt-1.5 space-y-1 text-[11px] leading-relaxed text-emerald-950">
+                  {data.githubMetrics.commercial.nextMilestones.map((m, idx) => (
+                    <li key={idx}>• {m}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         </div>
       )}

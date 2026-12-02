@@ -1,17 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { TelemetryView } from "./TelemetryView";
-import { StripeAdminPanel } from "./StripeAdminPanel";
-import { ChinaPayAdminPanel } from "./ChinaPayAdminPanel";
+import dynamic from "next/dynamic";
 import { ExecutiveAnalyticsView } from "./ExecutiveAnalyticsView";
-import { AdminTeamPanel } from "./AdminTeamPanel";
-import { AdminUsersPanel } from "./AdminUsersPanel";
-import { AdminArticlesPanel } from "./AdminArticlesPanel";
-import { AdminLeadsPanel } from "./AdminLeadsPanel";
-import { AdminDemandRadarPanel } from "./AdminDemandRadarPanel";
-import { AdminManagedLlmCard } from "./AdminManagedLlmCard";
-import { OutreachView } from "./OutreachView";
+
+const AdminPanelLoader = () => (
+  <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-8 text-xs font-medium text-slate-500">
+    <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+    正在按需加载管理模块...
+  </div>
+);
+
+const TelemetryView = dynamic(() => import("./TelemetryView").then((m) => m.TelemetryView), { loading: AdminPanelLoader });
+const StripeAdminPanel = dynamic(() => import("./StripeAdminPanel").then((m) => m.StripeAdminPanel), { loading: AdminPanelLoader });
+const ChinaPayAdminPanel = dynamic(() => import("./ChinaPayAdminPanel").then((m) => m.ChinaPayAdminPanel), { loading: AdminPanelLoader });
+const AdminTeamPanel = dynamic(() => import("./AdminTeamPanel").then((m) => m.AdminTeamPanel), { loading: AdminPanelLoader });
+const AdminUsersPanel = dynamic(() => import("./AdminUsersPanel").then((m) => m.AdminUsersPanel), { loading: AdminPanelLoader });
+const AdminArticlesPanel = dynamic(() => import("./AdminArticlesPanel").then((m) => m.AdminArticlesPanel), { loading: AdminPanelLoader });
+const AdminLeadsPanel = dynamic(() => import("./AdminLeadsPanel").then((m) => m.AdminLeadsPanel), { loading: AdminPanelLoader });
+const AdminDemandRadarPanel = dynamic(() => import("./AdminDemandRadarPanel").then((m) => m.AdminDemandRadarPanel), { loading: AdminPanelLoader });
+const AdminManagedLlmCard = dynamic(() => import("./AdminManagedLlmCard").then((m) => m.AdminManagedLlmCard), { loading: AdminPanelLoader });
+const OutreachView = dynamic(() => import("./OutreachView").then((m) => m.OutreachView), { loading: AdminPanelLoader });
 import {
   AlertTriangle,
   Ban,

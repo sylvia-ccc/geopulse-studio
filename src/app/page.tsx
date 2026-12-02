@@ -21,8 +21,8 @@ import {
   Zap,
 } from "lucide-react";
 import { AI_ENGINE_LIST, WEIGHT_DIMENSIONS } from "@/lib/geo/weights";
-import { getCommercialSiteSettings, listPublishedArticles } from "@/lib/db";
-import { getTelemetrySummary } from "@/lib/telemetry";
+import { getCommercialSiteSettings, listPublishedArticleSummaries } from "@/lib/db";
+import { getCachedPublicTelemetrySummary } from "@/lib/telemetry";
 import { PLAN_QUOTAS } from "@/lib/auth";
 import { PublicAuditWidget } from "@/components/PublicAuditWidget";
 import { HeroQuickAuditForm } from "@/components/HeroQuickAuditForm";
@@ -58,14 +58,14 @@ export default async function LandingPage({
   const refCode = (sp?.ref || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
   const registerHref = `/login?mode=register${isEn ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`;
   const loginHref = `/login${isEn ? "?lang=en" : ""}${refCode ? `${isEn ? "&" : "?"}ref=${encodeURIComponent(refCode)}` : ""}`;
-  const allPublished = listPublishedArticles();
+  const allPublished = listPublishedArticleSummaries(40);
   const published = isEn
     ? [
         ...allPublished.filter((a) => !/[\u4e00-\u9fff]/.test(a.title)),
         ...allPublished.filter((a) => /[\u4e00-\u9fff]/.test(a.title)),
       ].slice(0, 6)
     : allPublished.slice(0, 6);
-  const telemetry30d = getTelemetrySummary(30);
+  const telemetry30d = getCachedPublicTelemetrySummary(30);
   const siteConfig = getCommercialSiteSettings();
   const stripeAvail = getPublicStripeAvailability();
   const plans = Object.values(PLAN_QUOTAS);
@@ -262,7 +262,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.21 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.22 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>

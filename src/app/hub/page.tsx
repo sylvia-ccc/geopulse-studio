@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { ArrowRight, Bot, Building2, FileText, Sparkles } from "lucide-react";
-import { listAllPublicBrands, listPublishedArticles } from "@/lib/db";
+import { listAllPublicBrands, listPublishedArticleSummaries } from "@/lib/db";
 import { AI_ENGINES } from "@/lib/geo/weights";
 import { resolveRequestLocale } from "@/lib/geo/request-locale";
 
@@ -43,7 +43,7 @@ export default async function PublicHubPage({
   }
   const isEn = resolveRequestLocale(reqHeaders, sp?.lang, "zh") === "en";
   const brands = listAllPublicBrands();
-  const rawArticles = listPublishedArticles();
+  const rawArticles = listPublishedArticleSummaries();
   const articles = isEn
     ? [
         ...rawArticles.filter((a) => !/[\u4e00-\u9fff]/.test(a.title)),
@@ -197,6 +197,7 @@ export default async function PublicHubPage({
                   <Link
                     key={art.id}
                     href={`/p/${art.slug}`}
+                    prefetch={false}
                     className="group block rounded-2xl border border-slate-200 bg-white p-6 shadow-xs transition hover:border-indigo-300 hover:shadow-md"
                   >
                     <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -210,7 +211,7 @@ export default async function PublicHubPage({
                       </span>
                       {(isEn
                         ? Array.from(new Set(art.targetEngines.map((e) => enEngineShort[e] || e)))
-                        : art.targetEngines.map((e) => AI_ENGINES[e]?.shortName || e)
+                        : art.targetEngines.map((e) => AI_ENGINES[e as keyof typeof AI_ENGINES]?.shortName || e)
                       ).map((label) => (
                         <span
                           key={label}
@@ -223,8 +224,8 @@ export default async function PublicHubPage({
                     <h3 className="mt-3 text-lg font-bold text-slate-900 group-hover:text-indigo-600">
                       {art.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {art.directAnswerCapsule}
+                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
+                      {art.directAnswerCapsule.slice(0, 260)}
                     </p>
                     <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
                       <span>
@@ -232,8 +233,7 @@ export default async function PublicHubPage({
                         {new Date(art.updatedAt).toLocaleDateString(isEn ? "en-US" : "zh-CN")}
                       </span>
                       <span className="inline-flex items-center gap-1 font-semibold text-indigo-600">
-                        {isEn ? "Read full guide" : "阅读完整结构化文档"}{" "}
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        {isEn ? "Read full guide →" : "阅读完整结构化文档 →"}
                       </span>
                     </div>
                   </Link>

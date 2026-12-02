@@ -83,9 +83,31 @@ export function shouldExcludeTelemetry(headers?: Pick<Headers, "get">, userAgent
 }
 
 const TELEMETRY_RETENTION_MS = 90 * 86400_000;
+const PRUNE_COOLDOWN_MS = 10 * 60_000;
+const lastPruneByDb = new WeakMap<object, number>();
+
 function pruneTelemetryEvents() {
-  getDb().prepare("DELETE FROM telemetry_events WHERE created_at < ?")
-    .run(new Date(Date.now() - TELEMETRY_RETENTION_MS).toISOString());
+  const db = getDb();
+  const now = Date.now();
+  const last = lastPruneByDb.get(db) || 0;
+  if (process.env.NODE_ENV !== "test" && now - last < PRUNE_COOLDOWN_MS) return;
+  lastPruneByDb.set(db, now);
+  db.prepare("DELETE FROM telemetry_events WHERE created_at < ?")
+    .run(new Date(now - TELEMETRY_RETENTION_MS).toISOString());
+}
+
+const publicTelemetryCache = new Map<string, { expiresAt: number; data: TelemetrySummary }>();
+
+export function getCachedPublicTelemetrySummary(days = 30, ttlMs = 60_000): TelemetrySummary {
+  const key = `d:${days}`;
+  const now = Date.now();
+  const hit = publicTelemetryCache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return hit.data;
+  }
+  const data = getTelemetrySummary(days);
+  publicTelemetryCache.set(key, { expiresAt: now + ttlMs, data });
+  return data;
 }
 
 function cleanTelemetryPath(value: string): string {

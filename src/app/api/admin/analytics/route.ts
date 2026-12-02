@@ -22,6 +22,7 @@ import {
 } from "@/lib/ip-geo";
 import { STRIPE_SKU_CATALOG, type StripeSku } from "@/lib/stripe";
 import { getTelemetrySummary } from "@/lib/telemetry";
+import { getGithubRepoAnalytics } from "@/lib/github-metrics";
 
 export const dynamic = "force-dynamic";
 
@@ -515,6 +516,15 @@ export async function GET(req: NextRequest) {
     .sort((a, b) => b.total - a.total)
     .slice(0, 15);
 
+  const forceGithubRefresh = req.nextUrl.searchParams.get("refreshGithub") === "1";
+  const githubMetrics = await getGithubRepoAnalytics({
+    realUsers: Number(userStatsRow?.real_users || 0),
+    publicAudits: telemetry.publicAudits7d,
+    stripeRevenueUsd: Number((stripeRevenueCents / 100).toFixed(2)),
+    publishedArticles,
+    forceRefresh: forceGithubRefresh,
+  });
+
   return NextResponse.json({
     days,
     generatedAt: new Date().toISOString(),
@@ -559,6 +569,7 @@ export async function GET(req: NextRequest) {
     topicClusters,
     channelRoi,
     recentAuditedSites,
+    githubMetrics,
     humanReaderGeo: {
       countries: humanReaderCountries,
       recentReaders: recentHumanReaders,

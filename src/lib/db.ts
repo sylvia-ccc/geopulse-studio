@@ -473,7 +473,12 @@ function openDatabase(): SqliteDatabase {
   ensureColumn("telemetry_events", "attribution_medium", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("telemetry_events", "attribution_campaign", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("telemetry_events", "referrer_host", "TEXT NOT NULL DEFAULT ''");
-  db.exec("CREATE INDEX IF NOT EXISTS telemetry_created ON telemetry_events(created_at); CREATE INDEX IF NOT EXISTS telemetry_type_created ON telemetry_events(event_type, created_at)");
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS telemetry_created ON telemetry_events(created_at);
+    CREATE INDEX IF NOT EXISTS telemetry_type_created ON telemetry_events(event_type, created_at);
+    CREATE INDEX IF NOT EXISTS idx_articles_status_pub ON articles(status, published_at DESC, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_outreach_leads_updated ON outreach_leads(updated_at DESC);
+  `);
 
   globalForDb.__geopulseDb = db;
   if (!globalForDb.__geopulseSeeded) {
@@ -1022,6 +1027,64 @@ export function listPublishedArticles(): GeoArticle[] {
     .prepare("SELECT * FROM articles WHERE status = 'published' ORDER BY published_at DESC, updated_at DESC")
     .all();
   return rows.map(mapArticle);
+}
+
+export interface PublishedArticleSummary {
+  id: string;
+  brandId: string;
+  slug: string;
+  title: string;
+  targetKeyword: string;
+  targetEngines: string[];
+  directAnswerCapsule: string;
+  geoScore: number;
+  views: number;
+  publishedAt: string | null;
+  updatedAt: string;
+}
+
+/**
+ * Lightweight projection for / and /hub that skips heavy markdown_content, json_ld, and faqs_json blobs.
+ */
+export function listPublishedArticleSummaries(limit?: number): PublishedArticleSummary[] {
+  const sql =
+    typeof limit === "number" && limit > 0
+      ? `SELECT id, brand_id, slug, title, target_keyword, target_engines_json,
+                direct_answer_capsule, geo_score, views, published_at, updated_at
+         FROM articles
+         WHERE status = 'published'
+         ORDER BY published_at DESC, updated_at DESC
+         LIMIT ?`
+      : `SELECT id, brand_id, slug, title, target_keyword, target_engines_json,
+                direct_answer_capsule, geo_score, views, published_at, updated_at
+         FROM articles
+         WHERE status = 'published'
+         ORDER BY published_at DESC, updated_at DESC`;
+  const rows = (typeof limit === "number" && limit > 0
+    ? getDb().prepare(sql).all(Math.floor(limit))
+    : getDb().prepare(sql).all()) as Array<Record<string, unknown>>;
+  return rows.map((r) => {
+    let targetEngines: string[] = [];
+    try {
+      const parsed = JSON.parse(String(r.target_engines_json || "[]"));
+      if (Array.isArray(parsed)) targetEngines = parsed.map(String);
+    } catch {
+      targetEngines = [];
+    }
+    return {
+      id: String(r.id),
+      brandId: String(r.brand_id || ""),
+      slug: String(r.slug || ""),
+      title: String(r.title || ""),
+      targetKeyword: String(r.target_keyword || ""),
+      targetEngines,
+      directAnswerCapsule: String(r.direct_answer_capsule || ""),
+      geoScore: Number(r.geo_score || 0),
+      views: Number(r.views || 0),
+      publishedAt: r.published_at ? String(r.published_at) : null,
+      updatedAt: String(r.updated_at || ""),
+    };
+  });
 }
 
 export function getArticleById(id: string): GeoArticle | null {

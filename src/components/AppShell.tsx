@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -34,17 +35,25 @@ import type {
   UserRole,
 } from "@/types/geo";
 import { DashboardView } from "./views/DashboardView";
-import { BrandsView } from "./views/BrandsView";
-import { StudioView } from "./views/StudioView";
-import { PublishView } from "./views/PublishView";
-import { MarketplaceView } from "./views/MarketplaceView";
-import { OutreachView } from "./views/OutreachView";
-import { MonitorView } from "./views/MonitorView";
-import { SiteAuditView } from "./views/SiteAuditView";
-import { SettingsView } from "./views/SettingsView";
 import { PageGuideBanner } from "./PageGuideBanner";
 import { ChinaPayCheckoutButton } from "./ChinaPayCheckoutButton";
 import { StripeCheckoutButton } from "./StripeCheckoutButton";
+
+const TabLoader = () => (
+  <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-8 text-xs font-medium text-slate-500">
+    <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+    Loading module...
+  </div>
+);
+
+const BrandsView = dynamic(() => import("./views/BrandsView").then((m) => m.BrandsView), { loading: TabLoader });
+const StudioView = dynamic(() => import("./views/StudioView").then((m) => m.StudioView), { loading: TabLoader });
+const PublishView = dynamic(() => import("./views/PublishView").then((m) => m.PublishView), { loading: TabLoader });
+const MarketplaceView = dynamic(() => import("./views/MarketplaceView").then((m) => m.MarketplaceView), { loading: TabLoader });
+const OutreachView = dynamic(() => import("./views/OutreachView").then((m) => m.OutreachView), { loading: TabLoader });
+const MonitorView = dynamic(() => import("./views/MonitorView").then((m) => m.MonitorView), { loading: TabLoader });
+const SiteAuditView = dynamic(() => import("./views/SiteAuditView").then((m) => m.SiteAuditView), { loading: TabLoader });
+const SettingsView = dynamic(() => import("./views/SettingsView").then((m) => m.SettingsView), { loading: TabLoader });
 
 interface MeResponse {
   user: {
@@ -390,7 +399,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.21 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.22 · GEO Suite"}
               </div>
             </div>
           </Link>
