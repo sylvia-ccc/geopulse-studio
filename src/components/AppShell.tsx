@@ -40,7 +40,6 @@ import { MarketplaceView } from "./views/MarketplaceView";
 import { OutreachView } from "./views/OutreachView";
 import { MonitorView } from "./views/MonitorView";
 import { SiteAuditView } from "./views/SiteAuditView";
-import { AdminView } from "./views/AdminView";
 import { SettingsView } from "./views/SettingsView";
 import { PageGuideBanner } from "./PageGuideBanner";
 import { ChinaPayCheckoutButton } from "./ChinaPayCheckoutButton";
@@ -261,6 +260,19 @@ export function AppShell() {
     void refreshAll();
   }, [refreshAll]);
 
+  // Redirect legacy /app?tab=admin links cleanly to the dedicated full-screen /admin console
+  useEffect(() => {
+    if (!me) return;
+    if (tab === "admin") {
+      if (me.user.role === "admin") {
+        const sub = searchParams.get("subtab");
+        router.replace(sub ? `/admin?subtab=${encodeURIComponent(sub)}` : "/admin");
+      } else {
+        setTab("dashboard");
+      }
+    }
+  }, [me, tab, router, searchParams]);
+
   useEffect(() => {
     const billing = searchParams.get("billing");
     const sku = searchParams.get("sku") || "";
@@ -286,6 +298,10 @@ export function AppShell() {
   };
 
   const navigateTab = (nextTab: string, articleId?: string, brandId?: string) => {
+    if (nextTab === "admin") {
+      router.push("/admin");
+      return;
+    }
     if (brandId) setStudioBrandId(brandId);
     if (nextTab === "studio") setStudioArticleId(articleId);
     if (nextTab === "publish") setPublishArticleId(articleId);
@@ -303,25 +319,8 @@ export function AppShell() {
     );
   }
 
-  const navGroups: NavGroupDef[] =
-    me.user.role === "admin"
-      ? BASE_NAV_GROUPS.map((g) =>
-          g.id === "account"
-            ? {
-                ...g,
-                items: [
-                  ...g.items,
-                  {
-                    id: "admin" as TabId,
-                    label: "商业运营后台",
-                    labelEn: "Admin Console",
-                    icon: Shield,
-                  },
-                ],
-              }
-            : g
-        )
-      : BASE_NAV_GROUPS;
+  // Keep user workspace strictly focused on customer workflows; Admin Console lives at dedicated /admin
+  const navGroups: NavGroupDef[] = BASE_NAV_GROUPS;
   const navItems: NavItemDef[] = navGroups.flatMap((g) => g.items);
 
   return (
@@ -338,7 +337,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.3 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.7 · GEO Suite"}
               </div>
             </div>
           </Link>
@@ -402,22 +401,21 @@ export function AppShell() {
           ))}
         </nav>
 
-        {/* Commercial Upgrade / Quota & Public Links */}
+        {/* Commercial Upgrade / Dedicated Admin Entry & Public Links */}
         <div className="border-t border-slate-100 p-4 space-y-3">
-          {me.user.isSuperAdmin ? (
-            <button
-              type="button"
-              onClick={() => setTab("admin")}
-              className="flex w-full items-center justify-between rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+          {me.user.role === "admin" ? (
+            <Link
+              href="/admin"
+              className="flex w-full items-center justify-between rounded-xl bg-slate-950 px-3.5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
             >
               <span className="inline-flex items-center gap-1.5">
                 <Shield className="h-3.5 w-3.5 text-emerald-400" />
-                {locale === "en" ? "Super Admin" : "超管模式"}
+                {locale === "en" ? "Admin Console" : "进入独立管理后台"}
               </span>
               <span className="text-[11px] text-emerald-300">
-                {locale === "en" ? "Unlimited" : "全站无限配额"}
+                /admin →
               </span>
-            </button>
+            </Link>
           ) : (
             <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3">
               <div className="text-xs font-extrabold text-slate-900">
@@ -535,6 +533,15 @@ export function AppShell() {
                 {locale === "en" ? item.labelEn : item.label}
               </button>
             ))}
+            {me.user.role === "admin" && (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1.5 text-xs font-bold text-emerald-300"
+              >
+                <Shield className="h-3 w-3" />
+                管理后台 →
+              </Link>
+            )}
           </div>
         </header>
 
@@ -617,7 +624,32 @@ export function AppShell() {
             />
           )}
 
-          {tab === "outreach" && <OutreachView onNotify={notify} isAdmin={me.user.role === "admin"} />}
+          {tab === "outreach" && (
+            <div className="space-y-4">
+              {me.user.role === "admin" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-950 px-4 py-3 text-xs text-slate-200">
+                  <span>
+                    提示：全站访客雷达、公网找邮箱、Resend 发信配置与批量外联已迁移至独立宽屏管理后台。
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href="/admin?subtab=leads"
+                      className="rounded-lg bg-emerald-500 px-3 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
+                    >
+                      打开访客雷达与 CRM →
+                    </Link>
+                    <Link
+                      href="/admin?subtab=outreach"
+                      className="rounded-lg border border-slate-700 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
+                    >
+                      发信通道配置 →
+                    </Link>
+                  </div>
+                </div>
+              )}
+              <OutreachView onNotify={notify} isAdmin={false} />
+            </div>
+          )}
 
           {tab === "monitor" && (
             <MonitorView
@@ -633,18 +665,6 @@ export function AppShell() {
           )}
 
           {tab === "audit" && <SiteAuditView brands={brands} onNotify={notify} />}
-
-          {tab === "admin" && me.user.role === "admin" && (
-            <AdminView
-              currentUser={{
-                id: me.user.id,
-                isSuperAdmin: me.user.isSuperAdmin,
-                adminPermissions: me.user.adminPermissions,
-              }}
-              onRefreshGlobal={refreshAll}
-              onNotify={notify}
-            />
-          )}
 
           {tab === "settings" && (
             <SettingsView

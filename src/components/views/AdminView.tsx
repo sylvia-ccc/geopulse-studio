@@ -11,6 +11,7 @@ import { AdminArticlesPanel } from "./AdminArticlesPanel";
 import { AdminLeadsPanel } from "./AdminLeadsPanel";
 import { AdminDemandRadarPanel } from "./AdminDemandRadarPanel";
 import { AdminManagedLlmCard } from "./AdminManagedLlmCard";
+import { OutreachView } from "./OutreachView";
 import {
   Ban,
   Check,
@@ -75,23 +76,37 @@ interface AdminStats {
   redeemedCodes: number;
 }
 
+export interface AdminConsoleSummary {
+  totalUsers: number;
+  paidUsers: number;
+  publishedArticles: number;
+  pendingOrdersCount: number;
+  accountsCount: number;
+  queuedTopicsCount: number;
+}
+
 interface Props {
   currentUser?: {
     id?: string;
     isSuperAdmin?: boolean;
     adminPermissions?: AdminPermission[];
   };
+  standaloneMode?: boolean;
+  controlledTab?: AdminSubTab;
+  onTabChange?: (tab: AdminSubTab) => void;
+  onSummaryUpdate?: (summary: AdminConsoleSummary) => void;
   onRefreshGlobal?: () => Promise<void>;
   onNotify: (msg: string, type?: "success" | "error") => void;
 }
 
-type AdminSubTab =
+export type AdminSubTab =
   | "executive"
   | "radar"
   | "users"
   | "articles"
   | "orders"
   | "leads"
+  | "outreach"
   | "accounts"
   | "autopilot"
   | "llm"
@@ -99,7 +114,15 @@ type AdminSubTab =
   | "team"
   | "telemetry";
 
-export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
+export function AdminView({
+  currentUser,
+  standaloneMode = false,
+  controlledTab,
+  onTabChange,
+  onSummaryUpdate,
+  onRefreshGlobal,
+  onNotify,
+}: Props) {
   const perms = currentUser?.adminPermissions || [];
   const isSuperAdmin = Boolean(currentUser?.isSuperAdmin);
   const can = (p: AdminPermission) => isSuperAdmin || perms.includes(p);
@@ -131,10 +154,18 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
                   ? "team"
                   : "executive";
 
-  const [subTab, setSubTab] = useState<AdminSubTab>(defaultSubTab);
+  const [internalSubTab, setInternalSubTab] = useState<AdminSubTab>(defaultSubTab);
+  const subTab = controlledTab ?? internalSubTab;
+  const setSubTab = useCallback(
+    (next: AdminSubTab) => {
+      setInternalSubTab(next);
+      onTabChange?.(next);
+    },
+    [onTabChange]
+  );
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (controlledTab || typeof window === "undefined") return;
     const raw = new URLSearchParams(window.location.search).get("subtab");
     const valid: AdminSubTab[] = [
       "executive",
@@ -143,6 +174,7 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
       "articles",
       "orders",
       "leads",
+      "outreach",
       "accounts",
       "autopilot",
       "llm",
@@ -151,9 +183,9 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
       "telemetry",
     ];
     if (raw && (valid as string[]).includes(raw)) {
-      setSubTab(raw as AdminSubTab);
+      setInternalSubTab(raw as AdminSubTab);
     }
-  }, []);
+  }, [controlledTab]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [users, setUsers] = useState<AdminUserRow[]>([]);
@@ -254,6 +286,18 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!onSummaryUpdate) return;
+    onSummaryUpdate({
+      totalUsers: stats?.totalUsers ?? 0,
+      paidUsers: stats?.paidUsers ?? 0,
+      publishedArticles: stats?.publishedArticles ?? 0,
+      pendingOrdersCount: orders.filter((o) => o.status === "pending_review").length,
+      accountsCount: platformAccounts.length,
+      queuedTopicsCount: growthTopics.filter((t) => t.status === "queued").length,
+    });
+  }, [stats, orders, platformAccounts, growthTopics, onSummaryUpdate]);
 
   const handleGenerateCodes = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -539,7 +583,8 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Header + Sub-tabs */}
+      {/* Header + Sub-tabs (Only shown in embedded mode; standalone /admin uses dedicated sidebar) */}
+      {!standaloneMode && (
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
         <div>
           <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
@@ -702,6 +747,41 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
           )}
         </div>
       </div>
+      )}
+
+      {/* Platform KPIs + Official Growth Pack CTA (Shown on Executive Overview so other admin workspaces stay spacious) */}
+      {stats && (!standaloneMode || subTab === "executive") && (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+        {[
+          { label: "全站注册租户", val: stats.totalUsers, sub: `付费会员 ${stats.paidUsers}` },
+          { label: "全站品牌实体", val: stats.totalBrands, sub: "已建档品牌" },
+          { label: "累计生成文章", val: stats.totalArticles, sub: `上线 ${stats.publishedArticles}` },
+          { label: "待发代发工单", val: pendingOrdersCount, sub: `总工单 ${orders.length}` },
+          { label: "可用卡密库存", val: stats.activeCodes, sub: `已核销 ${stats.redeemedCodes}` },
+        ].map((k, i) => (
+          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="text-xs font-semibold text-slate-500">{k.label}</div>
+            <div className="mt-2 text-2xl font-extrabold text-slate-900">{k.val}</div>
+            <div className="mt-1 text-[11px] text-slate-400">{k.sub}</div>
+          </div>
+        ))}
+        <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+          <div className="text-xs font-bold text-emerald-900">以 GEO 推 GEO 自推广</div>
+          <p className="mt-1 text-[11px] text-emerald-800/90">
+            一键为本站上线 3 篇高权重对比/教程文进 /llms.txt
+          </p>
+          <button
+            type="button"
+            disabled={seedingGrowth}
+            onClick={() => void handleSeedGrowthPack()}
+            className="mt-2 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+          >
+            {seedingGrowth ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
+            一键上线推广包
+          </button>
+        </div>
+      </div>
+      )}
 
       {subTab === "executive" && canAnalytics && (
         <ExecutiveAnalyticsView
@@ -736,45 +816,15 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
         <AdminLeadsPanel onNotify={onNotify} />
       )}
 
+      {subTab === "outreach" && (canUsers || canOrders) && (
+        <OutreachView onNotify={onNotify} isAdmin={true} />
+      )}
+
       {subTab === "team" && canTeamManage && (
         <AdminTeamPanel onNotify={onNotify} onChanged={loadData} />
       )}
 
       {subTab === "telemetry" && canAnalytics && <TelemetryView />}
-
-      {/* Platform KPIs + Official Growth Pack CTA */}
-      {stats && (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
-        {[
-          { label: "全站注册租户", val: stats.totalUsers, sub: `付费会员 ${stats.paidUsers}` },
-          { label: "全站品牌实体", val: stats.totalBrands, sub: "已建档品牌" },
-          { label: "累计生成文章", val: stats.totalArticles, sub: `上线 ${stats.publishedArticles}` },
-          { label: "待发代发工单", val: pendingOrdersCount, sub: `总工单 ${orders.length}` },
-          { label: "可用卡密库存", val: stats.activeCodes, sub: `已核销 ${stats.redeemedCodes}` },
-        ].map((k, i) => (
-          <div key={i} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-            <div className="text-xs font-semibold text-slate-500">{k.label}</div>
-            <div className="mt-2 text-2xl font-extrabold text-slate-900">{k.val}</div>
-            <div className="mt-1 text-[11px] text-slate-400">{k.sub}</div>
-          </div>
-        ))}
-        <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
-          <div className="text-xs font-bold text-emerald-900">以 GEO 推 GEO 自推广</div>
-          <p className="mt-1 text-[11px] text-emerald-800/90">
-            一键为本站上线 3 篇高权重对比/教程文进 /llms.txt
-          </p>
-          <button
-            type="button"
-            disabled={seedingGrowth}
-            onClick={() => void handleSeedGrowthPack()}
-            className="mt-2 inline-flex items-center justify-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-          >
-            {seedingGrowth ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rocket className="h-3.5 w-3.5" />}
-            一键上线推广包
-          </button>
-        </div>
-      </div>
-      )}
 
       {/* SUB-TAB: PLATFORM MANAGED LLM API KEY & TOKEN LEDGER */}
       {subTab === "llm" && canBilling && (
