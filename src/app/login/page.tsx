@@ -8,7 +8,8 @@ import { ArrowRight, Gift, Loader2, Sparkles, Zap } from "lucide-react";
 function LoginFormInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const initialLang = searchParams.get("lang") === "en" ? "en" : "zh";
+  const rawLangParam = searchParams.get("lang");
+  const initialLang: "en" | "zh" = rawLangParam === "en" ? "en" : "zh";
   const rawMode = searchParams.get("mode");
   const pendingSku = (searchParams.get("sku") || "").trim();
   const billingSuccess = searchParams.get("billing") === "success";
@@ -31,6 +32,15 @@ function LoginFormInner() {
   const [error, setError] = useState("");
 
   const isEn = lang === "en";
+
+  useEffect(() => {
+    if (!rawLangParam && typeof navigator !== "undefined") {
+      const browserLang = (navigator.language || "").toLowerCase();
+      if (browserLang && !browserLang.startsWith("zh")) {
+        setLang("en");
+      }
+    }
+  }, [rawLangParam]);
 
   useEffect(() => {
     if (searchParams.get("demo") === "1") router.replace(isEn ? "/?lang=en#free-audit" : "/#free-audit");

@@ -1,6 +1,8 @@
 import dns from "node:dns/promises";
 import { assertSafeExternalUrl } from "./ssrf";
 import { BENCHMARK_OBSERVATIONS } from "./geo/benchmarks-dataset";
+import { classifyOutreachEmail } from "./outreach-email-filter";
+import { detectWebsiteLanguage, type SiteLanguageCode } from "./geo/site-language";
 
 export type PublicEmailSourceType =
   | "site_homepage"
@@ -21,16 +23,25 @@ export interface DiscoveredPublicEmail {
   confidence: "high" | "medium";
 }
 
+export interface BlockedPublicEmail {
+  email: string;
+  roleLabel: string;
+  blockReason: string;
+  sourceLabel: string;
+}
+
 export interface PublicContactSearchResult {
   query: string;
   companyName: string;
   domain: string;
   websiteUrl: string;
+  siteLanguage: SiteLanguageCode;
   contactPageUrl: string;
   linkedinCompanyUrl: string;
   mailServerProvider: string;
   hasValidMx: boolean;
   contacts: DiscoveredPublicEmail[];
+  blockedContacts: BlockedPublicEmail[];
   sourcesChecked: string[];
   quickSearchLinks: Array<{ label: string; url: string }>;
 }
@@ -44,27 +55,19 @@ const IGNORED_EMAIL_RE =
 
 const LINKEDIN_COMPANY_RE = /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/[a-zA-Z0-9_%-]+\/?/i;
 
-function classifyEmailRole(email: string): { roleLabel: string; weight: number } {
-  const local = email.split("@")[0]?.toLowerCase() || "";
-  if (/^(bd|business|partner|partners|partnership|cooperation|hezuo|alliance)/.test(local)) {
-    return { roleLabel: "商务合作", weight: 45 };
-  }
-  if (/^(sales|market|marketing|growth|enterprise|commercial|biz)/.test(local)) {
-    return { roleLabel: "销售/市场", weight: 42 };
-  }
-  if (/^(contact|hello|hi|info|inquiry|inquiries|team|office|connect)/.test(local)) {
-    return { roleLabel: "官方综合联系", weight: 38 };
-  }
-  if (/^(press|pr|media|brand|comms)/.test(local)) {
-    return { roleLabel: "品牌/公关", weight: 32 };
-  }
-  if (/^(support|service|help|cs|kefu|feedback)/.test(local)) {
-    return { roleLabel: "客户支持", weight: 25 };
-  }
-  if (/^(security|privacy|legal|dpo|compliance|abuse|dmca|postmaster|webmaster)/.test(local)) {
-    return { roleLabel: "法务/安全", weight: 5 };
-  }
-  return { roleLabel: "公开企业邮箱", weight: 22 };
+function classifyEmailRole(email: string): {
+  roleLabel: string;
+  weight: number;
+  sendable: boolean;
+  blockReason: string;
+} {
+  const cls = classifyOutreachEmail(email);
+  return {
+    roleLabel: cls.roleLabel,
+    weight: cls.weight,
+    sendable: cls.sendable,
+    blockReason: cls.blockReason,
+  };
 }
 
 export function extractPublicEmailsFromText(text: string): string[] {
@@ -529,15 +532,16 @@ export async function searchPublicBusinessContacts(
     }
   }
 
-  // Standard fallback paths + /llms.txt + /.well-known/security.txt
+  // Standard business contact/about/partner/press paths (avoiding privacy/security pages that only hold spam-risk compliance mailboxes)
   const standardPaths = [
     `${websiteUrl}/contact`,
     `${websiteUrl}/contact-us`,
     `${websiteUrl}/about`,
     `${websiteUrl}/about-us`,
-    `${websiteUrl}/privacy`,
+    `${websiteUrl}/partners`,
+    `${websiteUrl}/press`,
+    `${websiteUrl}/company`,
     `${websiteUrl}/llms.txt`,
-    `${websiteUrl}/.well-known/security.txt`,
   ];
   const subTargets = Array.from(new Set([...discoveredSubUrls, ...standardPaths])).slice(0, 8);
 
@@ -576,7 +580,33 @@ export async function searchPublicBusinessContacts(
     }
   }
 
-  const contacts = Array.from(emailMap.values())
+  const siteLanguage = detectWebsiteLanguage({
+    html: homeHtml || "",
+    domain,
+  });
+
+  const allDiscovered = Array.from(emailMap.values());
+  const blockedContacts: BlockedPublicEmail[] = [];
+  const sendableContacts: DiscoveredPublicEmail[] = [];
+
+  for (const item of allDiscovered) {
+    const cls = classifyEmailRole(item.email);
+    if (!cls.sendable) {
+      blockedContacts.push({
+        email: item.email,
+        roleLabel: cls.roleLabel,
+        blockReason: cls.blockReason,
+        sourceLabel: item.sourceLabel,
+      });
+    } else {
+      sendableContacts.push({
+        ...item,
+        roleLabel: cls.roleLabel,
+      });
+    }
+  }
+
+  const contacts = sendableContacts
     .sort((a, b) => {
       const aDomainBonus = a.email.endsWith(`@${domain}`) || a.email.endsWith(`.${domain}`) ? 100 : 0;
       const bDomainBonus = b.email.endsWith(`@${domain}`) || b.email.endsWith(`.${domain}`) ? 100 : 0;
@@ -591,11 +621,13 @@ export async function searchPublicBusinessContacts(
     companyName,
     domain,
     websiteUrl,
+    siteLanguage,
     contactPageUrl: contactPageUrl || `${websiteUrl}/contact`,
     linkedinCompanyUrl,
     mailServerProvider: mxInfo.provider,
     hasValidMx: mxInfo.hasValidMx,
     contacts,
+    blockedContacts: blockedContacts.slice(0, 12),
     sourcesChecked: Array.from(new Set(sourcesChecked)),
     quickSearchLinks: [
       {

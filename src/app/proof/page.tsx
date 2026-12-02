@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import {
   Activity,
@@ -16,6 +17,7 @@ import { WeChatShareBar } from "@/components/WeChatShareBar";
 import { getDb, listPublishedArticles } from "@/lib/db";
 import { getTelemetrySummary } from "@/lib/telemetry";
 import { SEARCH_VISIBILITY_BENCHMARKS } from "@/lib/geo/visibility-benchmarks";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +34,13 @@ export default async function PublicProofPage({
   searchParams?: Promise<{ lang?: string }>;
 }) {
   const sp = searchParams ? await searchParams : {};
-  const isEn = sp?.lang === "en";
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const isEn = resolveRequestLocale(reqHeaders, sp?.lang, "zh") === "en";
   const baseUrl = (process.env.APP_URL || "https://geo.workagentpro.com").replace(/\/$/, "");
 
   const telemetry7d = getTelemetrySummary(7);

@@ -1,5 +1,6 @@
 import { assertSafeExternalUrl } from "@/lib/ssrf";
 import { detectBrandIndustry, type IndustryId } from "./industry-profiles";
+import { detectWebsiteLanguage, type SiteLanguageCode } from "./site-language";
 
 export interface BotPermissionStatus {
   bot: string;
@@ -12,6 +13,7 @@ export interface SiteGeoAuditResult {
   targetUrl: string;
   origin: string;
   auditedAt: string;
+  detectedLanguage?: SiteLanguageCode;
   overallScore: number;
   grade: "S" | "A" | "B" | "C" | "D";
   httpStatus: number;
@@ -358,10 +360,18 @@ export async function runLiveSiteGeoAudit(
     });
   }
 
+  const detectedLanguage = detectWebsiteLanguage({
+    html,
+    title,
+    description,
+    domain: parsed.hostname,
+  });
+
   return {
     targetUrl: parsed.toString(),
     origin,
     auditedAt: new Date().toISOString(),
+    detectedLanguage,
     overallScore: score,
     grade,
     httpStatus: pageRes.status,

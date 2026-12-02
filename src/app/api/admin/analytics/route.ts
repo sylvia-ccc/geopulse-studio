@@ -12,6 +12,14 @@ import {
 import { DEMO_EMAIL } from "@/lib/auth";
 import { getDb, listPublishedArticles } from "@/lib/db";
 import { BENCHMARK_OBSERVATIONS } from "@/lib/geo/benchmarks-dataset";
+import {
+  countryCodeToFlag,
+  ensureIpGeoSchema,
+  enrichRecentVisitorGeo,
+  isCloudNetwork,
+  isLikelyCompanyOrigin,
+  type IpGeoInfo,
+} from "@/lib/ip-geo";
 import { STRIPE_SKU_CATALOG, type StripeSku } from "@/lib/stripe";
 import { getTelemetrySummary } from "@/lib/telemetry";
 
@@ -32,6 +40,10 @@ export async function GET(req: NextRequest) {
   const since24hIso = new Date(Date.now() - 86400 * 1000).toISOString();
   const since7dIso = new Date(Date.now() - 7 * 86400 * 1000).toISOString();
 
+  ensureIpGeoSchema();
+  if (process.env.NODE_ENV !== "test") {
+    await enrichRecentVisitorGeo(15).catch(() => 0);
+  }
   const db = getDb();
   const telemetry = getTelemetrySummary(days);
 
@@ -362,6 +374,147 @@ export async function GET(req: NextRequest) {
     stripePaidOrders: paymentRows.length,
   });
 
+  // 13. Granular Real Human Reader Country / City / Org Breakdown (IP Geo)
+  const geoMap = new Map<string, IpGeoInfo>();
+  const geoCacheRows = db
+    .prepare("SELECT * FROM ip_geo_cache")
+    .all() as Array<Record<string, unknown>>;
+  for (const g of geoCacheRows) {
+    geoMap.set(String(g.ip), {
+      ip: String(g.ip),
+      countryCode: String(g.country_code || ""),
+      countryName: String(g.country_name || ""),
+      region: String(g.region || ""),
+      city: String(g.city || ""),
+      org: String(g.org || ""),
+      isp: String(g.isp || ""),
+      isChina: Boolean(Number(g.is_china || 0)),
+      isCloudAsn: Boolean(Number(g.is_cloud_asn || 0)),
+      resolvedAt: String(g.resolved_at || ""),
+    });
+  }
+
+  const humanTelemetryRows = db
+    .prepare(
+      `SELECT id, event_type, path, attribution_source, referrer_host, meta,
+              client_ip, country_code, country_name, created_at
+       FROM telemetry_events
+       WHERE created_at >= ?
+         AND bot_name = ''
+         AND event_type IN ('article_view', 'report_view', 'public_audit')
+       ORDER BY created_at DESC
+       LIMIT 250`
+    )
+    .all(sinceIso) as Array<Record<string, unknown>>;
+
+  const countryAgg = new Map<
+    string,
+    {
+      countryCode: string;
+      countryName: string;
+      flag: string;
+      readers: number;
+      audits: number;
+      ips: Set<string>;
+      realOfficeHits: number;
+      cloudHits: number;
+    }
+  >();
+
+  let trackedIpEventsCount = 0;
+  const recentHumanReaders: Array<{
+    id: string;
+    eventType: string;
+    path: string;
+    source: string;
+    countryCode: string;
+    countryName: string;
+    flag: string;
+    city: string;
+    org: string;
+    isCloudAsn: boolean;
+    isLikelyRealOffice: boolean;
+    originNote: string;
+    auditedDomain: string;
+    createdAt: string;
+  }> = [];
+
+  for (const r of humanTelemetryRows) {
+    const clientIp = String(r.client_ip || "");
+    const geo = clientIp ? geoMap.get(clientIp) : undefined;
+    const countryCode = String(r.country_code || geo?.countryCode || "");
+    const countryName = String(r.country_name || geo?.countryName || (countryCode || "未采集 IP（旧记录）"));
+    const city = geo?.city || "";
+    const org = geo?.org || geo?.isp || "";
+    const isCloud = geo ? geo.isCloudAsn : isCloudNetwork(org, "");
+    const parsedMeta = parsePublicAuditMeta(String(r.meta || ""));
+    const auditedDomain = parsedMeta?.domain || "";
+    const originCheck = isLikelyCompanyOrigin({
+      countryCode,
+      org,
+      isp: geo?.isp || "",
+      isCloudAsn: isCloud,
+      auditedDomain,
+    });
+    const evType = String(r.event_type || "");
+    const isAudit = evType === "public_audit";
+
+    if (clientIp || countryCode) {
+      trackedIpEventsCount++;
+      const key = countryCode || "UNKNOWN";
+      const prev = countryAgg.get(key) || {
+        countryCode: key,
+        countryName: countryCode ? countryName : "待解析",
+        flag: countryCodeToFlag(countryCode),
+        readers: 0,
+        audits: 0,
+        ips: new Set<string>(),
+        realOfficeHits: 0,
+        cloudHits: 0,
+      };
+      if (isAudit) prev.audits++;
+      else prev.readers++;
+      if (clientIp) prev.ips.add(clientIp);
+      if (originCheck.isLikelyRealOffice) prev.realOfficeHits++;
+      else if (isCloud) prev.cloudHits++;
+      countryAgg.set(key, prev);
+    }
+
+    if (recentHumanReaders.length < 25) {
+      recentHumanReaders.push({
+        id: String(r.id),
+        eventType: evType,
+        path: String(r.path || "/"),
+        source: normalizeChannelLabel(String(r.attribution_source || ""), String(r.referrer_host || "")),
+        countryCode,
+        countryName,
+        flag: countryCodeToFlag(countryCode),
+        city,
+        org,
+        isCloudAsn: isCloud,
+        isLikelyRealOffice: originCheck.isLikelyRealOffice,
+        originNote: originCheck.reason,
+        auditedDomain,
+        createdAt: String(r.created_at),
+      });
+    }
+  }
+
+  const humanReaderCountries = Array.from(countryAgg.values())
+    .map((c) => ({
+      countryCode: c.countryCode,
+      countryName: c.countryName,
+      flag: c.flag,
+      readers: c.readers,
+      audits: c.audits,
+      total: c.readers + c.audits,
+      uniqueIps: c.ips.size,
+      realOfficeHits: c.realOfficeHits,
+      cloudHits: c.cloudHits,
+    }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 15);
+
   return NextResponse.json({
     days,
     generatedAt: new Date().toISOString(),
@@ -406,6 +559,12 @@ export async function GET(req: NextRequest) {
     topicClusters,
     channelRoi,
     recentAuditedSites,
+    humanReaderGeo: {
+      countries: humanReaderCountries,
+      recentReaders: recentHumanReaders,
+      trackedIpEventsCount,
+      uniqueCountriesCount: humanReaderCountries.filter((c) => c.countryCode !== "UNKNOWN").length,
+    },
     dailySeries,
     topPages,
     sourceBreakdown: telemetry.sourceBreakdown || [],

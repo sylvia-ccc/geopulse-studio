@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { ArrowLeft, BarChart3, Sparkles, Trophy } from "lucide-react";
 import { PeerRankWidget } from "@/components/PeerRankWidget";
 import { getAuditLocale } from "@/lib/geo/audit-localization";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 import { PEER_RANK_INDUSTRIES } from "@/lib/geo/peer-ranking";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +49,13 @@ export default async function IndustryPeerRankPage(context: {
   searchParams: Promise<{ lang?: string; industry?: string }>;
 }) {
   const sp = await context.searchParams;
-  const locale = getAuditLocale(sp?.lang);
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const locale = resolveRequestLocale(reqHeaders, sp?.lang, "zh");
   const isEn = locale === "en";
 
   const baseUrl = (process.env.APP_URL || "https://geo.workagentpro.com").replace(/\/$/, "");

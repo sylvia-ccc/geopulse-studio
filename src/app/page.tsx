@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -28,6 +29,7 @@ import { HeroQuickAuditForm } from "@/components/HeroQuickAuditForm";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { getPublicStripeAvailability } from "@/lib/stripe";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -46,7 +48,13 @@ export default async function LandingPage({
   searchParams?: Promise<{ lang?: string; ref?: string }>;
 }) {
   const sp = searchParams ? await searchParams : {};
-  const isEn = sp?.lang === "en";
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const isEn = resolveRequestLocale(reqHeaders, sp?.lang, "zh") === "en";
   const refCode = (sp?.ref || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
   const registerHref = `/login?mode=register${isEn ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`;
   const loginHref = `/login${isEn ? "?lang=en" : ""}${refCode ? `${isEn ? "&" : "?"}ref=${encodeURIComponent(refCode)}` : ""}`;
@@ -254,7 +262,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.20 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.21 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>

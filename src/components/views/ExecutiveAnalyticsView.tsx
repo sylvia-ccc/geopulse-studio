@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   Bot,
+  Building2,
   Check,
   Copy,
   CreditCard,
@@ -11,7 +12,9 @@ import {
   Flame,
   Globe2,
   Lightbulb,
+  Linkedin,
   Loader2,
+  MapPin,
   PlusCircle,
   RefreshCw,
   Send,
@@ -129,6 +132,37 @@ interface AnalyticsData {
     source: string;
     createdAt: string;
   }>;
+  humanReaderGeo?: {
+    countries: Array<{
+      countryCode: string;
+      countryName: string;
+      flag: string;
+      readers: number;
+      audits: number;
+      total: number;
+      uniqueIps: number;
+      realOfficeHits: number;
+      cloudHits: number;
+    }>;
+    recentReaders: Array<{
+      id: string;
+      eventType: string;
+      path: string;
+      source: string;
+      countryCode: string;
+      countryName: string;
+      flag: string;
+      city: string;
+      org: string;
+      isCloudAsn: boolean;
+      isLikelyRealOffice: boolean;
+      originNote: string;
+      auditedDomain: string;
+      createdAt: string;
+    }>;
+    trackedIpEventsCount: number;
+    uniqueCountriesCount: number;
+  };
   dailySeries: Array<{
     date: string;
     total: number;
@@ -744,6 +778,151 @@ export function ExecutiveAnalyticsView({ onNotify, canQueueTopics = true, onTopi
               </p>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Granular Real Human Reader Country & IP Origin Telemetry */}
+      {data.humanReaderGeo && (
+        <div className="rounded-2xl border border-sky-200 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+                <MapPin className="h-4 w-4 text-sky-600" />
+                真实个人阅读来源 · IP 国家 / 城市与企业网络分布（近 {days} 天）
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                自动剔除已知 AI 爬虫与机器抓取，解析真实个人阅读/体检访客的 IP 所在国家、城市与运营商/企业网络，帮助识别 B2B 公司本地访问。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold">
+              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800 ring-1 ring-sky-200">
+                已识别国家：{data.humanReaderGeo.uniqueCountriesCount} 个
+              </span>
+              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-700">
+                带 IP 样本：{data.humanReaderGeo.trackedIpEventsCount} 次
+              </span>
+            </div>
+          </div>
+
+          {data.humanReaderGeo.countries.length > 0 ? (
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+              {data.humanReaderGeo.countries.slice(0, 10).map((c) => (
+                <div
+                  key={c.countryCode}
+                  className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-xs font-extrabold text-slate-900">
+                      {c.flag} {c.countryName}
+                    </span>
+                    <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                      {c.countryCode}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="text-lg font-black text-indigo-700">{c.total}</span>
+                    <span className="text-[10px] text-slate-500">
+                      阅读 {c.readers} · 体检 {c.audits}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-500">
+                    <span>独立 IP {c.uniqueIps}</span>
+                    {c.realOfficeHits > 0 && (
+                      <span className="font-bold text-emerald-700">
+                        🏢 本地/企业 {c.realOfficeHits}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
+              新上线的 IP 国家/城市追踪将从本次版本起实时记录每一位真实个人读者和体检访客（历史旧记录无 IP 归属）。
+            </div>
+          )}
+
+          {data.humanReaderGeo.recentReaders.length > 0 && (
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th className="py-2 pr-2">IP 国家 / 城市</th>
+                    <th className="py-2 pr-2">网络 / 公司属性</th>
+                    <th className="py-2 pr-2">引流来源</th>
+                    <th className="py-2 pr-2">访问路径 / 体检域名</th>
+                    <th className="py-2 text-right">时间</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.humanReaderGeo.recentReaders.slice(0, 15).map((r) => (
+                    <tr key={r.id}>
+                      <td className="whitespace-nowrap py-2 pr-2 font-bold text-slate-800">
+                        <span>{r.flag}</span>{" "}
+                        <span>{r.countryName}</span>
+                        {r.city ? (
+                          <span className="ml-1 font-normal text-slate-500">· {r.city}</span>
+                        ) : null}
+                      </td>
+                      <td className="py-2 pr-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {r.countryCode ? (
+                            r.isLikelyRealOffice ? (
+                              <span className="inline-flex items-center gap-0.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                <Building2 className="h-2.5 w-2.5" />
+                                公司/本地网络
+                              </span>
+                            ) : r.isCloudAsn ? (
+                              <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                机房/代理
+                              </span>
+                            ) : null
+                          ) : null}
+                          {r.org && (
+                            <span className="max-w-[180px] truncate text-[11px] text-slate-500" title={r.org}>
+                              {r.org}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap py-2 pr-2 text-[11px] text-slate-600">
+                        {r.source}
+                      </td>
+                      <td className="py-2 pr-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] text-slate-700">{r.path}</span>
+                          {r.auditedDomain && (
+                            <>
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700">
+                                {r.auditedDomain}
+                              </span>
+                              <a
+                                href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`${r.auditedDomain.replace(/\.(com|io|ai|co|net|org|cn)$/i, "")} (CMO OR "VP Marketing" OR "Head of Growth" OR Founder)`)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 hover:bg-sky-100"
+                              >
+                                <Linkedin className="h-2.5 w-2.5" />
+                                领英找人
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap py-2 text-right text-[10px] text-slate-400">
+                        {new Date(r.createdAt).toLocaleString("zh-CN", {
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

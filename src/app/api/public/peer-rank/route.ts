@@ -7,6 +7,7 @@ import {
   getAuditLocale,
   localizeSiteRecommendations,
 } from "@/lib/geo/audit-localization";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 import { generateRemediationKit } from "@/lib/geo/remediation-kit";
 import { buildIndustryPkComparison } from "@/lib/geo/industry-pk";
 import {
@@ -77,7 +78,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const locale = getAuditLocale(parsed.data.locale);
+    const locale = parsed.data.locale
+      ? getAuditLocale(parsed.data.locale)
+      : resolveRequestLocale(req.headers, undefined, "zh");
     const attribution = sanitizeAttribution(parsed.data.attribution, req.headers.get("referer"));
     const { url: normalized } = normalizeAuditUrlInput(parsed.data.url);
 
@@ -130,6 +133,7 @@ export async function POST(req: NextRequest) {
         utmSource: attribution.source || "peer_rank",
         utmMedium: attribution.medium || "rank_test",
         referrer: req.headers.get("referer") || "",
+        headers: req.headers,
       });
     }
 

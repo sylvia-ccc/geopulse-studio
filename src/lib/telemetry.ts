@@ -4,6 +4,12 @@ import type { AcquisitionAttribution, TelemetrySummary } from "@/types/geo";
 import { getDb, newId } from "./db";
 import { getSessionSecret } from "./auth";
 import { EMPTY_ATTRIBUTION, hasAttribution, sanitizeAttribution } from "./attribution";
+import {
+  ensureIpGeoSchema,
+  extractPublicClientIp,
+  getCachedIpGeo,
+  resolveIpGeo,
+} from "./ip-geo";
 
 // User agents are self-reported claims, never proof of operator identity or indexing.
 const AI_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
@@ -179,12 +185,29 @@ export function recordTelemetryEvent(params: {
     }
     const refererHeader = params.referer || params.headers?.get("referer") || "";
     const attr = sanitizeAttribution(params.attribution, refererHeader);
+    ensureIpGeoSchema();
+    const clientIp = extractPublicClientIp(params.headers);
+    const cachedGeo = clientIp ? getCachedIpGeo(clientIp) : null;
+    const headerCountry = (
+      params.headers?.get("cf-ipcountry") ||
+      params.headers?.get("x-vercel-ip-country") ||
+      params.headers?.get("x-geo-country") ||
+      params.headers?.get("x-country-code") ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    const countryCode =
+      cachedGeo?.countryCode ||
+      (/^[A-Z]{2}$/.test(headerCountry) && headerCountry !== "XX" ? headerCountry : "");
+    const countryName = cachedGeo?.countryName || "";
     getDb()
       .prepare(
         `INSERT INTO telemetry_events (
           id, event_type, path, bot_name, user_agent, referer, meta,
-          attribution_source, attribution_medium, attribution_campaign, referrer_host, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          attribution_source, attribution_medium, attribution_campaign, referrer_host,
+          client_ip, country_code, country_name, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         newId("tel"),
@@ -198,8 +221,33 @@ export function recordTelemetryEvent(params: {
         attr.medium,
         attr.campaign,
         attr.referrerHost,
+        clientIp,
+        countryCode,
+        countryName,
         new Date().toISOString()
       );
+    if (
+      clientIp &&
+      !cachedGeo &&
+      !botName &&
+      ["article_view", "report_view", "public_audit"].includes(finalType) &&
+      process.env.NODE_ENV !== "test"
+    ) {
+      void resolveIpGeo(clientIp)
+        .then((info) => {
+          if (!info) return;
+          try {
+            getDb()
+              .prepare(
+                "UPDATE telemetry_events SET country_code = ?, country_name = ? WHERE client_ip = ? AND (country_code = '' OR country_name = '')"
+              )
+              .run(info.countryCode, info.countryName, clientIp);
+          } catch {
+            // ignore background enrichment failure
+          }
+        })
+        .catch(() => {});
+    }
   } catch {
     // Telemetry must never break primary request handling
   }

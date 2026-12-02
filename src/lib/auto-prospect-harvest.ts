@@ -3,6 +3,8 @@ import { localizeSiteRecommendations } from "./geo/audit-localization";
 import { buildIndustryPkComparison, type IndustryPkComparison } from "./geo/industry-pk";
 import { generateRemediationKit } from "./geo/remediation-kit";
 import { runLiveSiteGeoAudit, type SiteGeoAuditResult } from "./geo/site-auditor";
+import { type SiteLanguageCode } from "./geo/site-language";
+import { ensureIpGeoSchema } from "./ip-geo";
 import {
   buildPersonalizedAuditEmail,
   computeLeadPriorityTier,
@@ -10,6 +12,7 @@ import {
   getOutreachEmailConfig,
   getOutreachLeadById,
 } from "./outreach";
+import { partitionOutreachEmails } from "./outreach-email-filter";
 import { searchPublicBusinessContacts } from "./public-contact-search";
 import { buildShareableAuditReportUrl } from "./white-label";
 
@@ -79,6 +82,7 @@ function buildSnapshotFromLiveAudit(params: {
   locale: "zh" | "en";
 }): string {
   const { full, localizedRecs, industryPk, remediationPreview, locale } = params;
+  const isEn = locale === "en";
   return JSON.stringify({
     origin: full.origin,
     targetUrl: full.targetUrl,
@@ -88,33 +92,59 @@ function buildSnapshotFromLiveAudit(params: {
     checks: [
       {
         id: "robots",
-        label: "robots.txt 爬虫访问协议",
+        label: isEn ? "robots.txt AI Crawler Policy" : "robots.txt 爬虫访问协议",
         passed: full.checks.hasRobotsTxt,
-        detail: full.checks.hasRobotsTxt ? "已配置公开 robots.txt" : "缺失 /robots.txt",
+        detail: isEn
+          ? full.checks.hasRobotsTxt
+            ? "Public /robots.txt detected"
+            : "Missing /robots.txt"
+          : full.checks.hasRobotsTxt
+            ? "已配置公开 robots.txt"
+            : "缺失 /robots.txt",
       },
       {
         id: "llms",
-        label: "/llms.txt AI 事实索引文件",
+        label: isEn ? "/llms.txt AI Knowledge Index" : "/llms.txt AI 事实索引文件",
         passed: full.checks.hasLlmsTxt,
-        detail: full.checks.hasLlmsTxt ? "已部署纯文本 /llms.txt" : "缺失 /llms.txt（核心丢分项）",
+        detail: isEn
+          ? full.checks.hasLlmsTxt
+            ? "Plain-text /llms.txt deployed"
+            : "Missing /llms.txt (major score gap)"
+          : full.checks.hasLlmsTxt
+            ? "已部署纯文本 /llms.txt"
+            : "缺失 /llms.txt（核心丢分项）",
       },
       {
         id: "sitemap",
-        label: "sitemap.xml 站点地图",
+        label: isEn ? "sitemap.xml Discovery Map" : "sitemap.xml 站点地图",
         passed: full.checks.hasSitemapXml,
-        detail: full.checks.hasSitemapXml ? "已提供 /sitemap.xml" : "缺失 /sitemap.xml",
+        detail: isEn
+          ? full.checks.hasSitemapXml
+            ? "/sitemap.xml accessible"
+            : "Missing /sitemap.xml"
+          : full.checks.hasSitemapXml
+            ? "已提供 /sitemap.xml"
+            : "缺失 /sitemap.xml",
       },
       {
         id: "jsonld",
-        label: "Schema.org JSON-LD 结构化数据",
+        label: isEn ? "Schema.org JSON-LD Structured Data" : "Schema.org JSON-LD 结构化数据",
         passed: full.checks.hasJsonLd,
-        detail: full.checks.hasJsonLd ? "已嵌入 JSON-LD 实体标记" : "缺失 JSON-LD 实体标记",
+        detail: isEn
+          ? full.checks.hasJsonLd
+            ? "JSON-LD entity markup detected"
+            : "Missing JSON-LD entity markup"
+          : full.checks.hasJsonLd
+            ? "已嵌入 JSON-LD 实体标记"
+            : "缺失 JSON-LD 实体标记",
       },
       {
         id: "ssr",
-        label: "首屏服务端渲染与文本丰度",
+        label: isEn ? "Server-Rendered Content Depth" : "首屏服务端渲染与文本丰度",
         passed: full.checks.isSsrRich,
-        detail: `首屏直出约 ${full.checks.wordCount} 词`,
+        detail: isEn
+          ? `~${full.checks.wordCount} readable words/chars on initial HTML`
+          : `首屏直出约 ${full.checks.wordCount} 词`,
       },
     ],
     botPermissions: Object.fromEntries(
@@ -163,6 +193,7 @@ export async function autoHarvestAuditedDomainProspect(params: {
     return { harvested: false, domain, emailFound: "", emailCount: 0, reason: "no_admin" };
   }
 
+  ensureIpGeoSchema();
   const db = getDb();
   const existingRow = db
     .prepare(
@@ -192,16 +223,31 @@ export async function autoHarvestAuditedDomainProspect(params: {
     };
   }
 
-  // Run multi-source public business email search
+  // Run multi-source public business email search & website language detection
   const contactRes = await searchPublicBusinessContacts(fullAudit.origin || fullAudit.targetUrl).catch(
     () => null
   );
-  const discoveredEmails = contactRes?.contacts.map((c) => c.email) || [];
-  const primaryEmail = (existingRow?.email || "").trim() || discoveredEmails[0] || "";
+  const rawDiscoveredEmails = contactRes?.contacts.map((c) => c.email) || [];
+  const partitioned = partitionOutreachEmails(rawDiscoveredEmails);
+  const sendableEmails = partitioned.sendable.map((c) => c.email).slice(0, 4);
+  const blockedCount = (contactRes?.blockedContacts.length || 0) + partitioned.blocked.length;
 
-  const localizedRecs = localizeSiteRecommendations(fullAudit, locale);
+  const existingValidEmail =
+    existingRow?.email && partitionOutreachEmails([existingRow.email]).sendable.length > 0
+      ? existingRow.email.trim().toLowerCase()
+      : "";
+  const primaryEmail = existingValidEmail || sendableEmails[0] || "";
+
+  // Match outreach & report language strictly to the target website's primary language
+  const siteLanguage: SiteLanguageCode =
+    fullAudit.detectedLanguage ||
+    contactRes?.siteLanguage ||
+    (locale === "en" ? "en" : "zh");
+  const auditLocale: "zh" | "en" = siteLanguage === "zh" ? "zh" : "en";
+
+  const localizedRecs = localizeSiteRecommendations(fullAudit, auditLocale);
   const missingTitles = localizedRecs.slice(0, 6).map((r) => r.title.slice(0, 160));
-  const remediationKit = generateRemediationKit(fullAudit, locale);
+  const remediationKit = generateRemediationKit(fullAudit, auditLocale);
   const industryPk = buildIndustryPkComparison(fullAudit);
   const snapshotJson = buildSnapshotFromLiveAudit({
     full: fullAudit,
@@ -218,7 +264,7 @@ export async function autoHarvestAuditedDomainProspect(params: {
           code: remediationKit[0].code,
         }
       : null,
-    locale,
+    locale: auditLocale,
   });
 
   const rawTitleName =
@@ -233,81 +279,119 @@ export async function autoHarvestAuditedDomainProspect(params: {
 
   const noteParts = [
     "自动体检收录",
+    `官网语言：${siteLanguage.toUpperCase()}`,
     contactRes?.mailServerProvider ? `邮局：${contactRes.mailServerProvider}` : "",
-    discoveredEmails.length > 0
-      ? `自动检出公开邮箱：${discoveredEmails.slice(0, 4).join(", ")}`
-      : "未检出明文邮箱（可点「搜公开邮箱」查看领英/Google 快捷入口）",
+    sendableEmails.length > 0
+      ? `自动检出可发业务邮箱(${sendableEmails.length})：${sendableEmails.join(", ")}`
+      : "未检出安全业务邮箱（可点「搜公开邮箱」或通过领英联系决策人）",
+    blockedCount > 0 ? `已过滤合规/客服等高风险邮箱 ${blockedCount} 个` : "",
     contactRes?.linkedinCompanyUrl ? `领英：${contactRes.linkedinCompanyUrl}` : "",
   ].filter(Boolean);
   const sourceNote = noteParts.join(" | ").slice(0, 480);
   const sourceUrl = contactRes?.linkedinCompanyUrl || contactRes?.contactPageUrl || fullAudit.origin;
   const now = new Date().toISOString();
 
-  let leadId = existingRow?.id || "";
-  if (!leadId) {
-    const created = createOutreachLead(adminId, {
+  const emailCfg = getOutreachEmailConfig();
+  const tier = computeLeadPriorityTier(fullAudit.overallScore, missingTitles);
+
+  const upsertSingleLead = (targetEmail: string, reuseLeadId?: string): string => {
+    let targetLeadId = reuseLeadId || "";
+    if (!targetLeadId && targetEmail) {
+      const byEmail = db
+        .prepare("SELECT id, status, unsubscribed FROM outreach_leads WHERE LOWER(email) = ? LIMIT 1")
+        .get(targetEmail) as { id: string; status: string; unsubscribed: number } | undefined;
+      if (byEmail) {
+        if (
+          byEmail.unsubscribed ||
+          ["emailed", "contacted", "replied", "converted", "won", "unsubscribed"].includes(
+            String(byEmail.status || "").toLowerCase()
+          )
+        ) {
+          return byEmail.id;
+        }
+        targetLeadId = byEmail.id;
+      }
+    }
+    if (!targetLeadId) {
+      const created = createOutreachLead(adminId, {
+        companyName,
+        email: targetEmail,
+        websiteUrl: fullAudit.origin || fullAudit.targetUrl,
+        segment: "saas_growth",
+        contactIntent: "audit_followup",
+      });
+      targetLeadId = created.id;
+    }
+
+    const baseReportUrl = targetEmail
+      ? buildShareableAuditReportUrl(baseUrl, targetLeadId, targetEmail)
+      : "";
+    const reportUrl =
+      baseReportUrl && siteLanguage !== "zh"
+        ? `${baseReportUrl}${baseReportUrl.includes("?") ? "&" : "?"}lang=en`
+        : baseReportUrl;
+
+    const draft = buildPersonalizedAuditEmail({
+      leadId: targetLeadId,
       companyName,
-      email: primaryEmail,
+      contactName: "",
       websiteUrl: fullAudit.origin || fullAudit.targetUrl,
       segment: "saas_growth",
-      contactIntent: "audit_followup",
+      auditScore: fullAudit.overallScore,
+      auditGrade: fullAudit.grade,
+      auditMissing: missingTitles,
+      baseUrl,
+      senderBrand: emailCfg.fromName || "WorkAgent GEO",
+      locale: siteLanguage,
+      reportUrl,
+      isProactiveOutreach: true,
     });
-    leadId = created.id;
+
+    db.prepare(
+      `UPDATE outreach_leads
+       SET company_name = CASE WHEN company_name = '' THEN ? ELSE company_name END,
+           email = CASE WHEN (email = '' OR ?) AND ? != '' THEN ? ELSE email END,
+           site_language = ?,
+           source = CASE WHEN source IN ('', 'manual') THEN 'auto_audit_harvest' ELSE source END,
+           audit_score = ?,
+           audit_grade = ?,
+           audit_missing_json = ?,
+           audit_snapshot_json = ?,
+           priority_tier = ?,
+           email_subject = ?,
+           email_body = ?,
+           status = CASE WHEN status = 'new' THEN 'audited' ELSE status END,
+           source_url = ?,
+           source_note = ?,
+           updated_at = ?
+       WHERE id = ?`
+    ).run(
+      companyName,
+      !existingValidEmail ? 1 : 0,
+      targetEmail,
+      targetEmail,
+      siteLanguage,
+      fullAudit.overallScore,
+      fullAudit.grade,
+      JSON.stringify(missingTitles),
+      snapshotJson,
+      tier,
+      draft.subject,
+      draft.body,
+      sourceUrl,
+      sourceNote,
+      now,
+      targetLeadId
+    );
+    return targetLeadId;
+  };
+
+  const leadId = upsertSingleLead(primaryEmail, existingRow?.id || undefined);
+  // Batch-ingest all other valid business emails discovered on this domain (up to 4 total)
+  for (const extraEmail of sendableEmails) {
+    if (extraEmail === primaryEmail) continue;
+    upsertSingleLead(extraEmail);
   }
-
-  const emailCfg = getOutreachEmailConfig();
-  const reportUrl = primaryEmail
-    ? buildShareableAuditReportUrl(baseUrl, leadId, primaryEmail)
-    : "";
-  const draft = buildPersonalizedAuditEmail({
-    leadId,
-    companyName,
-    contactName: "",
-    websiteUrl: fullAudit.origin || fullAudit.targetUrl,
-    segment: "saas_growth",
-    auditScore: fullAudit.overallScore,
-    auditGrade: fullAudit.grade,
-    auditMissing: missingTitles,
-    baseUrl,
-    senderBrand: emailCfg.fromName || "WorkAgent GEO",
-    locale,
-    reportUrl,
-    isProactiveOutreach: true,
-  });
-
-  db.prepare(
-    `UPDATE outreach_leads
-     SET company_name = CASE WHEN company_name = '' THEN ? ELSE company_name END,
-         email = CASE WHEN email = '' AND ? != '' THEN ? ELSE email END,
-         source = CASE WHEN source IN ('', 'manual') THEN 'auto_audit_harvest' ELSE source END,
-         audit_score = ?,
-         audit_grade = ?,
-         audit_missing_json = ?,
-         audit_snapshot_json = ?,
-         priority_tier = ?,
-         email_subject = ?,
-         email_body = ?,
-         status = CASE WHEN status = 'new' THEN 'audited' ELSE status END,
-         source_url = ?,
-         source_note = ?,
-         updated_at = ?
-     WHERE id = ?`
-  ).run(
-    companyName,
-    primaryEmail,
-    primaryEmail,
-    fullAudit.overallScore,
-    fullAudit.grade,
-    JSON.stringify(missingTitles),
-    snapshotJson,
-    computeLeadPriorityTier(fullAudit.overallScore, missingTitles),
-    draft.subject,
-    draft.body,
-    sourceUrl,
-    sourceNote,
-    now,
-    leadId
-  );
 
   const saved = getOutreachLeadById(leadId);
   return {
@@ -315,7 +399,7 @@ export async function autoHarvestAuditedDomainProspect(params: {
     leadId,
     domain,
     emailFound: saved?.email || primaryEmail,
-    emailCount: discoveredEmails.length,
+    emailCount: sendableEmails.length,
   };
 }
 
@@ -401,7 +485,7 @@ export async function syncHistoricalAuditedProspects(
       const res = await autoHarvestAuditedDomainProspect({
         fullAudit: audit,
         baseUrl,
-        locale: "zh",
+        locale: audit.detectedLanguage === "zh" ? "zh" : "en",
         force: true,
       });
       if (res.harvested) {

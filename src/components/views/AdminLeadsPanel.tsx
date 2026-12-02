@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Building2,
   CheckCircle2,
   Clock,
   Copy,
@@ -11,8 +12,10 @@ import {
   FileText,
   Flame,
   Globe2,
+  Linkedin,
   Loader2,
   Mail,
+  MapPin,
   Monitor,
   MousePointerClick,
   Pencil,
@@ -21,6 +24,7 @@ import {
   Save,
   Search,
   Send,
+  ShieldAlert,
   Smartphone,
   Sparkles,
   Trash2,
@@ -28,6 +32,16 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import {
+  buildLinkedInOutreachKit,
+  getSiteLanguageMeta,
+  SUPPORTED_SITE_LANGUAGES,
+  type SiteLanguageCode,
+} from "@/lib/geo/site-language";
+import {
+  classifyOutreachEmail,
+  type OutreachEmailClassification,
+} from "@/lib/outreach-email-filter";
 
 interface AdminLeadRow {
   id: string;
@@ -40,6 +54,10 @@ interface AdminLeadRow {
   auditGrade: string;
   status: string;
   source: string;
+  siteLanguage?: SiteLanguageCode;
+  emailClassification?: OutreachEmailClassification | null;
+  isBlockedEmail?: boolean;
+  linkedinCompanyUrl?: string;
   consentStatus: string;
   contactIntent: string;
   sourceNote: string;
@@ -84,6 +102,15 @@ interface VisitorSessionRow {
   leadEmail: string;
   intentLevel: "hot" | "warm" | "cold";
   sourceLabel: string;
+  clientIp?: string;
+  countryCode?: string;
+  countryName?: string;
+  countryFlag?: string;
+  city?: string;
+  ipOrg?: string;
+  isCloudAsn?: boolean;
+  isLikelyRealOffice?: boolean;
+  originNote?: string;
   createdAt: string;
   updatedAt: string;
   isHistoricalTelemetry?: boolean;
@@ -103,6 +130,7 @@ interface DiscoveredEmailItem {
   sourceLabel: string;
   sourceUrl: string;
   confidence: "high" | "medium";
+  blockReason?: string;
 }
 
 interface PublicSearchResponse {
@@ -112,9 +140,12 @@ interface PublicSearchResponse {
     domain: string;
     websiteUrl: string;
     contactPageUrl: string;
+    linkedinCompanyUrl?: string;
+    siteLanguage?: SiteLanguageCode;
     mailServerProvider: string;
     hasValidMx: boolean;
     contacts: DiscoveredEmailItem[];
+    blockedContacts?: DiscoveredEmailItem[];
     sourcesChecked: string[];
     quickSearchLinks: Array<{ label: string; url: string }>;
   };
@@ -156,6 +187,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
   const [leads, setLeads] = useState<AdminLeadRow[]>([]);
   const [readyToSendCount, setReadyToSendCount] = useState(0);
   const [autoHarvestedCount, setAutoHarvestedCount] = useState(0);
+  const [blockedEmailLeadsCount, setBlockedEmailLeadsCount] = useState(0);
   const [syncingAudited, setSyncingAudited] = useState(false);
   const [sessions, setSessions] = useState<VisitorSessionRow[]>([]);
   const [stats, setStats] = useState<VisitorStats>({
@@ -187,7 +219,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
     subject: string;
     body: string;
     reportUrl: string;
-    locale: "zh" | "en";
+    locale: SiteLanguageCode;
     sending: boolean;
   } | null>(null);
 
@@ -208,6 +240,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
       setLeads(list);
       setReadyToSendCount(Number(json.readyToSendCount || 0));
       setAutoHarvestedCount(Number(json.autoHarvestedCount || 0));
+      setBlockedEmailLeadsCount(Number(json.blockedEmailLeadsCount || 0));
       setSessions((json.visitorSessions || []) as VisitorSessionRow[]);
       if (json.visitorStats) setStats(json.visitorStats as VisitorStats);
       setEmailProviderReady(Boolean(json.emailProviderReady));
@@ -277,7 +310,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
     companyName: string,
     websiteUrl: string,
     email: string,
-    locale: "zh" | "en" = "zh"
+    locale?: SiteLanguageCode
   ) => {
     const cleanEmail = email.trim();
     if (!cleanEmail) {
@@ -293,7 +326,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
           action: "draft_followup",
           leadId,
           email: cleanEmail,
-          locale,
+          ...(locale ? { locale } : {}),
         }),
       });
       const json = await res.json();
@@ -306,7 +339,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
         subject: json.subject || "",
         body: json.body || "",
         reportUrl: json.reportUrl || "",
-        locale,
+        locale: (json.resolvedLocale || locale || "en") as SiteLanguageCode,
         sending: false,
       });
     } catch (err) {
@@ -344,6 +377,40 @@ export function AdminLeadsPanel({ onNotify }: Props) {
     }
   };
 
+  const handlePromoteAllEmailsFromSearch = async () => {
+    if (!searchResult || searchResult.result.contacts.length === 0) return;
+    setBusyKey("search-promote-all");
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "promote_all_emails",
+          websiteUrl: searchResult.result.websiteUrl,
+          companyName: searchResult.result.companyName,
+          emails: searchResult.result.contacts.map((c) => c.email),
+          siteLanguage: searchResult.result.siteLanguage,
+          auditScore: searchResult.auditPreview?.score ?? null,
+          auditGrade: searchResult.auditPreview?.grade || "",
+          auditMissing: searchResult.auditPreview?.missing || [],
+          contactSourceUrl: searchResult.result.contactPageUrl,
+          linkedinCompanyUrl: searchResult.result.linkedinCompanyUrl || "",
+          behaviorNote: `全网批量导入 ${searchResult.result.contacts.length} 个安全业务邮箱`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "批量加入队列失败");
+      onNotify(json.message || "已批量加入可发队列");
+      await load();
+      setSubTab("crm");
+      setCrmQuickFilter("ready");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "批量加入队列失败", "error");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handlePromoteFromSearch = async (selectedEmail?: string, sourceUrl?: string, openComposerAfter = false) => {
     if (!searchResult) return;
     const key = `search-promote:${selectedEmail || "noemail"}`;
@@ -357,6 +424,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
           websiteUrl: searchResult.result.websiteUrl,
           companyName: searchResult.result.companyName,
           preferredEmail: selectedEmail || "",
+          siteLanguage: searchResult.result.siteLanguage,
           auditScore: searchResult.auditPreview?.score ?? null,
           auditGrade: searchResult.auditPreview?.grade || "",
           auditMissing: searchResult.auditPreview?.missing || [],
@@ -373,7 +441,8 @@ export function AdminLeadsPanel({ onNotify }: Props) {
           json.lead.id,
           json.lead.companyName || searchResult.result.companyName,
           json.lead.websiteUrl || searchResult.result.websiteUrl,
-          selectedEmail || json.lead.email
+          selectedEmail || json.lead.email,
+          searchResult.result.siteLanguage
         );
       } else {
         setSubTab("crm");
@@ -455,13 +524,21 @@ export function AdminLeadsPanel({ onNotify }: Props) {
       onNotify("该企业暂无联系邮箱，请先点「搜公开邮箱」或手工填写", "error");
       return;
     }
+    if (lead.source !== "inbound_audit") {
+      const cls = classifyOutreachEmail(targetEmail);
+      if (!cls.sendable) {
+        onNotify(`已拦截发送：${targetEmail} 属于${cls.roleLabel}（${cls.blockReason}）`, "error");
+        return;
+      }
+    }
     if (!emailProviderReady) {
       onNotify("请先在「发信与渠道配置」绑定 Resend 发信通道", "error");
       return;
     }
+    const langMeta = getSiteLanguageMeta(lead.siteLanguage);
     if (lead.lastSentAt) {
       const ok = confirm(
-        `此前已于 ${new Date(lead.lastSentAt).toLocaleDateString("zh-CN")} 向 ${lead.companyName} (${targetEmail}) 发过邮件，确定再次一键发送吗？`
+        `此前已于 ${new Date(lead.lastSentAt).toLocaleDateString("zh-CN")} 向 ${lead.companyName} (${targetEmail}) 发过邮件，确定再次一键发送（${langMeta.flag} ${langMeta.label}）吗？`
       );
       if (!ok) return;
     }
@@ -474,12 +551,12 @@ export function AdminLeadsPanel({ onNotify }: Props) {
           action: "send_followup",
           leadId: lead.id,
           email: targetEmail,
-          locale: "zh",
+          ...(lead.siteLanguage ? { locale: lead.siteLanguage } : {}),
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error || "一键发送失败");
-      onNotify(json.message || `已一键发送诊断邮件至 ${targetEmail}`);
+      onNotify(json.message || `已一键发送 ${langMeta.label} 诊断邮件至 ${targetEmail}`);
       await load();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "一键发送失败", "error");
@@ -490,11 +567,42 @@ export function AdminLeadsPanel({ onNotify }: Props) {
 
   const handleCopyOutreachPitch = (lead: AdminLeadRow) => {
     const domain = lead.websiteUrl.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") || lead.companyName;
-    const pitch = `您好！我们刚帮 ${domain} 做了 2026 主流 AI 搜索引擎（ChatGPT / DeepSeek / 豆包 / Perplexity）收录技术检测，当前得分 ${lead.auditScore ?? "待测"}/100，发现缺少关键的 /llms.txt 或结构化标记，导致客户问 AI 时更容易推荐同行业竞品。${
-      lead.reportUrl ? `\n完整可存 PDF 诊断报告：${lead.reportUrl}` : ""
-    }\n我们已整理好可直接复制上线的 3 分钟修复代码包，也可以提供 ¥499 一次性代部署直冲 95+ 分，方便发您一份参考吗？`;
-    navigator.clipboard?.writeText(pitch).catch(() => {});
-    onNotify("已复制定制跟进话术（含 PDF 报告链接），可直接粘贴到微信 / 领英 / 官网表单");
+    const siteLang: SiteLanguageCode = lead.siteLanguage || "en";
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://geo.workagentpro.com";
+    const liveAuditUrl = `${origin}/audit?url=${encodeURIComponent(lead.websiteUrl || `https://${domain}`)}&auto=1${siteLang === "zh" ? "" : "&lang=en"}`;
+    const kit = buildLinkedInOutreachKit({
+      companyName: lead.companyName || domain,
+      domain,
+      auditScore: lead.auditScore,
+      auditGrade: lead.auditGrade,
+      reportUrl: lead.reportUrl || undefined,
+      liveAuditUrl,
+      siteLanguage: siteLang,
+      linkedinCompanyUrl: lead.linkedinCompanyUrl,
+    });
+    navigator.clipboard?.writeText(kit.fullDmPitch).catch(() => {});
+    onNotify(
+      `已复制 ${getSiteLanguageMeta(siteLang).flag} 领英决策人私信话术（含体检分与专属 PDF 报告链接），直接发给 CMO / 增长负责人即可`
+    );
+  };
+
+  const handleCopyVisitorLinkedInDm = (session: VisitorSessionRow, audited: VisitorAuditedDomain) => {
+    const isCn = session.countryCode === "CN" || session.countryCode === "HK" || session.countryCode === "TW";
+    const siteLang: SiteLanguageCode = isCn || audited.domain.endsWith(".cn") ? "zh" : "en";
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://geo.workagentpro.com";
+    const liveAuditUrl = `${origin}/audit?url=${encodeURIComponent(audited.url)}&auto=1${siteLang === "zh" ? "" : "&lang=en"}`;
+    const kit = buildLinkedInOutreachKit({
+      companyName: audited.domain,
+      domain: audited.domain,
+      auditScore: audited.score,
+      auditGrade: audited.grade,
+      liveAuditUrl,
+      siteLanguage: siteLang,
+    });
+    navigator.clipboard?.writeText(kit.fullDmPitch).catch(() => {});
+    onNotify(`已复制 ${audited.domain} 的领英决策人私信 + 免费诊断链接（${siteLang === "zh" ? "中文" : "English"}）`);
   };
 
   const handleSave = async (id: string) => {
@@ -585,9 +693,15 @@ export function AdminLeadsPanel({ onNotify }: Props) {
       .filter(Boolean)
   );
 
+  const isLeadBlockedEmail = (l: AdminLeadRow) => {
+    const em = (draftEmail[l.id] ?? l.email ?? "").trim();
+    if (!em || l.source === "inbound_audit") return false;
+    return !classifyOutreachEmail(em).sendable;
+  };
   const isLeadReady = (l: AdminLeadRow) =>
     Boolean((draftEmail[l.id] ?? l.email ?? "").trim()) &&
     !l.unsubscribed &&
+    !isLeadBlockedEmail(l) &&
     ["new", "audited"].includes(l.status.toLowerCase());
   const isLeadSent = (l: AdminLeadRow) =>
     Boolean(l.lastSentAt) ||
@@ -652,11 +766,11 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <label className="mb-1 block text-xs font-bold text-slate-700">语言模板</label>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">语言模板（自动匹配官网）</label>
                     <select
                       value={composer.locale}
                       onChange={(e) => {
-                        const nextLoc = e.target.value as "zh" | "en";
+                        const nextLoc = e.target.value as SiteLanguageCode;
                         void openTargetedComposer(
                           composer.leadId,
                           composer.companyName,
@@ -667,11 +781,23 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                       }}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
                     >
-                      <option value="zh">中文模板</option>
-                      <option value="en">English</option>
+                      {SUPPORTED_SITE_LANGUAGES.map((lang) => (
+                        <option key={lang.code} value={lang.code}>
+                          {lang.flag} {lang.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
+                {composer.email.trim() && !classifyOutreachEmail(composer.email).sendable && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <span>
+                      <strong>高垃圾邮件风险拦截：</strong>
+                      {classifyOutreachEmail(composer.email).blockReason}。请更换为业务/市场/增长/创始人邮箱，或改用领英私信联系。
+                    </span>
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">邮件主题</label>
@@ -980,6 +1106,40 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                               : ""}
                           </span>
 
+                          {s.countryCode && (
+                            <span
+                              title={s.originNote || s.ipOrg || s.countryName}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 ${
+                                s.isLikelyRealOffice
+                                  ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                                  : "bg-slate-100 text-slate-600 ring-slate-200"
+                              }`}
+                            >
+                              <span>{s.countryFlag || "🌐"}</span>
+                              <span>
+                                {s.countryName || s.countryCode}
+                                {s.city ? ` · ${s.city}` : ""}
+                              </span>
+                              {s.isLikelyRealOffice ? (
+                                <span className="inline-flex items-center gap-0.5 rounded bg-emerald-600 px-1 py-0.2 text-[9px] font-extrabold text-white">
+                                  <Building2 className="h-2.5 w-2.5" />
+                                  疑似公司本地
+                                </span>
+                              ) : s.isCloudAsn ? (
+                                <span className="rounded bg-slate-300 px-1 py-0.2 text-[9px] font-bold text-slate-700">
+                                  机房/代理
+                                </span>
+                              ) : null}
+                            </span>
+                          )}
+
+                          {s.ipOrg && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500 ring-1 ring-slate-200">
+                              <MapPin className="h-2.5 w-2.5 text-slate-400" />
+                              {s.ipOrg.slice(0, 38)}
+                            </span>
+                          )}
+
                           <span className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
                             <Clock className="h-3 w-3 text-sky-600" />
                             {s.isHistoricalTelemetry
@@ -1065,6 +1225,37 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                         </span>
                         {primaryAudit && (
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <a
+                              href={
+                                buildLinkedInOutreachKit({
+                                  companyName: primaryAudit.domain,
+                                  domain: primaryAudit.domain,
+                                  auditScore: primaryAudit.score,
+                                  auditGrade: primaryAudit.grade,
+                                  liveAuditUrl: primaryAudit.url,
+                                  siteLanguage:
+                                    s.countryCode === "CN" || primaryAudit.domain.endsWith(".cn")
+                                      ? "zh"
+                                      : "en",
+                                }).peopleSearchUrl
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                              title="在领英一键检索该公司 CMO / VP Marketing / Head of Growth / Founder"
+                            >
+                              <Linkedin className="h-3.5 w-3.5" />
+                              找领英负责人
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyVisitorLinkedInDm(s, primaryAudit)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                              title="复制带体检报告链接的领英私信开场白"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                              复制领英私信
+                            </button>
                             <button
                               type="button"
                               onClick={() => void runPublicContactSearch(primaryAudit.domain)}
@@ -1158,6 +1349,12 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                         {searchResult.result.domain}
                         <ExternalLink className="h-3 w-3" />
                       </a>
+                      {searchResult.result.siteLanguage && (
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200">
+                          官网语言：{getSiteLanguageMeta(searchResult.result.siteLanguage).flag}{" "}
+                          {getSiteLanguageMeta(searchResult.result.siteLanguage).label}（自动匹配此语言发信）
+                        </span>
+                      )}
                       {searchResult.auditPreview && (
                         <span
                           className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-extrabold ${
@@ -1186,15 +1383,32 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                       </span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busyKey === "search-promote:noemail"}
-                    onClick={() => void handlePromoteFromSearch(undefined, searchResult.result.contactPageUrl, false)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    仅收录到潜客库
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {searchResult.result.contacts.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busyKey === "search-promote-all"}
+                        onClick={() => void handlePromoteAllEmailsFromSearch()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        {busyKey === "search-promote-all" ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Zap className="h-3.5 w-3.5" />
+                        )}
+                        一次全部加入可发队列（{searchResult.result.contacts.length} 个业务邮箱）
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyKey === "search-promote:noemail"}
+                      onClick={() => void handlePromoteFromSearch(undefined, searchResult.result.contactPageUrl, false)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      仅收录到潜客库
+                    </button>
+                  </div>
                 </div>
 
                 {searchResult.result.contacts.length > 0 ? (
@@ -1259,11 +1473,34 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                 ) : (
                   <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-xs text-amber-950">
                     <div className="font-bold">
-                      该企业官网及公开组织页未直接展示明文邮箱（常见于仅用在线表单或隐藏邮箱的站点）
+                      该企业官网及公开组织页未直接展示安全业务邮箱（常见于仅用在线表单或只留了合规/客服邮箱的站点）
                     </div>
                     <p className="mt-1 text-amber-900">
-                      你可以使用下方一键公开检索入口在搜索引擎/LinkedIn 定位市场或增长负责人邮箱，或者点右上角「收录到潜客库」后在 CRM 中填入邮箱一键发信：
+                      你可以使用下方领英决策人入口直接联系 CMO / 增长负责人，或者点右上角「仅收录到潜客库」后在 CRM 中补充业务邮箱：
                     </p>
+                  </div>
+                )}
+
+                {searchResult.result.blockedContacts && searchResult.result.blockedContacts.length > 0 && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3.5 text-xs text-rose-900">
+                    <div className="flex items-center gap-1.5 font-bold text-rose-800">
+                      <ShieldAlert className="h-4 w-4 text-rose-600" />
+                      已自动过滤拦截 {searchResult.result.blockedContacts.length} 个高垃圾邮件风险邮箱（数据合规/法务/安全/客服等，系统禁止发送）：
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {searchResult.result.blockedContacts.map((b) => (
+                        <span
+                          key={b.email}
+                          title={b.blockReason || b.roleLabel}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-0.5 font-mono text-[11px] text-rose-700 line-through"
+                        >
+                          {b.email}
+                          <span className="no-underline text-[10px] font-sans font-bold text-rose-600">
+                            ({b.roleLabel})
+                          </span>
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -1302,7 +1539,8 @@ export function AdminLeadsPanel({ onNotify }: Props) {
           <div className="mt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-emerald-50/40 px-3.5 py-2.5 text-xs text-slate-700">
               <span>
-                <strong>全自动收录已开启：</strong>每当有外部企业完成官网 AI 体检，系统都会在后台自动检索其官网/领英/GitHub/RDAP 公开商务邮箱并预生成 <strong>WorkAgent GEO</strong> 诊断邮件与专属 PDF 报告，你只需点击<strong>「⚡ 一键直接发送」</strong>即可发出。
+                <strong>智能防垃圾邮件 + 多语种自动适配已开启：</strong>
+                系统会自动过滤数据合规/隐私/法务/客服等高投诉邮箱（已拦截 {blockedEmailLeadsCount} 条风险线索），并自动按目标官网主页语种（中/英/日/韩/德/法/西）匹配开发信与海外英文 PDF 诊断书。
               </span>
             </div>
 
@@ -1347,21 +1585,49 @@ export function AdminLeadsPanel({ onNotify }: Props) {
             ) : (
               visibleLeads.map((l) => {
                 const currentEmail = (draftEmail[l.id] ?? l.email ?? "").trim();
+                const emailCls = currentEmail ? classifyOutreachEmail(currentEmail) : null;
+                const blockedNow = Boolean(
+                  emailCls && !emailCls.sendable && l.source !== "inbound_audit"
+                );
                 const readyNow = isLeadReady(l);
-                const hasLinkedin = l.sourceUrl?.toLowerCase().includes("linkedin.com");
+                const siteLang: SiteLanguageCode = l.siteLanguage || "en";
+                const langMeta = getSiteLanguageMeta(siteLang);
+                const cleanDom =
+                  l.websiteUrl.replace(/^https?:\/\//i, "").replace(/\/.*$/, "") || l.companyName;
+                const liKit = buildLinkedInOutreachKit({
+                  companyName: l.companyName || cleanDom,
+                  domain: cleanDom,
+                  auditScore: l.auditScore,
+                  auditGrade: l.auditGrade,
+                  reportUrl: l.reportUrl || undefined,
+                  liveAuditUrl: l.websiteUrl || `https://${cleanDom}`,
+                  siteLanguage: siteLang,
+                  linkedinCompanyUrl: l.linkedinCompanyUrl,
+                });
+                const hasLinkedin = Boolean(
+                  l.linkedinCompanyUrl || l.sourceUrl?.toLowerCase().includes("linkedin.com")
+                );
                 return (
                 <div
                   key={l.id}
                   className={`rounded-2xl border p-4 transition ${
-                    readyNow
-                      ? "border-emerald-200 bg-emerald-50/20"
-                      : "border-slate-200 bg-slate-50/50"
+                    blockedNow
+                      ? "border-rose-200 bg-rose-50/30"
+                      : readyNow
+                        ? "border-emerald-200 bg-emerald-50/20"
+                        : "border-slate-200 bg-slate-50/50"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-extrabold text-slate-900">
                         {l.companyName || l.contactName || "访客"}
+                      </span>
+                      <span
+                        title={`将自动使用 ${langMeta.label} 模板发信`}
+                        className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-slate-200"
+                      >
+                        {langMeta.flag} {langMeta.label}
                       </span>
                       {l.websiteUrl && (
                         <a
@@ -1377,6 +1643,20 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                       {l.auditScore !== null && (
                         <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-indigo-700 ring-1 ring-slate-200">
                           体检 {l.auditScore}/100
+                        </span>
+                      )}
+                      {emailCls && (
+                        <span
+                          title={emailCls.blockReason || emailCls.roleLabel}
+                          className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                            blockedNow
+                              ? "bg-rose-100 text-rose-700 ring-1 ring-rose-200"
+                              : emailCls.tier === "high_intent"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-sky-50 text-sky-700"
+                          }`}
+                        >
+                          {emailCls.roleLabel}
                         </span>
                       )}
                       <span
@@ -1398,12 +1678,12 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                       </span>
                       {readyNow && (
                         <span className="rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                          已备好草稿与 PDF · 可一键发送
+                          已备好 {langMeta.label} 草稿与 PDF · 可一键发送
                         </span>
                       )}
                       {hasLinkedin && (
                         <a
-                          href={l.sourceUrl}
+                          href={l.linkedinCompanyUrl || l.sourceUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-0.5 rounded bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-200 hover:bg-sky-100"
@@ -1428,14 +1708,18 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                     </span>
                   </div>
 
-                  {/* Row 2: Editable Email + Deep Search + Instant 1-Click Send + Edit Composer */}
+                  {/* Row 2: Editable Email + Deep Search + Instant 1-Click Send + Edit Composer + LinkedIn */}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <input
                       type="email"
                       value={draftEmail[l.id] ?? ""}
                       onChange={(e) => setDraftEmail({ ...draftEmail, [l.id]: e.target.value })}
                       placeholder="填写或通过右侧按钮深搜联系邮箱（如 contact@company.com）"
-                      className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-indigo-500"
+                      className={`min-w-[220px] flex-1 rounded-lg border px-3 py-1.5 font-mono text-xs outline-none focus:border-indigo-500 ${
+                        blockedNow
+                          ? "border-rose-300 bg-rose-50/60 text-rose-800"
+                          : "border-slate-300 bg-white"
+                      }`}
                     />
                     {l.websiteUrl && (
                       <button
@@ -1449,31 +1733,54 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                     )}
                     <button
                       type="button"
-                      disabled={busyKey === `instant:${l.id}` || !currentEmail || !emailProviderReady}
+                      disabled={
+                        busyKey === `instant:${l.id}` ||
+                        !currentEmail ||
+                        !emailProviderReady ||
+                        blockedNow
+                      }
                       onClick={() => void handleInstantOneClickSend(l)}
                       title={
-                        !currentEmail
-                          ? "请先填写或深搜联系邮箱"
-                          : "直接使用 WorkAgent GEO 专属诊断报告与 PDF 链接立即发出"
+                        blockedNow
+                          ? `已拦截发送：${emailCls?.blockReason}`
+                          : !currentEmail
+                            ? "请先填写或深搜联系邮箱"
+                            : `直接使用 ${langMeta.label} 专属诊断报告与 PDF 链接立即发出`
                       }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-extrabold shadow-2xs disabled:opacity-50 ${
+                        blockedNow
+                          ? "bg-rose-200 text-rose-800"
+                          : "bg-emerald-600 text-white hover:bg-emerald-700"
+                      }`}
                     >
                       {busyKey === `instant:${l.id}` ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : blockedNow ? (
+                        <ShieldAlert className="h-3.5 w-3.5" />
                       ) : (
                         <Zap className="h-3.5 w-3.5" />
                       )}
-                      {l.lastSentAt ? "再次一键发送" : "一键直接发送"}
+                      {blockedNow
+                        ? "已拦截(防垃圾)"
+                        : l.lastSentAt
+                          ? `再次发送(${langMeta.code.toUpperCase()})`
+                          : `一键发送(${langMeta.code.toUpperCase()})`}
                     </button>
                     <button
                       type="button"
-                      disabled={busyKey === `draft:${l.id}` || !currentEmail || !emailProviderReady}
+                      disabled={
+                        busyKey === `draft:${l.id}` ||
+                        !currentEmail ||
+                        !emailProviderReady ||
+                        blockedNow
+                      }
                       onClick={() =>
                         void openTargetedComposer(
                           l.id,
                           l.companyName || l.websiteUrl,
                           l.websiteUrl,
-                          currentEmail
+                          currentEmail,
+                          siteLang
                         )
                       }
                       className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
@@ -1485,13 +1792,23 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                       )}
                       编辑后发
                     </button>
+                    <a
+                      href={liKit.peopleSearchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="在领英一键查找该公司的 CMO / VP Marketing / Head of Growth / 创始人"
+                      className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                    >
+                      <Linkedin className="h-3.5 w-3.5" />
+                      找领英负责人
+                    </a>
                     <button
                       type="button"
                       onClick={() => handleCopyOutreachPitch(l)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                     >
                       <Copy className="h-3.5 w-3.5" />
-                      复制话术
+                      复制领英私信
                     </button>
                     {l.reportUrl && (
                       <a

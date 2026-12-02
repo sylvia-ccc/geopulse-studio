@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import type { Metadata } from "next";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { PublicAuditWidget } from "@/components/PublicAuditWidget";
-import { AUDIT_COPY, getAuditLocale } from "@/lib/geo/audit-localization";
+import { AUDIT_COPY } from "@/lib/geo/audit-localization";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +12,13 @@ export async function generateMetadata(context: {
   searchParams: Promise<{ lang?: string }>;
 }): Promise<Metadata> {
   const params = await context.searchParams;
-  const locale = getAuditLocale(params?.lang);
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const locale = resolveRequestLocale(reqHeaders, params?.lang, "zh");
   const copy = AUDIT_COPY[locale];
   const canonical = locale === "en" ? "/audit?lang=en" : "/audit";
   return {
@@ -50,7 +58,13 @@ export default async function PublicAuditPage(context: {
   searchParams: Promise<{ lang?: string }>;
 }) {
   const params = await context.searchParams;
-  const locale = getAuditLocale(params?.lang);
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const locale = resolveRequestLocale(reqHeaders, params?.lang, "zh");
   const copy = AUDIT_COPY[locale];
 
   return (

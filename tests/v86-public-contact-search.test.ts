@@ -116,8 +116,10 @@ describe("v8.6.0 Multi-Source Public Contact Search & Editable Targeted Outreach
     expect(foundEmails).toContain("sales@cloudnova.io");
     expect(foundEmails).toContain("hello@cloudnova.io");
     expect(foundEmails).toContain("team@cloudnova.io");
-    // Business partnership / sales emails should rank ahead of legal@
-    expect(foundEmails.indexOf("bd@cloudnova.io")).toBeLessThan(foundEmails.indexOf("legal@cloudnova.io"));
+    // Compliance/legal addresses like legal@ must be filtered out of sendable contacts into blockedContacts
+    expect(foundEmails).not.toContain("legal@cloudnova.io");
+    const blockedEmails = (searchData.result.blockedContacts || []).map((c: { email: string }) => c.email);
+    expect(blockedEmails).toContain("legal@cloudnova.io");
 
     // Promote chosen email, draft editable email, and dispatch custom targeted copy
     const promoteRes = await adminLeadsRoute.POST(

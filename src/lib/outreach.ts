@@ -13,6 +13,13 @@ import { recordTelemetryEvent } from "./telemetry";
 import { getSessionSecret } from "./auth";
 import { EMPTY_ATTRIBUTION, sanitizeAttribution } from "./attribution";
 import { buildShareableAuditReportUrl } from "./white-label";
+import { classifyOutreachEmail } from "./outreach-email-filter";
+import {
+  buildNonZhEnOutreachEmail,
+  normalizeSiteLanguageCode,
+  type SiteLanguageCode,
+} from "./geo/site-language";
+import { ensureIpGeoSchema } from "./ip-geo";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -426,13 +433,14 @@ export function buildPersonalizedAuditEmail(params: {
   auditMissing: string[];
   baseUrl: string;
   senderBrand: string;
-  locale?: "en" | "zh";
+  locale?: SiteLanguageCode;
   reportUrl?: string;
   isProactiveOutreach?: boolean;
 }): { subject: string; body: string } {
   const brand = normalizeEmailSenderName(params.senderBrand);
   const cleanBase = params.baseUrl.replace(/\/$/, "");
-  const isZh = params.locale === "zh";
+  const lang: SiteLanguageCode = params.locale ? normalizeSiteLanguageCode(params.locale) : "en";
+  const isZh = lang === "zh";
   const greeting = isZh
     ? params.contactName
       ? `${params.contactName}，你好：`
@@ -447,6 +455,26 @@ export function buildPersonalizedAuditEmail(params: {
   const liveAuditLink = params.websiteUrl
     ? `${cleanBase}/audit?url=${encodeURIComponent(params.websiteUrl)}&auto=1${isZh ? "" : "&lang=en"}&utm_source=outreach&utm_medium=email${trackParams}`
     : `${cleanBase}/audit${isZh ? "" : "?lang=en"}&utm_source=outreach&utm_medium=email`;
+  const localizedReportUrl = params.reportUrl
+    ? !isZh && !/[?&]lang=/i.test(params.reportUrl)
+      ? `${params.reportUrl}${params.reportUrl.includes("?") ? "&" : "?"}lang=en`
+      : params.reportUrl
+    : "";
+
+  if (lang !== "zh" && lang !== "en") {
+    return buildNonZhEnOutreachEmail({
+      lang,
+      companyName: params.companyName || domain,
+      domain,
+      auditScore: params.auditScore,
+      auditGrade: params.auditGrade,
+      auditMissing: params.auditMissing,
+      reportUrl: localizedReportUrl,
+      liveAuditLink,
+      pricingUrl: `${cleanBase}/?lang=en&utm_source=email_report&utm_medium=email#pricing`,
+      senderBrand: brand,
+    });
+  }
 
   const gapsList =
     params.auditMissing.length > 0
@@ -550,8 +578,8 @@ GitHub: https://github.com/sylvia-ccc/geopulse-studio`,
   }
 
   if (params.segment === "saas_growth") {
-    const pdfLineEn = params.reportUrl
-      ? `\nFull Printable PDF Diagnosis Report (shareable with your team):\n${params.reportUrl}\n`
+    const pdfLineEn = localizedReportUrl
+      ? `\nFull Printable PDF Diagnosis Report (shareable with your team):\n${localizedReportUrl}\n`
       : "";
     const openingEn = params.isProactiveOutreach
       ? `We just ran a live AI Search crawl & citation readiness audit on ${domain} via ${brand}. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}; reflects public technical readiness signals, not guaranteed rankings or citations).`
@@ -579,8 +607,8 @@ ${brand} Team`,
   }
 
   // Default: agency_white_label; willingness to pay remains to be validated.
-  const agencyPdfLine = params.reportUrl
-    ? `\nPrintable PDF Diagnosis Report:\n${params.reportUrl}\n`
+  const agencyPdfLine = localizedReportUrl
+    ? `\nPrintable PDF Diagnosis Report:\n${localizedReportUrl}\n`
     : "";
   return {
     subject: `Technical AI Search Audit for ${domain} (${params.auditScore}/100) — white-label GEO reporting`,
@@ -634,6 +662,7 @@ export async function auditLeadAndGenerateDraft(
     }
 
     const siteCfg = getCommercialSiteSettings();
+    const detectedLang: SiteLanguageCode = report.detectedLanguage || "en";
     const priorityTier = computeLeadPriorityTier(report.overallScore, missing);
     const draft = buildPersonalizedAuditEmail({
       leadId: lead.id,
@@ -646,13 +675,16 @@ export async function auditLeadAndGenerateDraft(
       auditMissing: missing.slice(0, 4),
       baseUrl,
       senderBrand: siteCfg.brandTitle || "WorkAgent GEO",
+      locale: detectedLang,
+      isProactiveOutreach: lead.source !== "inbound_audit",
     });
 
+    ensureIpGeoSchema();
     const now = new Date().toISOString();
     getDb()
       .prepare(
         `UPDATE outreach_leads SET
-          website_url = ?, priority_tier = ?, audit_score = ?, audit_grade = ?, audit_missing_json = ?,
+          website_url = ?, site_language = ?, priority_tier = ?, audit_score = ?, audit_grade = ?, audit_missing_json = ?,
           email_subject = ?, email_body = ?, approved_at = NULL, approval_hash = '',
           status = CASE WHEN status = 'new' THEN 'audited' ELSE status END,
           updated_at = ?
@@ -660,6 +692,7 @@ export async function auditLeadAndGenerateDraft(
       )
       .run(
         normalizedUrl,
+        detectedLang,
         priorityTier,
         report.overallScore,
         report.grade,
@@ -1112,6 +1145,15 @@ export async function sendOutreachEmailToLead(params: {
   }
   if (lead.unsubscribed || isEmailUnsubscribed(lead.email)) {
     return { ok: false, error: `邮箱 ${lead.email} 已在退订黑名单或退信拦截名单中，系统已强制拦截发送` };
+  }
+  if (lead.source !== "inbound_audit") {
+    const emailCls = classifyOutreachEmail(lead.email);
+    if (!emailCls.sendable) {
+      return {
+        ok: false,
+        error: `系统已拦截高垃圾邮件风险邮箱 ${lead.email}（${emailCls.blockReason}）`,
+      };
+    }
   }
   if (!lead.emailSubject.trim() || !lead.emailBody.trim()) {
     return { ok: false, error: "请先执行「AI 体检并生成邮件草稿」或填写邮件主题与正文" };

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { ArrowRight, Bot, Building2, FileText, Sparkles } from "lucide-react";
 import { listAllPublicBrands, listPublishedArticles } from "@/lib/db";
 import { AI_ENGINES } from "@/lib/geo/weights";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 
 export const dynamic = "force-dynamic";
 const title = "Public GEO Guides & Brand Directory";
@@ -33,7 +35,13 @@ export default async function PublicHubPage({
   searchParams?: Promise<{ lang?: string }>;
 }) {
   const sp = searchParams ? await searchParams : {};
-  const isEn = sp?.lang === "en";
+  let reqHeaders: Headers | null = null;
+  try {
+    reqHeaders = await headers();
+  } catch {
+    reqHeaders = null;
+  }
+  const isEn = resolveRequestLocale(reqHeaders, sp?.lang, "zh") === "en";
   const brands = listAllPublicBrands();
   const rawArticles = listPublishedArticles();
   const articles = isEn

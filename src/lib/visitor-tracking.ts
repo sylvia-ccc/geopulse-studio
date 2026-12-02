@@ -1,6 +1,17 @@
 import { getDb } from "./db";
 import { detectAiBotFromUserAgent, detectGeneralBotFromUserAgent, shouldExcludeTelemetry } from "./telemetry";
-import { searchPublicBusinessContacts } from "./public-contact-search";
+import { searchPublicBusinessContacts, type BlockedPublicEmail } from "./public-contact-search";
+import {
+  countryCodeToFlag,
+  ensureIpGeoSchema,
+  extractPublicClientIp,
+  getCachedIpGeo,
+  isCloudNetwork,
+  isLikelyCompanyOrigin,
+  resolveIpGeo,
+  type IpGeoInfo,
+} from "./ip-geo";
+import type { SiteLanguageCode } from "./geo/site-language";
 
 export interface VisitorClickEvent {
   at: string;
@@ -33,6 +44,15 @@ export interface VisitorSessionRecord {
   leadEmail: string;
   intentLevel: "hot" | "warm" | "cold";
   sourceLabel: string;
+  clientIp: string;
+  countryCode: string;
+  countryName: string;
+  countryFlag: string;
+  city: string;
+  ipOrg: string;
+  isCloudAsn: boolean;
+  isLikelyRealOffice: boolean;
+  originNote: string;
   createdAt: string;
   updatedAt: string;
   isHistoricalTelemetry?: boolean;
@@ -147,6 +167,7 @@ export function recordVisitorBeacon(params: {
   if (detectAiBotFromUserAgent(ua) || detectGeneralBotFromUserAgent(ua)) return false;
 
   try {
+    ensureIpGeoSchema();
     pruneOldSessions();
     const db = getDb();
     const now = new Date().toISOString();
@@ -157,6 +178,44 @@ export function recordVisitorBeacon(params: {
     const utmCampaign = (params.utmCampaign || "").trim().slice(0, 80);
     const deviceType = params.deviceType === "mobile" ? "mobile" : "desktop";
     const delta = Math.max(0, Math.min(600, Math.round(Number(params.dwellDeltaSec || 0))));
+    const clientIp = extractPublicClientIp(params.headers);
+    const cachedGeo = clientIp ? getCachedIpGeo(clientIp) : null;
+    const headerCountry = (
+      params.headers?.get("cf-ipcountry") ||
+      params.headers?.get("x-vercel-ip-country") ||
+      params.headers?.get("x-geo-country") ||
+      params.headers?.get("x-country-code") ||
+      ""
+    )
+      .trim()
+      .toUpperCase();
+    const countryCode =
+      cachedGeo?.countryCode ||
+      (/^[A-Z]{2}$/.test(headerCountry) && headerCountry !== "XX" ? headerCountry : "");
+    const countryName = cachedGeo?.countryName || "";
+    const city = cachedGeo?.city || "";
+    const ipOrg = cachedGeo?.org || cachedGeo?.isp || "";
+
+    const scheduleGeoResolve = () => {
+      if (clientIp && !cachedGeo && process.env.NODE_ENV !== "test") {
+        void resolveIpGeo(clientIp)
+          .then((info) => {
+            if (!info) return;
+            try {
+              getDb()
+                .prepare(
+                  `UPDATE visitor_sessions
+                   SET country_code = ?, country_name = ?, city = ?, ip_org = ?
+                   WHERE client_ip = ? AND (country_code = '' OR city = '')`
+                )
+                .run(info.countryCode, info.countryName, info.city, info.org || info.isp, clientIp);
+            } catch {
+              // ignore
+            }
+          })
+          .catch(() => {});
+      }
+    };
 
     const existing = db
       .prepare("SELECT * FROM visitor_sessions WHERE session_id = ?")
@@ -178,8 +237,8 @@ export function recordVisitorBeacon(params: {
         `INSERT INTO visitor_sessions (
           session_id, first_path, last_path, landing_referrer, utm_source, utm_medium, utm_campaign,
           device_type, dwell_seconds, page_views, clicks_json, audited_domains_json, lead_email,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '', ?, ?)`
+          client_ip, country_code, country_name, city, ip_org, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '', ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         params.sessionId,
         path,
@@ -192,9 +251,15 @@ export function recordVisitorBeacon(params: {
         delta,
         1,
         JSON.stringify(initialClicks),
+        clientIp,
+        countryCode,
+        countryName,
+        city,
+        ipOrg,
         now,
         now
       );
+      scheduleGeoResolve();
       return true;
     }
 
@@ -227,6 +292,11 @@ export function recordVisitorBeacon(params: {
            utm_source = CASE WHEN utm_source = '' AND ? != '' THEN ? ELSE utm_source END,
            utm_medium = CASE WHEN utm_medium = '' AND ? != '' THEN ? ELSE utm_medium END,
            utm_campaign = CASE WHEN utm_campaign = '' AND ? != '' THEN ? ELSE utm_campaign END,
+           client_ip = CASE WHEN client_ip = '' AND ? != '' THEN ? ELSE client_ip END,
+           country_code = CASE WHEN country_code = '' AND ? != '' THEN ? ELSE country_code END,
+           country_name = CASE WHEN country_name = '' AND ? != '' THEN ? ELSE country_name END,
+           city = CASE WHEN city = '' AND ? != '' THEN ? ELSE city END,
+           ip_org = CASE WHEN ip_org = '' AND ? != '' THEN ? ELSE ip_org END,
            dwell_seconds = ?,
            page_views = ?,
            clicks_json = ?,
@@ -242,12 +312,23 @@ export function recordVisitorBeacon(params: {
       utmMedium,
       utmCampaign,
       utmCampaign,
+      clientIp,
+      clientIp,
+      countryCode,
+      countryCode,
+      countryName,
+      countryName,
+      city,
+      city,
+      ipOrg,
+      ipOrg,
       nextDwell,
       nextPageViews,
       JSON.stringify(trimmedClicks),
       now,
       params.sessionId
     );
+    scheduleGeoResolve();
     return true;
   } catch {
     return false;
@@ -263,12 +344,21 @@ export function attachAuditToVisitorSession(params: {
   utmSource?: string;
   utmMedium?: string;
   referrer?: string;
+  headers?: Pick<Headers, "get">;
 }) {
   if (!isValidVisitorSessionId(params.sessionId)) return;
   try {
+    ensureIpGeoSchema();
     const db = getDb();
     const now = new Date().toISOString();
     const cleanDomain = params.domain.replace(/^https?:\/\//i, "").replace(/\/.*$/, "").toLowerCase();
+    const clientIp = extractPublicClientIp(params.headers);
+    const cachedGeo = clientIp ? getCachedIpGeo(clientIp) : null;
+    const countryCode = cachedGeo?.countryCode || "";
+    const countryName = cachedGeo?.countryName || "";
+    const city = cachedGeo?.city || "";
+    const ipOrg = cachedGeo?.org || cachedGeo?.isp || "";
+
     const existing = db
       .prepare("SELECT audited_domains_json FROM visitor_sessions WHERE session_id = ?")
       .get(params.sessionId) as { audited_domains_json?: string } | undefined;
@@ -286,27 +376,72 @@ export function attachAuditToVisitorSession(params: {
         `INSERT INTO visitor_sessions (
           session_id, first_path, last_path, landing_referrer, utm_source, utm_medium, utm_campaign,
           device_type, dwell_seconds, page_views, clicks_json, audited_domains_json, lead_email,
-          created_at, updated_at
-        ) VALUES (?, '/audit', '/audit', ?, ?, ?, '', 'desktop', 0, 1, '[]', ?, '', ?, ?)`
+          client_ip, country_code, country_name, city, ip_org, created_at, updated_at
+        ) VALUES (?, '/audit', '/audit', ?, ?, ?, '', 'desktop', 0, 1, '[]', ?, '', ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         params.sessionId,
         cleanReferrerHost(params.referrer),
         (params.utmSource || "").slice(0, 60),
         (params.utmMedium || "").slice(0, 60),
         JSON.stringify([entry]),
+        clientIp,
+        countryCode,
+        countryName,
+        city,
+        ipOrg,
         now,
         now
       );
-      return;
+    } else {
+      const list = parseJsonArray<VisitorAuditedDomain>(existing.audited_domains_json).filter(
+        (item) => item.domain !== cleanDomain
+      );
+      list.unshift(entry);
+      db.prepare(
+        `UPDATE visitor_sessions
+         SET audited_domains_json = ?,
+             client_ip = CASE WHEN client_ip = '' AND ? != '' THEN ? ELSE client_ip END,
+             country_code = CASE WHEN country_code = '' AND ? != '' THEN ? ELSE country_code END,
+             country_name = CASE WHEN country_name = '' AND ? != '' THEN ? ELSE country_name END,
+             city = CASE WHEN city = '' AND ? != '' THEN ? ELSE city END,
+             ip_org = CASE WHEN ip_org = '' AND ? != '' THEN ? ELSE ip_org END,
+             updated_at = ?
+         WHERE session_id = ?`
+      ).run(
+        JSON.stringify(list.slice(0, 15)),
+        clientIp,
+        clientIp,
+        countryCode,
+        countryCode,
+        countryName,
+        countryName,
+        city,
+        city,
+        ipOrg,
+        ipOrg,
+        now,
+        params.sessionId
+      );
     }
 
-    const list = parseJsonArray<VisitorAuditedDomain>(existing.audited_domains_json).filter(
-      (item) => item.domain !== cleanDomain
-    );
-    list.unshift(entry);
-    db.prepare(
-      "UPDATE visitor_sessions SET audited_domains_json = ?, updated_at = ? WHERE session_id = ?"
-    ).run(JSON.stringify(list.slice(0, 15)), now, params.sessionId);
+    if (clientIp && !cachedGeo && process.env.NODE_ENV !== "test") {
+      void resolveIpGeo(clientIp)
+        .then((info) => {
+          if (!info) return;
+          try {
+            getDb()
+              .prepare(
+                `UPDATE visitor_sessions
+                 SET country_code = ?, country_name = ?, city = ?, ip_org = ?
+                 WHERE client_ip = ? AND (country_code = '' OR city = '')`
+              )
+              .run(info.countryCode, info.countryName, info.city, info.org || info.isp, clientIp);
+          } catch {
+            // ignore
+          }
+        })
+        .catch(() => {});
+    }
   } catch {
     // Non-critical tracking must never break audits
   }
@@ -332,9 +467,30 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
     withEmailCount: number;
   };
 } {
+  ensureIpGeoSchema();
   const db = getDb();
   const safeDays = Math.max(1, Math.min(90, Math.floor(days)));
   const since = new Date(Date.now() - safeDays * 86400_000).toISOString();
+
+  // Preload cached IP geo entries for fast O(1) enrichment
+  const geoMap = new Map<string, IpGeoInfo>();
+  const geoRows = db
+    .prepare("SELECT * FROM ip_geo_cache")
+    .all() as Array<Record<string, unknown>>;
+  for (const g of geoRows) {
+    geoMap.set(String(g.ip), {
+      ip: String(g.ip),
+      countryCode: String(g.country_code || ""),
+      countryName: String(g.country_name || ""),
+      region: String(g.region || ""),
+      city: String(g.city || ""),
+      org: String(g.org || ""),
+      isp: String(g.isp || ""),
+      isChina: Boolean(Number(g.is_china || 0)),
+      isCloudAsn: Boolean(Number(g.is_cloud_asn || 0)),
+      resolvedAt: String(g.resolved_at || ""),
+    });
+  }
 
   const rows = db
     .prepare(
@@ -354,6 +510,20 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
     const utmSource = String(r.utm_source || "");
     const utmMedium = String(r.utm_medium || "");
     const landingReferrer = String(r.landing_referrer || "");
+    const clientIp = String(r.client_ip || "");
+    const geo = clientIp ? geoMap.get(clientIp) : undefined;
+    const countryCode = String(r.country_code || geo?.countryCode || "");
+    const countryName = String(r.country_name || geo?.countryName || "");
+    const city = String(r.city || geo?.city || "");
+    const ipOrg = String(r.ip_org || geo?.org || geo?.isp || "");
+    const isCloudAsn = geo ? geo.isCloudAsn : isCloudNetwork(ipOrg, "");
+    const originCheck = isLikelyCompanyOrigin({
+      countryCode,
+      org: ipOrg,
+      isp: geo?.isp || "",
+      isCloudAsn,
+      auditedDomain: auditedDomains[0]?.domain || "",
+    });
     return {
       sessionId: String(r.session_id),
       firstPath: String(r.first_path || "/"),
@@ -370,6 +540,15 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
       leadEmail,
       intentLevel: computeIntentLevel({ dwellSeconds, clicks, auditedDomains, leadEmail }),
       sourceLabel: formatSourceLabel({ utmSource, utmMedium, landingReferrer }),
+      clientIp,
+      countryCode,
+      countryName,
+      countryFlag: countryCodeToFlag(countryCode),
+      city,
+      ipOrg,
+      isCloudAsn,
+      isLikelyRealOffice: originCheck.isLikelyRealOffice,
+      originNote: originCheck.reason,
       createdAt: String(r.created_at),
       updatedAt: String(r.updated_at),
     };
@@ -383,7 +562,8 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
 
   const histRows = db
     .prepare(
-      `SELECT id, path, referrer_host, attribution_source, attribution_medium, attribution_campaign, meta, created_at
+      `SELECT id, path, referrer_host, attribution_source, attribution_medium, attribution_campaign,
+              client_ip, country_code, country_name, meta, created_at
        FROM telemetry_events
        WHERE event_type = 'public_audit' AND created_at >= ?
        ORDER BY created_at DESC
@@ -416,6 +596,20 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
     const landingReferrer = cleanReferrerHost(String(hr.referrer_host || ""));
     const grade = score >= 90 ? "S" : score >= 75 ? "A" : score >= 60 ? "B" : score >= 40 ? "C" : "D";
     const auditedDomains: VisitorAuditedDomain[] = [{ domain, url, score, grade, at: createdAt }];
+    const clientIp = String(hr.client_ip || "");
+    const geo = clientIp ? geoMap.get(clientIp) : undefined;
+    const countryCode = String(hr.country_code || geo?.countryCode || "");
+    const countryName = String(hr.country_name || geo?.countryName || "");
+    const city = geo?.city || "";
+    const ipOrg = geo?.org || geo?.isp || "";
+    const isCloudAsn = geo ? geo.isCloudAsn : isCloudNetwork(ipOrg, "");
+    const originCheck = isLikelyCompanyOrigin({
+      countryCode,
+      org: ipOrg,
+      isp: geo?.isp || "",
+      isCloudAsn,
+      auditedDomain: domain,
+    });
     historicalSessions.push({
       sessionId: `hist_${String(hr.id)}`,
       firstPath: String(hr.path || "/audit"),
@@ -432,6 +626,15 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
       leadEmail: "",
       intentLevel: score < 70 ? "warm" : "cold",
       sourceLabel: formatSourceLabel({ utmSource, utmMedium, landingReferrer }),
+      clientIp,
+      countryCode,
+      countryName,
+      countryFlag: countryCodeToFlag(countryCode),
+      city,
+      ipOrg,
+      isCloudAsn,
+      isLikelyRealOffice: originCheck.isLikelyRealOffice,
+      originNote: originCheck.reason,
       createdAt,
       updatedAt: createdAt,
       isHistoricalTelemetry: true,
@@ -465,8 +668,12 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
 export async function discoverPublicContactForDomain(rawUrl: string): Promise<{
   websiteUrl: string;
   domain: string;
+  companyName: string;
+  siteLanguage: SiteLanguageCode;
   emails: string[];
+  blockedContacts: BlockedPublicEmail[];
   contactPageUrl: string;
+  linkedinCompanyUrl: string;
   mailServerProvider: string;
   hasValidMx: boolean;
 }> {
@@ -474,8 +681,12 @@ export async function discoverPublicContactForDomain(rawUrl: string): Promise<{
   return {
     websiteUrl: res.websiteUrl,
     domain: res.domain,
+    companyName: res.companyName,
+    siteLanguage: res.siteLanguage,
     emails: res.contacts.map((c) => c.email),
+    blockedContacts: res.blockedContacts,
     contactPageUrl: res.contactPageUrl,
+    linkedinCompanyUrl: res.linkedinCompanyUrl,
     mailServerProvider: res.mailServerProvider,
     hasValidMx: res.hasValidMx,
   };

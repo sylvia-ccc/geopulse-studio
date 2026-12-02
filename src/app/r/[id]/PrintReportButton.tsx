@@ -2,7 +2,13 @@
 
 import { Printer } from "lucide-react";
 
-export function PrintReportButton({ accent }: { accent: string }) {
+export function PrintReportButton({
+  accent,
+  locale = "zh",
+}: {
+  accent: string;
+  locale?: "zh" | "en";
+}) {
   return (
     <button
       type="button"
@@ -11,7 +17,7 @@ export function PrintReportButton({ accent }: { accent: string }) {
       style={{ backgroundColor: accent }}
     >
       <Printer className="h-3.5 w-3.5" />
-      打印 / 导出 PDF 报告
+      {locale === "en" ? "Print / Save PDF Report" : "打印 / 导出 PDF 报告"}
     </button>
   );
 }

@@ -214,7 +214,7 @@ describe("v8.8.0 Brand-Unified Diagnosis Emails & Auto-Harvest 1-Click CRM Queue
     expect(saved?.emailBody).not.toMatch(/GeoPulse/i);
     expect(saved?.emailBody).toContain("/r/audit/");
 
-    // GET /api/admin/leads surfaces readyToSendCount = 1 and autoHarvestedCount = 1
+    // GET /api/admin/leads surfaces both discovered sendable emails (bd@ + partnerships@) in ready-to-send queue
     const listRes = await adminLeadsRoute.GET(
       new NextRequest("https://geo.workagentpro.com/api/admin/leads", {
         headers: { "x-api-key": adminApiKey },
@@ -222,8 +222,8 @@ describe("v8.8.0 Brand-Unified Diagnosis Emails & Auto-Harvest 1-Click CRM Queue
     );
     expect(listRes.status).toBe(200);
     const listJson = await listRes.json();
-    expect(listJson.readyToSendCount).toBe(1);
-    expect(listJson.autoHarvestedCount).toBe(1);
+    expect(listJson.readyToSendCount).toBe(2);
+    expect(listJson.autoHarvestedCount).toBe(2);
     expect(listJson.leads[0].readyToSend).toBe(true);
 
     // Once marked contacted, subsequent auto-harvest must preserve lead without overwriting

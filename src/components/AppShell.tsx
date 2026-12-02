@@ -176,10 +176,18 @@ export function AppShell() {
   const initialRedeemCode = (searchParams.get("redeem") || "").trim().toUpperCase().slice(0, 64);
   const initialTab =
     (searchParams.get("tab") as TabId) || (initialRedeemCode ? "marketplace" : "dashboard");
-  const initialLocale: "en" | "zh" = searchParams.get("lang") === "en" ? "en" : "zh";
+  const explicitLang = searchParams.get("lang");
+  const initialLocale: "en" | "zh" = explicitLang === "en" ? "en" : "zh";
 
   const [tab, setTab] = useState<TabId>(initialTab);
   const [locale, setLocale] = useState<"en" | "zh">(initialLocale);
+
+  useEffect(() => {
+    if (explicitLang === "en" || explicitLang === "zh") return;
+    if (typeof navigator !== "undefined" && navigator.language && !/^zh/i.test(navigator.language)) {
+      setLocale("en");
+    }
+  }, [explicitLang]);
   const [loading, setLoading] = useState(true);
   const [me, setMe] = useState<MeResponse | null>(null);
   const [brands, setBrands] = useState<BrandProfile[]>([]);
@@ -382,7 +390,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.20 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.21 · GEO Suite"}
               </div>
             </div>
           </Link>

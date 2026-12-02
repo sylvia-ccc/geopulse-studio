@@ -12,6 +12,7 @@ import {
   localizeContentStrengths,
   localizeSiteRecommendations,
 } from "@/lib/geo/audit-localization";
+import { resolveRequestLocale } from "@/lib/geo/request-locale";
 import { generateRemediationKit } from "@/lib/geo/remediation-kit";
 import { buildIndustryPkComparison } from "@/lib/geo/industry-pk";
 import { sanitizeAttribution } from "@/lib/attribution";
@@ -85,7 +86,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const locale = getAuditLocale(parsed.data.locale);
+    const locale = parsed.data.locale
+      ? getAuditLocale(parsed.data.locale)
+      : resolveRequestLocale(req.headers, undefined, "zh");
     const attribution = sanitizeAttribution(parsed.data.attribution, req.headers.get("referer"));
 
     if (parsed.data.mode === "site") {
@@ -118,6 +121,7 @@ export async function POST(req: NextRequest) {
           utmSource: attribution.source,
           utmMedium: attribution.medium,
           referrer: req.headers.get("referer") || "",
+          headers: req.headers,
         });
         // Non-blocking background auto-harvest ONLY for genuine human browser visits (never curl/scripts/bots)
         if (process.env.NODE_ENV !== "test" && isHumanBrowser) {
