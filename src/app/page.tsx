@@ -18,6 +18,7 @@ import { PLAN_QUOTAS } from "@/lib/auth";
 import { PublicAuditWidget } from "@/components/PublicAuditWidget";
 import { HeroQuickAuditForm } from "@/components/HeroQuickAuditForm";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
+import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { getPublicStripeAvailability } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -704,7 +705,7 @@ export default async function LandingPage({
                   </ul>
                 </div>
 
-                <div className="mt-7">
+                <div className="mt-7 space-y-2">
                   {plan.tier !== "free" &&
                   stripeAvail.availableSkus.includes(
                     plan.tier === "enterprise" ? "enterprise_monthly" : "pro_monthly"
@@ -757,6 +758,17 @@ export default async function LandingPage({
                           ? "免费注册立即使用"
                           : "登录兑换激活码 / 联系开通"}
                     </Link>
+                  )}
+                  {!isEn && plan.tier !== "free" && (
+                    <ChinaPayCheckoutButton
+                      defaultSku={plan.tier === "enterprise" ? "enterprise_monthly" : "pro_monthly"}
+                      label={
+                        plan.tier === "enterprise"
+                          ? "微信 / 支付宝扫码开通旗舰版（¥1,299）"
+                          : "微信 / 支付宝扫码开通专业版（¥299）"
+                      }
+                      className="w-full py-2.5"
+                    />
                   )}
                 </div>
               </div>

@@ -5,6 +5,10 @@ backups/
 .env
 .env.local
 .env.production
+*.pem
+*.p12
+*.key
+payment-qr/
 *.log
 *.tsbuildinfo
 .DS_Store

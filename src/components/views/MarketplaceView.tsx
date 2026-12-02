@@ -26,6 +26,7 @@ import type {
   PlatformAccount,
 } from "@/types/geo";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
+import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { ContentSafetyCheckCard } from "@/components/ContentSafetyCheckCard";
 
 interface Props {
@@ -336,8 +337,18 @@ export function MarketplaceView({
               )}
             </div>
           )}
+          <div className="mt-2.5">
+            <ChinaPayCheckoutButton
+              defaultSku="credits_100"
+              label="微信 / 支付宝扫码买积分（人民币）"
+              className="w-full !border-emerald-400/40 !bg-emerald-500/20 !text-emerald-200 hover:!bg-emerald-500/30"
+              onSuccess={(code) =>
+                onNotify(`扫码订单 ${code} 已提交，核销后积分将自动到账！`)
+              }
+            />
+          </div>
           <p className="mt-2 text-[10px] leading-relaxed text-slate-300">
-            国内无外币信用卡？支持微信/支付宝联系管理员购官方积分卡密，在上方输入框输入即可秒到账。
+            国内无外币信用卡？支持微信/支付宝扫码购买或联系管理员购官方积分卡密，核销后秒到账。
           </p>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { TelemetryView } from "./TelemetryView";
 import { StripeAdminPanel } from "./StripeAdminPanel";
+import { ChinaPayAdminPanel } from "./ChinaPayAdminPanel";
 import { ExecutiveAnalyticsView } from "./ExecutiveAnalyticsView";
 import { AdminTeamPanel } from "./AdminTeamPanel";
 import { AdminUsersPanel } from "./AdminUsersPanel";
@@ -1139,6 +1140,7 @@ export function AdminView({ currentUser, onRefreshGlobal, onNotify }: Props) {
           </div>
 
           {/* Payment Webhook & White-Label Settings */}
+          <ChinaPayAdminPanel onNotify={onNotify} onSaved={loadData} />
           <StripeAdminPanel onNotify={onNotify} onSaved={loadData} />
 
           {siteCfg && (
