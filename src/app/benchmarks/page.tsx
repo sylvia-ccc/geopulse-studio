@@ -7,11 +7,10 @@ import {
   BarChart3,
   CheckCircle2,
   ExternalLink,
-  Send,
-  Share2,
   Sparkles,
   XCircle,
 } from "lucide-react";
+import { WeChatShareBar } from "@/components/WeChatShareBar";
 import {
   BENCHMARK_OBSERVATIONS,
   BENCHMARK_REPORTS,
@@ -226,25 +225,16 @@ export default async function BenchmarksPage({
             <strong className="text-emerald-300">{isEn ? "Key Report Finding: " : "本行业报告核心实测发现："}</strong>
             {isEn ? activeReport.findingEn : activeReport.findingZh}
           </div>
-          <div className="mt-5 flex flex-wrap gap-3 text-xs">
-            <a
-              href={xShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-bold text-slate-900 hover:bg-slate-100"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              {isEn ? "Share Findings on X" : "分享实测榜单到 X"}
-            </a>
-            <a
-              href={tgShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 font-bold text-white hover:bg-sky-400"
-            >
-              <Send className="h-3.5 w-3.5" />
-              {isEn ? "Share on Telegram" : "转发到 Telegram"}
-            </a>
+          <div className="mt-5 flex flex-wrap items-center gap-3 text-xs">
+            <WeChatShareBar
+              locale={isEn ? "en" : "zh"}
+              shareTitle={isEn ? activeReport.titleEn : activeReport.titleZh}
+              shareText={shareText}
+              shareUrl={pageUrl}
+              xIntentUrl={xShareUrl}
+              telegramShareUrl={tgShareUrl}
+              variant="dark"
+            />
             <a
               href="/api/public/benchmarks"
               target="_blank"

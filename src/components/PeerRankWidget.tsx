@@ -10,8 +10,11 @@ import {
   CheckCircle2,
   Crown,
   Globe2,
+  Image as ImageIcon,
   Loader2,
   Mail,
+  Printer,
+  Send,
   Share2,
   Sparkles,
   TrendingUp,
@@ -28,6 +31,8 @@ import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { getOrCreateVisitorSessionId } from "@/components/VisitorBehaviorTracker";
 import { extractReferrerHost } from "@/lib/attribution";
+import { buildPeerRankPosterDataUrl } from "@/lib/geo/share-poster";
+import { SharePosterModal } from "@/components/SharePosterModal";
 
 interface PeerRankApiResponse {
   locale: AuditLocale;
@@ -97,9 +102,40 @@ export function PeerRankWidget({ initialLocale = "zh", initialIndustry = "auto" 
   const [captureReportUrl, setCaptureReportUrl] = useState("");
   const [captureError, setCaptureError] = useState("");
   const [copiedShare, setCopiedShare] = useState(false);
+  const [posterUrl, setPosterUrl] = useState("");
+  const [posterOpen, setPosterOpen] = useState(false);
 
   const autoRanRef = useRef(false);
   const isEn = locale === "en";
+
+  const openRankPosterModal = () => {
+    if (!result?.peerRanking) return;
+    const rankInfo = result.peerRanking;
+    const dataUrl = buildPeerRankPosterDataUrl({
+      locale,
+      companyName: rankInfo.targetName,
+      domain: rankInfo.targetDomain,
+      industryLabel: isEn ? rankInfo.industryLabelEn : rankInfo.industryLabelZh,
+      rank: rankInfo.rank,
+      totalPeers: rankInfo.totalPeers,
+      percentile: rankInfo.percentile,
+      score: rankInfo.targetScore,
+      grade: rankInfo.targetGrade,
+      sectorAvgScore: rankInfo.sectorAvgScore,
+      peerAboveName: rankInfo.peerAbove?.name,
+      peerAboveScore: rankInfo.peerAbove?.score,
+      projectedRank: rankInfo.projectedRank,
+      projectedScore: rankInfo.projectedScore,
+      topGaps: rankInfo.overtakeSteps.map((s) => ({
+        title: isEn ? s.titleEn : s.titleZh,
+        pointsGain: s.pointsGain,
+      })),
+    });
+    if (dataUrl) {
+      setPosterUrl(dataUrl);
+      setPosterOpen(true);
+    }
+  };
 
   const runPeerRankTest = useCallback(
     async (targetUrl: string, targetIndustry: string, runLocale: AuditLocale, customName = "") => {
@@ -285,22 +321,40 @@ export function PeerRankWidget({ initialLocale = "zh", initialIndustry = "auto" 
     }
   };
 
-  const handleCopyShareLink = async () => {
-    if (!result) return;
+  const buildSharePayload = () => {
+    if (!result) return { url: "", text: "" };
     const origin =
       typeof window !== "undefined" ? window.location.origin : "https://geo.workagentpro.com";
     const qs = new URLSearchParams({
       url: result.report.origin,
       industry: result.peerRanking.industryId,
       auto: "1",
-      utm_source: "peer_rank_share",
-      utm_medium: "copy_link",
+      utm_source: isEn ? "peer_rank_share" : "wechat_rank_share",
+      utm_medium: "share",
     });
     if (isEn) qs.set("lang", "en");
     const shareUrl = `${origin}/rank?${qs.toString()}`;
     const shareSummary = isEn
       ? `${result.peerRanking.targetDomain} ranked #${result.peerRanking.rank}/${result.peerRanking.totalPeers} (${result.peerRanking.targetScore}/100) in ${result.peerRanking.industryLabelEn} AI Search Readiness — test your company free: ${shareUrl}`
-      : `刚测了一下 ${result.peerRanking.targetDomain} 在「${result.peerRanking.industryLabelZh}」的 AI 搜索收录排名：第 ${result.peerRanking.rank}/${result.peerRanking.totalPeers} 名（${result.peerRanking.targetScore}/100 分）！测测你们公司排第几：${shareUrl}`;
+      : `刚测了一下 ${result.peerRanking.targetDomain} 在「${result.peerRanking.industryLabelZh}」的 AI 搜索收录排名：第 ${result.peerRanking.rank}/${result.peerRanking.totalPeers} 名（${result.peerRanking.targetScore}/100 分，超过 ${result.peerRanking.percentile}% 同行）！测测你们公司排第几：${shareUrl}`;
+    return { url: shareUrl, text: shareSummary };
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!result) return;
+    const { url: shareUrl, text: shareSummary } = buildSharePayload();
+    if (!isEn && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: `${result.peerRanking.targetName} 行业排名第 ${result.peerRanking.rank}/${result.peerRanking.totalPeers} 名`,
+          text: shareSummary,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // fall through to clipboard copy
+      }
+    }
     await navigator.clipboard.writeText(shareSummary);
     setCopiedShare(true);
     setTimeout(() => setCopiedShare(false), 2500);
@@ -312,7 +366,7 @@ export function PeerRankWidget({ initialLocale = "zh", initialIndustry = "auto" 
   return (
     <div lang={locale} className="space-y-6">
       {/* Main Input Card */}
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg shadow-indigo-950/5 sm:p-8">
+      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-lg shadow-indigo-950/5 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-5">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-800 ring-1 ring-amber-200">
@@ -426,7 +480,7 @@ export function PeerRankWidget({ initialLocale = "zh", initialIndustry = "auto" 
                 className="w-full rounded-xl border-2 border-slate-200 bg-slate-50/50 py-3 pl-10 pr-3 text-sm font-medium text-slate-900 outline-none focus:border-indigo-500 focus:bg-white"
               />
             </div>
-            <div className="sm:col-span-3">
+            <div className="hidden sm:col-span-3 sm:block">
               <input
                 type="text"
                 value={companyName}
@@ -605,41 +659,100 @@ export function PeerRankWidget({ initialLocale = "zh", initialIndustry = "auto" 
               </div>
             </div>
 
-            {/* Share Bar */}
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs">
-              <span className="text-slate-300">
-                {isEn
-                  ? "Forward this benchmark card to your founder, CMO, or engineering team:"
-                  : "把这份同行排名战报直接转发给老板、市场或技术同事看："}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyShareLink()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-extrabold text-slate-900 hover:bg-slate-100"
-                >
-                  {copiedShare ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  ) : (
-                    <Share2 className="h-3.5 w-3.5 text-indigo-600" />
-                  )}
-                  {copiedShare
-                    ? isEn
-                      ? "Copied Ranking Card & Link!"
-                      : "已复制战报与分享链接！"
-                    : isEn
-                      ? "Copy Peer Rank Share Link"
-                      : "一键复制同行排名战报"}
-                </button>
-                <Link
-                  href={`/audit?url=${encodeURIComponent(result.report.origin)}&auto=1${isEn ? "&lang=en" : ""}`}
-                  className="inline-flex items-center gap-1 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 font-bold text-white hover:bg-white/20"
-                >
-                  {isEn ? "Full Technical Audit" : "查看完整技术代码诊断"}
-                  <ArrowUpRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </div>
+            {/* Share Bar (ZH: WeChat/Moments Poster + PDF + Copy; EN: PNG + X + Telegram + Copy) */}
+            {(() => {
+              const { url: shareUrl, text: shareSummary } = buildSharePayload();
+              const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareSummary)}`;
+              const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareSummary)}`;
+              return (
+                <>
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs">
+                    <span className="text-slate-300">
+                      {isEn
+                        ? "Share this ranking card with your founder, CMO, or community:"
+                        : "一键存高清排名战报图发朋友圈，或直接转发微信好友 / 老板："}
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={openRankPosterModal}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 font-extrabold text-slate-950 shadow-sm hover:bg-emerald-400"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        {isEn ? "Save Rank Card (PNG)" : "生成朋友圈/微信战报图"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-1 rounded-xl border border-white/25 bg-white/10 px-3 py-2 font-bold text-white hover:bg-white/20"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        {isEn ? "Save PDF" : "存为 PDF"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyShareLink()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 font-extrabold text-slate-900 hover:bg-slate-100"
+                      >
+                        {copiedShare ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        ) : (
+                          <Share2 className="h-3.5 w-3.5 text-indigo-600" />
+                        )}
+                        {copiedShare
+                          ? isEn
+                            ? "Copied!"
+                            : "已复制！去微信粘贴"
+                          : isEn
+                            ? "Copy Share Link"
+                            : "转发微信 / 复制文案"}
+                      </button>
+                      {isEn && (
+                        <>
+                          <a
+                            href={xUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-xl bg-slate-950 px-3 py-2 font-bold text-white ring-1 ring-white/20 hover:bg-slate-800"
+                          >
+                            Share on X
+                          </a>
+                          <a
+                            href={tgUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-xl bg-sky-500 px-3 py-2 font-bold text-white hover:bg-sky-400"
+                          >
+                            <Send className="h-3.5 w-3.5" />
+                            Telegram
+                          </a>
+                        </>
+                      )}
+                      <Link
+                        href={`/audit?url=${encodeURIComponent(result.report.origin)}&auto=1${isEn ? "&lang=en" : ""}`}
+                        className="hidden items-center gap-1 rounded-xl border border-white/25 bg-white/10 px-3.5 py-2 font-bold text-white hover:bg-white/20 sm:inline-flex"
+                      >
+                        {isEn ? "Full Technical Audit" : "查看完整技术代码"}
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                  <SharePosterModal
+                    open={posterOpen}
+                    locale={locale}
+                    posterDataUrl={posterUrl}
+                    filename={`${pr.targetDomain.replace(/[^a-z0-9.-]/gi, "_")}-peer-rank.png`}
+                    shareTitle={
+                      isEn
+                        ? `${pr.targetName} ranked #${pr.rank}/${pr.totalPeers} in ${pr.industryLabelEn}`
+                        : `${pr.targetName} 排「${pr.industryLabelZh}」第 ${pr.rank}/${pr.totalPeers} 名`
+                    }
+                    shareText={shareSummary}
+                    onClose={() => setPosterOpen(false)}
+                  />
+                </>
+              );
+            })()}
           </div>
 
           {/* 2. First-Screen Dual-Track Conversion Strip (Email PDF + Self-Serve Checkout) */}

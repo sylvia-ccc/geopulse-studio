@@ -8,13 +8,12 @@ import {
   Building2,
   CheckCircle2,
   ExternalLink,
-  Send,
-  Share2,
   Sparkles,
 } from "lucide-react";
 import { getBrandById, getPublishedArticleBySlug, incrementArticleViews } from "@/lib/db";
 import { InlineQuickAuditBar } from "@/components/InlineQuickAuditBar";
 import { StickyArticleAuditBar } from "@/components/StickyArticleAuditBar";
+import { WeChatShareBar } from "@/components/WeChatShareBar";
 import { markdownToCleanHtml } from "@/lib/geo/generator";
 import {
   BRAND_ANNOUNCEMENT_SLUG,
@@ -238,33 +237,25 @@ export default async function PublicGeoArticlePage(context: {
             </section>
           )}
 
-          {/* 1-Click Multi-Platform Social Distribution Bar (X & Telegram) */}
+          {/* Locale-Aware Social Sharing Bar (ZH: WeChat/Moments + PDF; EN: X + Telegram) */}
           <section className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
             <span className="font-semibold text-slate-700">
               {isEnglish
                 ? "Found this guide useful? Share it with your team on X or Telegram:"
-                : "觉得这篇实测指南有帮助？一键分享到 X 或 Telegram 社群："}
+                : "觉得这篇实测指南有帮助？一键分享到微信 / 朋友圈或存为 PDF："}
             </span>
-            <div className="flex flex-wrap gap-2">
-              <a
-                href={socialPack.xIntentUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white hover:bg-slate-800"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-                {isEnglish ? "Post on X" : "分享到 X"}
-              </a>
-              <a
-                href={socialPack.telegramShareUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500"
-              >
-                <Send className="h-3.5 w-3.5" />
-                {isEnglish ? "Share on Telegram" : "转发到 Telegram"}
-              </a>
-            </div>
+            <WeChatShareBar
+              locale={isEnglish ? "en" : "zh"}
+              shareTitle={article.title}
+              shareText={
+                isEnglish
+                  ? `${article.title} — ${article.directAnswerCapsule.slice(0, 120)}`
+                  : `分享一篇很实用的 AI 搜索实测指南《${article.title}》：`
+              }
+              shareUrl={`${baseUrl}/p/${article.slug}`}
+              xIntentUrl={socialPack.xIntentUrl}
+              telegramShareUrl={socialPack.telegramShareUrl}
+            />
           </section>
 
           {/* Language-Aware Conversion CTA (no inflated timing/ranking promises) */}

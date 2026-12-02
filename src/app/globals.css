@@ -88,3 +88,16 @@ body {
   font-weight: 600;
   color: #0f172a;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  header.sticky,
+  [role="region"][aria-label*="悬浮"],
+  [role="region"][aria-label*="Quick 30-second"] {
+    display: none !important;
+  }
+}

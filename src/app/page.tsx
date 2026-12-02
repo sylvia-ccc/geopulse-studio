@@ -227,8 +227,8 @@ export default async function LandingPage({
         dangerouslySetInnerHTML={{ __html: softwareJsonLd }}
       />
 
-      {/* Top Brand Continuity & Announcement Bar */}
-      <div className="bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200">
+      {/* Top Brand Continuity & Announcement Bar (hidden on mobile to keep hook above the fold) */}
+      <div className="hidden bg-slate-900 px-4 py-2 text-center text-xs font-medium text-slate-200 md:block">
         <span>
           {isEn
             ? "Brand Update: GeoPulse Studio is now WorkAgent GEO (part of workagentpro.com) — all existing URLs, audits & accounts stay unchanged."
@@ -244,7 +244,7 @@ export default async function LandingPage({
 
       {/* Top Navbar */}
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
           <Link href={isEn ? "/?lang=en" : "/"} className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
               <Sparkles className="h-5 w-5" />
@@ -254,7 +254,7 @@ export default async function LandingPage({
                 {siteConfig.brandTitle}
               </span>
               <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">
-                {isEn ? "v8.19 · MIT" : "AI 搜索获客工具"}
+                {isEn ? "v8.20 · MIT" : "AI 搜索获客工具"}
               </span>
             </div>
           </Link>
@@ -327,7 +327,7 @@ export default async function LandingPage({
 
       {/* Hero Section — Plain-Language High-Conversion + Instant 30s Audit Input */}
       <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-indigo-50/50 via-white to-white">
-        <div className="mx-auto max-w-7xl px-6 py-14 lg:py-16">
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-14 lg:py-16">
           <div className="mx-auto max-w-3xl text-center">
             <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white px-3.5 py-1.5 text-xs font-bold text-indigo-700 shadow-2xs">
               <Bot className="h-3.5 w-3.5" />
@@ -425,8 +425,8 @@ export default async function LandingPage({
             </div>
           </div>
 
-          {/* Plain-Language 3-Step Value Cards */}
-          <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-3">
+          {/* Plain-Language 3-Step Value Cards (desktop only to keep mobile razor-focused) */}
+          <div className="mx-auto mt-12 hidden max-w-6xl gap-4 md:grid md:grid-cols-3">
             {(isEn
               ? [
                   {
@@ -491,8 +491,8 @@ export default async function LandingPage({
             ))}
           </div>
 
-          {/* Live Verified AI Crawler Proof Strip (real SQLite telemetry, zero invented numbers) */}
-          <div className="mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-3 rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs sm:grid-cols-4">
+          {/* Live Verified AI Crawler Proof Strip (desktop; mobile already sees Before/After live crawler counts above) */}
+          <div className="mx-auto mt-8 hidden max-w-6xl grid-cols-2 gap-3 rounded-2xl border border-emerald-200/80 bg-white p-4 shadow-2xs md:grid sm:grid-cols-4">
             <div className="rounded-xl bg-emerald-50/70 px-3.5 py-2.5">
               <div className="text-[11px] font-bold text-emerald-700">
                 {isEn ? "Verified AI Crawler Hits (30d)" : "真实 AI 爬虫抓取（近 30 天）"}
@@ -546,8 +546,8 @@ export default async function LandingPage({
             </div>
           </div>
 
-          {/* Manual Posting vs Automated GEO Growth Conversion Strip */}
-          <div className="mx-auto mt-8 max-w-6xl rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white shadow-lg">
+          {/* Manual Posting vs Automated GEO Growth Conversion Strip (desktop; mobile uses compact conversion strip right below #free-audit) */}
+          <div className="mx-auto mt-8 hidden max-w-6xl rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white shadow-lg md:block">
             <div className="grid items-center gap-6 lg:grid-cols-12">
               <div className="lg:col-span-7">
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-[11px] font-bold text-emerald-300">
@@ -674,7 +674,7 @@ export default async function LandingPage({
       </section>
 
       {/* No-Login Interactive PLG Lead Magnet */}
-      <section id="free-audit" className="mx-auto max-w-5xl px-6 py-14">
+      <section id="free-audit" className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-14">
         <div className="mb-5 text-center">
           <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
             {isEn ? "Interactive Live Tool — No Signup Needed" : "免登录在线实测工具 · 马上就能用"}
@@ -693,9 +693,9 @@ export default async function LandingPage({
         <PublicAuditWidget initialLocale={isEn ? "en" : "zh"} />
       </section>
 
-      {/* English Conversational AI Discovery Scenario Section */}
+      {/* English Conversational AI Discovery Scenario Section (desktop) */}
       {isEn && (
-        <section id="why-geo" className="border-y border-slate-200 bg-white py-14">
+        <section id="why-geo" className="hidden border-y border-slate-200 bg-white py-14 md:block">
           <div className="mx-auto max-w-6xl px-6">
             <div className="mx-auto max-w-3xl text-center">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
@@ -758,9 +758,9 @@ export default async function LandingPage({
         </section>
       )}
 
-      {/* Plain-Language SME Boss Value & Real-World Scenario Section */}
+      {/* Plain-Language SME Boss Value & Real-World Scenario Section (desktop) */}
       {!isEn && (
-        <section id="why-geo" className="border-y border-slate-200 bg-white py-14">
+        <section id="why-geo" className="hidden border-y border-slate-200 bg-white py-14 md:block">
           <div className="mx-auto max-w-6xl px-6">
             <div className="mx-auto max-w-3xl text-center">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
@@ -864,8 +864,8 @@ export default async function LandingPage({
         </section>
       )}
 
-      {/* 5 AI Engines Weight Matrix */}
-      <section id="weights" className="mx-auto max-w-7xl px-6 py-12">
+      {/* 5 AI Engines Weight Matrix (desktop) */}
+      <section id="weights" className="mx-auto hidden max-w-7xl px-6 py-12 md:block">
         <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
@@ -971,8 +971,8 @@ export default async function LandingPage({
         </div>
       </section>
 
-      {/* 4-Step Commercial Workflow */}
-      <section id="workflow" className="border-y border-slate-200 bg-white py-16">
+      {/* 4-Step Commercial Workflow (desktop) */}
+      <section id="workflow" className="hidden border-y border-slate-200 bg-white py-16 md:block">
         <div className="mx-auto max-w-7xl px-6">
           <div className="mb-10 text-center">
             <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
@@ -1064,9 +1064,9 @@ export default async function LandingPage({
         </div>
       </section>
 
-      {/* Commercial Pricing Section */}
-      <section id="pricing" className="mx-auto max-w-7xl px-6 py-16">
-        <div className="mb-10 text-center">
+      {/* Commercial Pricing Section (desktop full 3-tier grid; mobile shows direct pain-point conversion card right below #free-audit) */}
+      <section id="pricing" className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-16">
+        <div className="mb-10 hidden text-center md:block">
           <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
             Transparent Commercial Pricing
           </p>
@@ -1082,7 +1082,7 @@ export default async function LandingPage({
           </p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="hidden gap-6 md:grid lg:grid-cols-3">
           {plans.map((plan) => {
             const isPro = plan.tier === "pro";
             const usdPrice = usdByTier[plan.tier] ?? 0;
@@ -1295,8 +1295,8 @@ export default async function LandingPage({
           </div>
         </div>
 
-        {/* Commercial Contact & Acquisition Banner */}
-        <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white md:flex-row md:items-center">
+        {/* Commercial Contact & Acquisition Banner (desktop) */}
+        <div className="mt-8 hidden flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-900 p-6 text-white md:flex md:flex-row md:items-center">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
               Open-Source · Private Deployment · Agency White-Label
@@ -1333,9 +1333,9 @@ export default async function LandingPage({
         </div>
       </section>
 
-      {/* Live Published Examples */}
+      {/* Live Published Examples (desktop; mobile has footer link to /hub) */}
       {published.length > 0 && (
-        <section className="border-t border-slate-200 bg-white py-16">
+        <section className="hidden border-t border-slate-200 bg-white py-16 md:block">
           <div className="mx-auto max-w-7xl px-6">
             <div className="mb-8 flex items-center justify-between">
               <div>

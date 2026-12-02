@@ -9,11 +9,10 @@ import {
   Clock,
   ExternalLink,
   Globe2,
-  Send,
-  Share2,
   Sparkles,
   Target,
 } from "lucide-react";
+import { WeChatShareBar } from "@/components/WeChatShareBar";
 import { getDb, listPublishedArticles } from "@/lib/db";
 import { getTelemetrySummary } from "@/lib/telemetry";
 import { SEARCH_VISIBILITY_BENCHMARKS } from "@/lib/geo/visibility-benchmarks";
@@ -118,25 +117,20 @@ export default async function PublicProofPage({
               : "我们不承诺虚假的“保证 AI 首推”，而是直接公开 WorkAgent GEO 自身官网的真实运行数据：哪些关键词已经被搜索引擎收录引用、哪些商业大词仍在攻坚，以及我们正在使用的全网官方 API 权重通道。"}
           </p>
 
-          <div className="mt-5 flex flex-wrap gap-3 text-xs">
-            <a
-              href={xShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-bold text-slate-900 hover:bg-slate-100"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              {isEn ? "Share Live Proof on X" : "一键分享实测数据到 X"}
-            </a>
-            <a
-              href={tgShareUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 font-bold text-white hover:bg-sky-400"
-            >
-              <Send className="h-3.5 w-3.5" />
-              {isEn ? "Share to Telegram" : "一键转发到 Telegram"}
-            </a>
+          <div className="mt-5 flex flex-wrap items-center gap-3 text-xs">
+            <WeChatShareBar
+              locale={isEn ? "en" : "zh"}
+              shareTitle={
+                isEn
+                  ? "Live GEO Proof — geo.workagentpro.com"
+                  : "WorkAgent GEO 实时爬虫与收录实证数据"
+              }
+              shareText={shareSummary}
+              shareUrl={proofUrl}
+              xIntentUrl={xShareUrl}
+              telegramShareUrl={tgShareUrl}
+              variant="dark"
+            />
             <Link
               href={isEn ? "/audit?lang=en" : "/audit"}
               className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 font-bold text-white hover:bg-white/20"

@@ -382,7 +382,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.19 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.20 · GEO Suite"}
               </div>
             </div>
           </Link>

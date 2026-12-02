@@ -71,25 +71,26 @@ export default async function IndustryPeerRankPage(context: {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
 
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3 text-sm">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex items-center gap-2 text-sm sm:gap-3">
             <Link
               href={isEn ? "/?lang=en" : "/"}
-              className="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:text-indigo-600"
+              className="inline-flex items-center gap-1 font-medium text-slate-600 hover:text-indigo-600"
             >
               <ArrowLeft className="h-4 w-4" />
-              {isEn ? "WorkAgent GEO" : "返回首页"}
+              <span className="hidden sm:inline">{isEn ? "WorkAgent GEO" : "返回首页"}</span>
+              <span className="sm:hidden">{isEn ? "Home" : "首页"}</span>
             </Link>
             <span className="text-slate-300">/</span>
-            <span className="inline-flex items-center gap-1.5 font-bold text-slate-900">
+            <span className="inline-flex items-center gap-1 font-bold text-slate-900">
               <Trophy className="h-4 w-4 text-amber-500" />
-              {isEn ? "Industry Peer Rank Test" : "测公司在同行排第几"}
+              <span className="truncate">{isEn ? "Peer Rank Test" : "测同行排第几"}</span>
             </span>
           </div>
-          <div className="flex items-center gap-3 text-xs font-semibold">
+          <div className="flex items-center gap-2 text-xs font-semibold sm:gap-3">
             <Link
               href={isEn ? "/rank" : "/rank?lang=en"}
-              className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-slate-700 hover:border-indigo-300"
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-slate-700 hover:border-indigo-300 sm:px-2.5"
             >
               {isEn ? "中文" : "EN"}
             </Link>
@@ -102,20 +103,20 @@ export default async function IndustryPeerRankPage(context: {
             </Link>
             <Link
               href={isEn ? "/login?mode=register&lang=en" : "/login?mode=register"}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-white hover:bg-indigo-700 sm:px-3"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              {isEn ? "Free 14 Credits" : "领 14 免费积分"}
+              {isEn ? "14 Free Credits" : "领 14 积分"}
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+      <main className="mx-auto max-w-6xl space-y-6 px-3 py-4 sm:space-y-8 sm:px-6 sm:py-8">
         <PeerRankWidget initialLocale={locale} initialIndustry={sp?.industry || "auto"} />
 
-        {/* Industry Snapshot Overview Cards */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+        {/* Industry Snapshot Overview Cards (desktop; keeps mobile razor-focused on test + share) */}
+        <section className="hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs md:block">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-slate-900">

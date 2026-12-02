@@ -11,9 +11,11 @@ import {
   Copy,
   FileText,
   Globe2,
+  Image as ImageIcon,
   Loader2,
   Lock,
   Mail,
+  Printer,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -31,6 +33,8 @@ import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import { getOrCreateVisitorSessionId } from "@/components/VisitorBehaviorTracker";
 import { buildAuditSocialPack } from "@/lib/geo/social-pack";
 import { extractReferrerHost } from "@/lib/attribution";
+import { buildSiteAuditPosterDataUrl } from "@/lib/geo/share-poster";
+import { SharePosterModal } from "@/components/SharePosterModal";
 
 interface SitePublicReport {
   targetUrl: string;
@@ -120,7 +124,31 @@ export function PublicAuditWidget({
   const [captureReportUrl, setCaptureReportUrl] = useState("");
   const [captureError, setCaptureError] = useState("");
   const [copiedPreview, setCopiedPreview] = useState(false);
+  const [posterUrl, setPosterUrl] = useState("");
+  const [posterOpen, setPosterOpen] = useState(false);
   const autoRanRef = useRef(false);
+
+  const openSitePosterModal = () => {
+    if (!siteReport) return;
+    const dataUrl = buildSiteAuditPosterDataUrl({
+      locale,
+      domain: siteReport.origin,
+      score: siteReport.overallScore,
+      grade: siteReport.grade,
+      checks: siteReport.checks,
+      blockedBotsCount: siteReport.botPermissions.filter((b) => !b.allowed).length,
+      leaderName: siteReport.industryPk?.leaderName,
+      leaderScore: siteReport.industryPk?.leaderScore,
+      sectorName:
+        locale === "en"
+          ? siteReport.industryPk?.sectorNameEn
+          : siteReport.industryPk?.sectorNameZh,
+    });
+    if (dataUrl) {
+      setPosterUrl(dataUrl);
+      setPosterOpen(true);
+    }
+  };
 
   const runSiteAuditDirect = useCallback(
     async (targetUrl: string, runLocale: AuditLocale) => {
@@ -400,7 +428,7 @@ export function PublicAuditWidget({
   return (
     <div
       lang={locale}
-      className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg shadow-indigo-950/5 sm:p-8"
+      className="rounded-3xl border border-slate-200 bg-white p-4 shadow-lg shadow-indigo-950/5 sm:p-8"
     >
       <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-start">
         <div className="max-w-2xl">
@@ -491,7 +519,7 @@ export function PublicAuditWidget({
         </div>
       </div>
 
-      <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600">
+      <p className="mt-3 hidden rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-600 sm:block">
         {copy.limits}
       </p>
 
@@ -967,13 +995,23 @@ export function PublicAuditWidget({
                     ? "Free 1-Click PDF Diagnosis + All Copy-Paste Fix Files"
                     : "免注册 · 填 1 个邮箱立刻领完整 PDF 诊断书 + 全套修复代码"}
                 </span>
-                <Link
-                  href={`/rank?url=${encodeURIComponent(siteReport.origin)}&auto=1${locale === "en" ? "&lang=en" : ""}`}
-                  className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
-                >
-                  <Trophy className="h-3 w-3 text-amber-600" />
-                  {locale === "en" ? "See Peer Rank →" : "测在同行排第几 →"}
-                </Link>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={openSitePosterModal}
+                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100"
+                  >
+                    <ImageIcon className="h-3 w-3 text-emerald-600" />
+                    {locale === "en" ? "Save PNG" : "存图发朋友圈"}
+                  </button>
+                  <Link
+                    href={`/rank?url=${encodeURIComponent(siteReport.origin)}&auto=1${locale === "en" ? "&lang=en" : ""}`}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                  >
+                    <Trophy className="h-3 w-3 text-amber-600" />
+                    {locale === "en" ? "See Peer Rank →" : "测在同行排第几 →"}
+                  </Link>
+                </div>
               </div>
               {captureMessage ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs">
@@ -1411,52 +1449,110 @@ export function PublicAuditWidget({
               score: siteReport.overallScore,
               grade: siteReport.grade,
             });
+            const cleanHostName = siteReport.origin.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+            const wechatShareCopy = `刚测了一下 ${cleanHostName} 的 2026 AI 搜索收录得分：${siteReport.overallScore}/100（${siteReport.grade} 级）！30 秒免费查豆包/DeepSeek/ChatGPT 能不能搜到自家官网：https://geo.workagentpro.com/audit?url=${encodeURIComponent(siteReport.origin)}&auto=1&utm_source=wechat_share`;
             return (
               <div className="space-y-2.5 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-slate-700">
                     {locale === "en"
-                      ? "Share this audit insight on X or Telegram:"
-                      : "一键将体检结果分享至 X 或 Telegram 社群："}
+                      ? "Share or save this AI readiness report:"
+                      : "保存战报图片发朋友圈 / 转发给微信好友或团队："}
                   </span>
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={async () => {
-                        const shareUrl = `https://geo.workagentpro.com/audit?url=${encodeURIComponent(siteReport.origin)}&auto=1&lang=${locale}&utm_source=share_report&utm_medium=copy_link`;
-                        await navigator.clipboard.writeText(shareUrl);
-                        setCopiedTrialKey("share_link");
-                        setTimeout(() => setCopiedTrialKey(null), 2000);
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 font-bold text-white hover:bg-emerald-500"
+                      onClick={openSitePosterModal}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 font-extrabold text-white shadow-2xs hover:bg-emerald-500"
                     >
-                      {copiedTrialKey === "share_link" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      {locale === "en" ? "Save Score Card (PNG)" : "生成微信/朋友圈战报图"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 font-bold text-indigo-800 hover:bg-indigo-100"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      {locale === "en" ? "Save PDF" : "存为 PDF"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const textToCopy =
+                          locale === "en"
+                            ? `https://geo.workagentpro.com/audit?url=${encodeURIComponent(siteReport.origin)}&auto=1&lang=en&utm_source=share_report&utm_medium=copy_link`
+                            : wechatShareCopy;
+                        if (
+                          locale === "zh" &&
+                          typeof navigator !== "undefined" &&
+                          typeof navigator.share === "function"
+                        ) {
+                          try {
+                            await navigator.share({
+                              title: `${cleanHostName} AI 搜索体检 ${siteReport.overallScore}/100`,
+                              text: wechatShareCopy,
+                              url: `https://geo.workagentpro.com/audit?url=${encodeURIComponent(siteReport.origin)}&auto=1`,
+                            });
+                            return;
+                          } catch {
+                            // fall back to clipboard
+                          }
+                        }
+                        await navigator.clipboard.writeText(textToCopy);
+                        setCopiedTrialKey("share_link");
+                        setTimeout(() => setCopiedTrialKey(null), 2500);
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-bold text-slate-800 hover:bg-slate-50"
+                    >
+                      {copiedTrialKey === "share_link" ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                       {copiedTrialKey === "share_link"
                         ? locale === "en"
                           ? "Link Copied!"
-                          : "已复制分享链接"
+                          : "已复制！去微信粘贴"
                         : locale === "en"
                           ? "Copy Live Audit Link"
-                          : "复制微信/飞书分享链接"}
+                          : "一键分享/复制微信文案"}
                     </button>
-                    <a
-                      href={sharePack.xIntentUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1 font-bold text-white hover:bg-slate-800"
-                    >
-                      {locale === "en" ? "Share on X" : "分享到 X"}
-                    </a>
-                    <a
-                      href={sharePack.telegramShareUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1 font-bold text-white hover:bg-sky-500"
-                    >
-                      {locale === "en" ? "Share on Telegram" : "转发到 Telegram"}
-                    </a>
+                    {locale === "en" && (
+                      <>
+                        <a
+                          href={sharePack.xIntentUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 font-bold text-white hover:bg-slate-800"
+                        >
+                          Share on X
+                        </a>
+                        <a
+                          href={sharePack.telegramShareUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 font-bold text-white hover:bg-sky-500"
+                        >
+                          Share on Telegram
+                        </a>
+                      </>
+                    )}
                   </div>
                 </div>
+                <SharePosterModal
+                  open={posterOpen}
+                  locale={locale}
+                  posterDataUrl={posterUrl}
+                  filename={`${cleanHostName.replace(/[^a-z0-9.-]/gi, "_")}-geo-audit.png`}
+                  shareTitle={
+                    locale === "en"
+                      ? `${cleanHostName} AI Search Score: ${siteReport.overallScore}/100`
+                      : `${cleanHostName} AI 搜索体检战报：${siteReport.overallScore}/100`
+                  }
+                  shareText={
+                    locale === "en"
+                      ? `${cleanHostName} scored ${siteReport.overallScore}/100 (${siteReport.grade}) in AI Search Readiness. Audit yours free: https://geo.workagentpro.com/audit?lang=en`
+                      : wechatShareCopy
+                  }
+                  onClose={() => setPosterOpen(false)}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-slate-700">
