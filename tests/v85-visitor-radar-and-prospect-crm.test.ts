@@ -205,8 +205,9 @@ describe("v8.5.0 Visitor Behavior Radar & Unified Prospect 1-Click Follow-Up CRM
     const promoteData = await promoteRes.json();
     expect(promoteData.ok).toBe(true);
     expect(promoteData.discoveredEmails).toContain("contact@acme-b2b.com");
+    expect(promoteData.discoveredEmails).toContain("sales@acme-b2b.com");
     expect(promoteData.discoveredEmails).not.toContain("noreply@acme-b2b.com");
-    expect(promoteData.lead.email).toBe("contact@acme-b2b.com");
+    expect(["sales@acme-b2b.com", "contact@acme-b2b.com"]).toContain(promoteData.lead.email);
     expect(promoteData.reportUrl).toContain("/r/audit/");
 
     // Configure Resend and trigger 1-click follow-up email

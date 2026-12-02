@@ -1,6 +1,6 @@
 import { getDb } from "./db";
-import { assertSafeExternalUrl } from "./ssrf";
 import { detectAiBotFromUserAgent, detectGeneralBotFromUserAgent, shouldExcludeTelemetry } from "./telemetry";
+import { searchPublicBusinessContacts } from "./public-contact-search";
 
 export interface VisitorClickEvent {
   at: string;
@@ -459,86 +459,24 @@ export function listVisitorProspectSessions(days = 30, limit = 80): {
   };
 }
 
-const EMAIL_EXTRACT_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,12}/g;
-const IGNORED_EMAIL_RE =
-  /(@example\.|@sentry\.|@wixpress\.|@domain\.|@test\.|@localhost|\.png$|\.jpg$|\.jpeg$|\.webp$|\.svg$|\.gif$|noreply@|no-reply@|donotreply@)/i;
-
-function scoreBusinessEmail(email: string, domain: string): number {
-  const lower = email.toLowerCase();
-  let score = 10;
-  if (lower.endsWith(`@${domain}`) || lower.endsWith(`.${domain}`)) score += 50;
-  if (/^(contact|hello|hi|sales|bd|business|marketing|info|support|service|press|team|pr)@/.test(lower)) {
-    score += 30;
-  }
-  if (/^(privacy|legal|abuse|dmca|security|postmaster|webmaster)@/.test(lower)) {
-    score -= 25;
-  }
-  return score;
-}
-
 /**
- * SSRF-safe public contact discovery: inspects ONLY publicly published homepage / contact HTML
- * of an audited domain to find publicly listed business contact emails (never scrapes private data).
+ * Multi-source SSRF-safe public business contact discovery wrapper.
  */
 export async function discoverPublicContactForDomain(rawUrl: string): Promise<{
   websiteUrl: string;
   domain: string;
   emails: string[];
   contactPageUrl: string;
+  mailServerProvider: string;
+  hasValidMx: boolean;
 }> {
-  const normalized = /^https?:\/\//i.test(rawUrl.trim()) ? rawUrl.trim() : `https://${rawUrl.trim()}`;
-  const parsed = assertSafeExternalUrl(normalized);
-  const origin = parsed.origin;
-  const domain = parsed.hostname.replace(/^www\./i, "").toLowerCase();
-
-  const candidates = [origin, `${origin}/contact`, `${origin}/about`];
-  const found = new Set<string>();
-  let contactPageUrl = "";
-
-  for (const target of candidates) {
-    try {
-      const res = await fetch(target, {
-        method: "GET",
-        headers: {
-          "User-Agent": "WorkAgentGEO-PublicAudit/1.0 (+https://geo.workagentpro.com)",
-          Accept: "text/html,application/xhtml+xml",
-        },
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!res.ok) continue;
-      if (target.endsWith("/contact")) contactPageUrl = target;
-      const html = (await res.text()).slice(0, 180_000);
-      const matches = html.match(EMAIL_EXTRACT_RE) || [];
-      for (const m of matches) {
-        const clean = m.trim().toLowerCase();
-        if (clean.length <= 80 && !IGNORED_EMAIL_RE.test(clean)) {
-          found.add(clean);
-        }
-      }
-      if (!contactPageUrl) {
-        const linkMatch = html.match(/href=["']([^"']*(?:contact|about|lianxi)[^"']*)["']/i);
-        if (linkMatch?.[1]) {
-          try {
-            contactPageUrl = new URL(linkMatch[1], origin).toString();
-          } catch {
-            // ignore
-          }
-        }
-      }
-      if (found.size >= 3) break;
-    } catch {
-      // ignore unreachable subpaths
-    }
-  }
-
-  const emails = Array.from(found)
-    .sort((a, b) => scoreBusinessEmail(b, domain) - scoreBusinessEmail(a, domain))
-    .slice(0, 5);
-
+  const res = await searchPublicBusinessContacts(rawUrl);
   return {
-    websiteUrl: origin,
-    domain,
-    emails,
-    contactPageUrl: contactPageUrl || `${origin}/contact`,
+    websiteUrl: res.websiteUrl,
+    domain: res.domain,
+    emails: res.contacts.map((c) => c.email),
+    contactPageUrl: res.contactPageUrl,
+    mailServerProvider: res.mailServerProvider,
+    hasValidMx: res.hasValidMx,
   };
 }

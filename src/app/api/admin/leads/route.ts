@@ -6,6 +6,8 @@ import {
   hasAnyAdminPermission,
 } from "@/lib/admin-permissions";
 import { findUserByEmail, getDb } from "@/lib/db";
+import { runLiveSiteGeoAudit } from "@/lib/geo/site-auditor";
+import { localizeSiteRecommendations } from "@/lib/geo/audit-localization";
 import {
   approveOutreachLead,
   buildPersonalizedAuditEmail,
@@ -15,6 +17,7 @@ import {
   sendOutreachEmailToLead,
   updateOutreachLead,
 } from "@/lib/outreach";
+import { searchPublicBusinessContacts } from "@/lib/public-contact-search";
 import {
   discoverPublicContactForDomain,
   listVisitorProspectSessions,
@@ -108,26 +111,52 @@ export async function GET(req: NextRequest) {
       (emailCfg.provider === "webhook"
         ? Boolean(emailCfg.webhookUrl)
         : Boolean(emailCfg.apiKeySecret && emailCfg.fromEmail)),
+    webSearchEnhanced: Boolean(
+      process.env.SERPER_API_KEY?.trim() || process.env.BRAVE_SEARCH_API_KEY?.trim()
+    ),
   });
 }
+
+const searchContactsSchema = z.object({
+  action: z.literal("search_public_contacts"),
+  query: z.string().trim().min(2, "请输入公司名或官网域名").max(160),
+  runAudit: z.boolean().optional().default(true),
+});
 
 const promoteSchema = z.object({
   action: z.literal("promote_prospect"),
   websiteUrl: z.string().trim().min(3).max(260),
   companyName: z.string().trim().max(120).optional().default(""),
+  preferredEmail: z.string().trim().max(254).optional().default(""),
   auditScore: z.number().int().min(0).max(100).nullable().optional(),
   auditGrade: z.string().trim().max(8).optional().default(""),
+  auditMissing: z.array(z.string().max(180)).max(8).optional(),
   behaviorNote: z.string().trim().max(400).optional().default(""),
+  contactSourceUrl: z.string().trim().max(300).optional().default(""),
+});
+
+const draftFollowupSchema = z.object({
+  action: z.literal("draft_followup"),
+  leadId: z.string().trim().min(1),
+  email: z.string().trim().max(254).optional(),
+  locale: z.enum(["zh", "en"]).optional().default("zh"),
 });
 
 const followupSchema = z.object({
   action: z.literal("send_followup"),
   leadId: z.string().trim().min(1),
   email: z.string().trim().max(254).email("请输入合法的收件邮箱").optional(),
+  subject: z.string().trim().min(3).max(200).optional(),
+  body: z.string().trim().min(10).max(8000).optional(),
   locale: z.enum(["zh", "en"]).optional().default("zh"),
 });
 
-const postSchema = z.discriminatedUnion("action", [promoteSchema, followupSchema]);
+const postSchema = z.discriminatedUnion("action", [
+  searchContactsSchema,
+  promoteSchema,
+  draftFollowupSchema,
+  followupSchema,
+]);
 
 export async function POST(req: NextRequest) {
   const actor = await requireAuthUser(req);
@@ -148,6 +177,42 @@ export async function POST(req: NextRequest) {
   const baseUrl = getBaseUrl(req);
   const ownerId = resolveOwnerAdminId(actor.id);
 
+  // 1. Multi-source public business email search (+ optional live GEO audit)
+  if (parsed.data.action === "search_public_contacts") {
+    try {
+      const searchRes = await searchPublicBusinessContacts(parsed.data.query);
+      let auditPreview: {
+        score: number;
+        grade: string;
+        missing: string[];
+      } | null = null;
+
+      if (parsed.data.runAudit) {
+        const audit = await runLiveSiteGeoAudit(searchRes.websiteUrl).catch(() => null);
+        if (audit) {
+          const recs = localizeSiteRecommendations(audit, "zh");
+          auditPreview = {
+            score: audit.overallScore,
+            grade: audit.grade,
+            missing: recs.slice(0, 5).map((r) => r.title),
+          };
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        result: searchRes,
+        auditPreview,
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { ok: false, error: err instanceof Error ? err.message : "公开联系信息检索失败" },
+        { status: 400 }
+      );
+    }
+  }
+
+  // 2. Promote prospect into unified CRM (auto-discovering public emails when preferredEmail omitted)
   if (parsed.data.action === "promote_prospect") {
     let contactInfo: Awaited<ReturnType<typeof discoverPublicContactForDomain>>;
     try {
@@ -168,27 +233,35 @@ export async function POST(req: NextRequest) {
       )
       .get(`%${contactInfo.domain}%`, contactInfo.domain) as { id?: string } | undefined;
 
-    const primaryEmail = contactInfo.emails[0] || "";
+    const primaryEmail =
+      parsed.data.preferredEmail?.trim().toLowerCase() || contactInfo.emails[0] || "";
     const now = new Date().toISOString();
     const noteParts = [
       parsed.data.behaviorNote,
+      contactInfo.mailServerProvider ? `邮局：${contactInfo.mailServerProvider}` : "",
       contactInfo.emails.length > 0
-        ? `自动探测公开商务邮箱：${contactInfo.emails.join(", ")}`
-        : `未在首页检测到公开邮箱，联系页：${contactInfo.contactPageUrl}`,
+        ? `全网公开探测邮箱：${contactInfo.emails.slice(0, 4).join(", ")}`
+        : `未直接检出公开邮箱，联系页：${contactInfo.contactPageUrl}`,
     ].filter(Boolean);
     const mergedNote = noteParts.join(" | ").slice(0, 480);
+    const missingJson =
+      parsed.data.auditMissing && parsed.data.auditMissing.length > 0
+        ? JSON.stringify(parsed.data.auditMissing)
+        : "";
+    const sourceUrl = parsed.data.contactSourceUrl || contactInfo.contactPageUrl;
 
     let leadId = existingRow?.id || "";
     if (leadId) {
       const existing = getOutreachLeadById(leadId);
       if (existing) {
-        const nextEmail = existing.email || primaryEmail;
+        const nextEmail = parsed.data.preferredEmail?.trim().toLowerCase() || existing.email || primaryEmail;
         db.prepare(
           `UPDATE outreach_leads
-           SET email = CASE WHEN email = '' AND ? != '' THEN ? ELSE email END,
+           SET email = CASE WHEN ? != '' THEN ? ELSE email END,
                audit_score = COALESCE(?, audit_score),
                audit_grade = CASE WHEN ? != '' THEN ? ELSE audit_grade END,
-               source_url = CASE WHEN source_url = '' THEN ? ELSE source_url END,
+               audit_missing_json = CASE WHEN ? != '' THEN ? ELSE audit_missing_json END,
+               source_url = CASE WHEN ? != '' THEN ? ELSE source_url END,
                source_note = ?,
                updated_at = ?
            WHERE id = ?`
@@ -198,7 +271,10 @@ export async function POST(req: NextRequest) {
           parsed.data.auditScore ?? null,
           parsed.data.auditGrade || "",
           parsed.data.auditGrade || "",
-          contactInfo.contactPageUrl,
+          missingJson,
+          missingJson,
+          sourceUrl,
+          sourceUrl,
           mergedNote,
           now,
           leadId
@@ -218,6 +294,7 @@ export async function POST(req: NextRequest) {
          SET source = 'visitor_radar',
              audit_score = ?,
              audit_grade = ?,
+             audit_missing_json = CASE WHEN ? != '' THEN ? ELSE audit_missing_json END,
              status = 'audited',
              source_url = ?,
              source_note = ?,
@@ -226,7 +303,9 @@ export async function POST(req: NextRequest) {
       ).run(
         parsed.data.auditScore ?? null,
         parsed.data.auditGrade || "",
-        contactInfo.contactPageUrl,
+        missingJson,
+        missingJson,
+        sourceUrl,
         mergedNote,
         now,
         leadId
@@ -240,15 +319,49 @@ export async function POST(req: NextRequest) {
       lead,
       discoveredEmails: contactInfo.emails,
       contactPageUrl: contactInfo.contactPageUrl,
+      mailServerProvider: contactInfo.mailServerProvider,
       reportUrl,
-      message:
-        contactInfo.emails.length > 0
-          ? `已转入潜客库并自动探测到公开邮箱：${contactInfo.emails[0]}（可直接一键发送诊断邮件）`
-          : `已转入潜客库（该站未公开邮箱，已附联系页链接，可手动补充邮箱或通过联系页触达）`,
+      message: primaryEmail
+        ? `已转入潜客库并关联公开邮箱：${primaryEmail}（邮局：${contactInfo.mailServerProvider}），可立即定制发送针对性诊断邮件`
+        : `已转入潜客库（该站未检出明文邮箱，已保留联系页与全网快捷搜链）`,
     });
   }
 
-  // action === "send_followup"
+  // 3. Build editable targeted outreach email draft for admin composer
+  if (parsed.data.action === "draft_followup") {
+    const lead = getOutreachLeadById(parsed.data.leadId);
+    if (!lead) {
+      return NextResponse.json({ ok: false, error: "潜客线索不存在" }, { status: 404 });
+    }
+    const targetEmail = (parsed.data.email || lead.email || "").trim().toLowerCase();
+    const emailCfg = getOutreachEmailConfig();
+    const reportUrl = targetEmail
+      ? buildShareableAuditReportUrl(baseUrl, lead.id, targetEmail)
+      : "";
+    const draft = buildPersonalizedAuditEmail({
+      leadId: lead.id,
+      companyName: lead.companyName || lead.websiteUrl,
+      contactName: lead.contactName,
+      websiteUrl: lead.websiteUrl,
+      segment: lead.segment,
+      auditScore: lead.auditScore ?? 0,
+      auditGrade: lead.auditGrade || "C",
+      auditMissing: lead.auditMissing,
+      baseUrl,
+      senderBrand: emailCfg.fromName || "WorkAgent GEO",
+      locale: parsed.data.locale,
+      reportUrl,
+    });
+    return NextResponse.json({
+      ok: true,
+      email: targetEmail,
+      subject: draft.subject,
+      body: draft.body,
+      reportUrl,
+    });
+  }
+
+  // 4. action === "send_followup" (supports both 1-click default and custom targeted subject/body)
   const lead = getOutreachLeadById(parsed.data.leadId);
   if (!lead) {
     return NextResponse.json({ ok: false, error: "潜客线索不存在" }, { status: 404 });
@@ -256,14 +369,14 @@ export async function POST(req: NextRequest) {
   const targetEmail = (parsed.data.email || lead.email || "").trim().toLowerCase();
   if (!targetEmail) {
     return NextResponse.json(
-      { ok: false, error: "该潜客暂无联系邮箱，请先在列表中填写或探测邮箱后再发送" },
+      { ok: false, error: "该潜客暂无联系邮箱，请先通过「全网公开查邮箱」检索或手动填写" },
       { status: 400 }
     );
   }
 
   const emailCfg = getOutreachEmailConfig();
   const reportUrl = buildShareableAuditReportUrl(baseUrl, lead.id, targetEmail);
-  const draft = buildPersonalizedAuditEmail({
+  const autoDraft = buildPersonalizedAuditEmail({
     leadId: lead.id,
     companyName: lead.companyName || lead.websiteUrl,
     contactName: lead.contactName,
@@ -278,15 +391,16 @@ export async function POST(req: NextRequest) {
     reportUrl,
   });
 
+  const finalSubject = parsed.data.subject?.trim() || autoDraft.subject;
+  const finalBody = parsed.data.body?.trim() || autoDraft.body;
   const consentEvidence =
     lead.consentEvidence?.trim() ||
     `admin-1click-followup:${actor.email}:${new Date().toISOString()}`;
 
-  // Update email + fresh diagnosis draft + explicit operator confirmation on the lead
   const updated = updateOutreachLead(lead.id, lead.userId, {
     email: targetEmail,
-    emailSubject: draft.subject,
-    emailBody: draft.body,
+    emailSubject: finalSubject,
+    emailBody: finalBody,
     consentStatus: "opted_in",
     consentEvidence,
     sourceUrl: lead.sourceUrl || lead.websiteUrl,
@@ -295,7 +409,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "更新潜客草稿失败" }, { status: 500 });
   }
 
-  // Record explicit administrator approval hash before sending
   const approved = approveOutreachLead(updated.id, updated.userId, {
     email: updated.email,
     emailSubject: updated.emailSubject,
@@ -328,7 +441,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     messageId: sendRes.messageId,
     reportUrl,
-    message: `已成功向 ${targetEmail} 发送专属诊断报告邮件（附 PDF 报告链接）`,
+    message: `已成功向 ${targetEmail} 发送针对性诊断邮件（含专属 PDF 报告链接）`,
   });
 }
 

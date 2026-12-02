@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
+  CheckCircle2,
   Clock,
   Copy,
   Download,
@@ -11,6 +13,7 @@ import {
   Globe2,
   Loader2,
   Mail,
+  Monitor,
   MousePointerClick,
   Radar,
   RefreshCw,
@@ -18,9 +21,10 @@ import {
   Search,
   Send,
   Smartphone,
-  Monitor,
+  Sparkles,
   Trash2,
   UserPlus,
+  X,
 } from "lucide-react";
 
 interface AdminLeadRow {
@@ -87,6 +91,35 @@ interface VisitorStats {
   withEmailCount: number;
 }
 
+interface DiscoveredEmailItem {
+  email: string;
+  roleLabel: string;
+  sourceType: string;
+  sourceLabel: string;
+  sourceUrl: string;
+  confidence: "high" | "medium";
+}
+
+interface PublicSearchResponse {
+  result: {
+    query: string;
+    companyName: string;
+    domain: string;
+    websiteUrl: string;
+    contactPageUrl: string;
+    mailServerProvider: string;
+    hasValidMx: boolean;
+    contacts: DiscoveredEmailItem[];
+    sourcesChecked: string[];
+    quickSearchLinks: Array<{ label: string; url: string }>;
+  };
+  auditPreview: {
+    score: number;
+    grade: string;
+    missing: string[];
+  } | null;
+}
+
 interface Props {
   onNotify: (msg: string, type?: "success" | "error") => void;
 }
@@ -112,7 +145,8 @@ function formatDwell(sec: number): string {
 }
 
 export function AdminLeadsPanel({ onNotify }: Props) {
-  const [subTab, setSubTab] = useState<"radar" | "crm">("radar");
+  const [subTab, setSubTab] = useState<"radar" | "search" | "crm">("radar");
+  const [mounted, setMounted] = useState(false);
   const [leads, setLeads] = useState<AdminLeadRow[]>([]);
   const [sessions, setSessions] = useState<VisitorSessionRow[]>([]);
   const [stats, setStats] = useState<VisitorStats>({
@@ -129,6 +163,28 @@ export function AdminLeadsPanel({ onNotify }: Props) {
   const [draftStatus, setDraftStatus] = useState<Record<string, string>>({});
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+
+  // Public Web Contact Search State
+  const [contactQuery, setContactQuery] = useState("");
+  const [searchingContacts, setSearchingContacts] = useState(false);
+  const [searchResult, setSearchResult] = useState<PublicSearchResponse | null>(null);
+
+  // Targeted Outreach Email Composer Modal State
+  const [composer, setComposer] = useState<{
+    leadId: string;
+    companyName: string;
+    websiteUrl: string;
+    email: string;
+    subject: string;
+    body: string;
+    reportUrl: string;
+    locale: "zh" | "en";
+    sending: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -167,6 +223,157 @@ export function AdminLeadsPanel({ onNotify }: Props) {
     void load();
   }, [load]);
 
+  const runPublicContactSearch = async (queryInput: string) => {
+    const clean = queryInput.trim();
+    if (!clean) {
+      onNotify("请输入公司名称或官网域名（例如 abearglobal.com 或 PingCAP）", "error");
+      return;
+    }
+    setContactQuery(clean);
+    setSubTab("search");
+    setSearchingContacts(true);
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "search_public_contacts",
+          query: clean,
+          runAudit: true,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "公开邮箱搜索失败");
+      setSearchResult({
+        result: json.result,
+        auditPreview: json.auditPreview || null,
+      });
+      const count = json.result?.contacts?.length || 0;
+      onNotify(
+        count > 0
+          ? `已从公开信息中检出 ${count} 个企业邮箱（邮局：${json.result.mailServerProvider}）`
+          : `该官网暂未公开明文邮箱，已整理联系页与快捷全网搜索入口`
+      );
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "公开邮箱搜索失败", "error");
+    } finally {
+      setSearchingContacts(false);
+    }
+  };
+
+  const openTargetedComposer = async (
+    leadId: string,
+    companyName: string,
+    websiteUrl: string,
+    email: string,
+    locale: "zh" | "en" = "zh"
+  ) => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      onNotify("请先填写或探测目标联系邮箱后再定制发送", "error");
+      return;
+    }
+    setBusyKey(`draft:${leadId}`);
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "draft_followup",
+          leadId,
+          email: cleanEmail,
+          locale,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "生成邮件草稿失败");
+      setComposer({
+        leadId,
+        companyName,
+        websiteUrl,
+        email: cleanEmail,
+        subject: json.subject || "",
+        body: json.body || "",
+        reportUrl: json.reportUrl || "",
+        locale,
+        sending: false,
+      });
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "生成邮件草稿失败", "error");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleConfirmSendComposer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!composer) return;
+    setComposer({ ...composer, sending: true });
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "send_followup",
+          leadId: composer.leadId,
+          email: composer.email.trim(),
+          subject: composer.subject.trim(),
+          body: composer.body.trim(),
+          locale: composer.locale,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "发送失败");
+      onNotify(json.message || "针对性诊断邮件已发出！");
+      setComposer(null);
+      await load();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "发送失败", "error");
+      setComposer((prev) => (prev ? { ...prev, sending: false } : null));
+    }
+  };
+
+  const handlePromoteFromSearch = async (selectedEmail?: string, sourceUrl?: string, openComposerAfter = false) => {
+    if (!searchResult) return;
+    const key = `search-promote:${selectedEmail || "noemail"}`;
+    setBusyKey(key);
+    try {
+      const res = await fetch("/api/admin/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "promote_prospect",
+          websiteUrl: searchResult.result.websiteUrl,
+          companyName: searchResult.result.companyName,
+          preferredEmail: selectedEmail || "",
+          auditScore: searchResult.auditPreview?.score ?? null,
+          auditGrade: searchResult.auditPreview?.grade || "",
+          auditMissing: searchResult.auditPreview?.missing || [],
+          contactSourceUrl: sourceUrl || searchResult.result.contactPageUrl,
+          behaviorNote: `全网公开检索入库（来源：${sourceUrl || searchResult.result.websiteUrl}）`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "入库失败");
+      onNotify(json.message || "已收录至统一潜客 CRM");
+      await load();
+      if (openComposerAfter && json.lead?.id && (selectedEmail || json.lead?.email)) {
+        await openTargetedComposer(
+          json.lead.id,
+          json.lead.companyName || searchResult.result.companyName,
+          json.lead.websiteUrl || searchResult.result.websiteUrl,
+          selectedEmail || json.lead.email
+        );
+      } else {
+        setSubTab("crm");
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "入库失败", "error");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handlePromoteProspect = async (session: VisitorSessionRow, audited: VisitorAuditedDomain) => {
     const key = `promote:${session.sessionId}:${audited.domain}`;
     setBusyKey(key);
@@ -203,42 +410,6 @@ export function AdminLeadsPanel({ onNotify }: Props) {
       setSubTab("crm");
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "转入潜客库失败", "error");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const handleOneClickFollowup = async (lead: AdminLeadRow) => {
-    const email = (draftEmail[lead.id] ?? lead.email ?? "").trim();
-    if (!email) {
-      onNotify("请先填写该潜客的联系邮箱，或点击「一键探测邮箱」后再发送", "error");
-      return;
-    }
-    if (
-      !confirm(
-        `确认立即通过官方邮件通道向 ${email} 发送《${lead.companyName || lead.websiteUrl} 专属 AI 诊断报告（含 PDF 链接）》吗？`
-      )
-    ) {
-      return;
-    }
-    setBusyKey(`send:${lead.id}`);
-    try {
-      const res = await fetch("/api/admin/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "send_followup",
-          leadId: lead.id,
-          email,
-          locale: "zh",
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.ok) throw new Error(json.error || "发送跟进邮件失败");
-      onNotify(json.message || "诊断跟进邮件已发出");
-      await load();
-    } catch (err) {
-      onNotify(err instanceof Error ? err.message : "发送跟进邮件失败", "error");
     } finally {
       setBusyKey(null);
     }
@@ -341,8 +512,146 @@ export function AdminLeadsPanel({ onNotify }: Props) {
       .filter(Boolean)
   );
 
+  const composerModal =
+    composer && mounted
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="定制针对性诊断跟进邮件"
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !composer.sending) setComposer(null);
+            }}
+          >
+            <form
+              onSubmit={handleConfirmSendComposer}
+              className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    定制针对性诊断邮件 · {composer.companyName}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    可自由微调开场白与痛点，点击下方按钮立即通过 Resend 官方通道发出（附专属 PDF 报告链接）
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={composer.sending}
+                  onClick={() => setComposer(null)}
+                  className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="space-y-4 p-6">
+                <div className="grid gap-3 sm:grid-cols-12">
+                  <div className="sm:col-span-9">
+                    <label className="mb-1 block text-xs font-bold text-slate-700">收件邮箱</label>
+                    <input
+                      type="email"
+                      required
+                      value={composer.email}
+                      onChange={(e) => setComposer({ ...composer, email: e.target.value })}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2 font-mono text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-xs font-bold text-slate-700">语言模板</label>
+                    <select
+                      value={composer.locale}
+                      onChange={(e) => {
+                        const nextLoc = e.target.value as "zh" | "en";
+                        void openTargetedComposer(
+                          composer.leadId,
+                          composer.companyName,
+                          composer.websiteUrl,
+                          composer.email,
+                          nextLoc
+                        );
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold"
+                    >
+                      <option value="zh">中文模板</option>
+                      <option value="en">English</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">邮件主题</label>
+                  <input
+                    required
+                    value={composer.subject}
+                    onChange={(e) => setComposer({ ...composer, subject: e.target.value })}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs font-semibold outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-700">针对性邮件正文（已嵌入 PDF 诊断书链接）</label>
+                    {composer.reportUrl && (
+                      <a
+                        href={composer.reportUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:underline"
+                      >
+                        预览对方将收到的 PDF 报告 <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                  <textarea
+                    required
+                    rows={12}
+                    value={composer.body}
+                    onChange={(e) => setComposer({ ...composer, body: e.target.value })}
+                    className="w-full rounded-xl border border-slate-300 bg-slate-50/40 p-3.5 font-mono text-xs leading-relaxed outline-none focus:border-indigo-500 focus:bg-white"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                  <span className="text-[11px] text-slate-500">
+                    发信自动附带退订链接并遵守每日安全限额
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={composer.sending}
+                      onClick={() => setComposer(null)}
+                      className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={composer.sending || !emailProviderReady}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {composer.sending ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
+                      确认并立即发送邮件
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <div className="space-y-4">
+      {composerModal}
+
       {/* Top KPI Strip */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
@@ -392,14 +701,14 @@ export function AdminLeadsPanel({ onNotify }: Props) {
               {emailProviderReady ? "一键发信通道已就绪" : "请先配置发信 API"}
             </span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">支持自动探测公开邮箱 + 一键触发跟进</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">支持全网公开找邮箱 + 定制针对性发信</div>
         </div>
       </div>
 
       {/* Main Unified Follow-Up Workspace */}
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
+          <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-bold">
             <button
               type="button"
               onClick={() => setSubTab("radar")}
@@ -410,7 +719,19 @@ export function AdminLeadsPanel({ onNotify }: Props) {
               }`}
             >
               <Radar className="h-3.5 w-3.5" />
-              体检访客行为雷达（{sessions.length}）
+              体检访客雷达（{sessions.length}）
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab("search")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
+                subTab === "search"
+                  ? "bg-emerald-600 text-white shadow-2xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" />
+              全网公开查公司邮箱
             </button>
             <button
               type="button"
@@ -477,7 +798,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
         {subTab === "radar" && (
           <div className="mt-4 space-y-3">
             <p className="text-xs text-slate-500">
-              实时追踪每一位公开体验访客的<strong>体检官网与分数、访问来源、有效停留时长与点击轨迹</strong>。对高意向未留邮企业，可点击右侧<strong>「一键转入潜客并探测公开邮箱」</strong>统一跟进。
+              实时追踪每一位公开体验访客的<strong>体检官网与分数、访问来源、有效停留时长与点击轨迹</strong>。对高意向未留邮企业，可一键深挖公开邮箱或直接入库跟进。
             </p>
 
             {loading && sessions.length === 0 ? (
@@ -559,7 +880,6 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                           )}
                         </div>
 
-                        {/* Audited Domains */}
                         {s.auditedDomains.length > 0 && (
                           <div className="flex flex-wrap items-center gap-2 pt-1">
                             <span className="text-[11px] font-semibold text-slate-500">
@@ -592,7 +912,6 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                           </div>
                         )}
 
-                        {/* Click Timeline */}
                         {s.clicks.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1.5 pt-1">
                             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
@@ -617,25 +936,33 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                           {new Date(s.updatedAt).toLocaleString("zh-CN")}
                         </span>
                         {primaryAudit && (
-                          <button
-                            type="button"
-                            disabled={busyKey === promoteKey}
-                            onClick={() => void handlePromoteProspect(s, primaryAudit)}
-                            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs transition disabled:opacity-50 ${
-                              alreadyInCrm
-                                ? "border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"
-                                : "bg-indigo-600 text-white hover:bg-indigo-700"
-                            }`}
-                          >
-                            {busyKey === promoteKey ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <UserPlus className="h-3.5 w-3.5" />
-                            )}
-                            {alreadyInCrm
-                              ? "更新潜客并重新探测邮箱"
-                              : "一键转入潜客 + 探测公开邮箱"}
-                          </button>
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void runPublicContactSearch(primaryAudit.domain)}
+                              className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                            >
+                              <Search className="h-3.5 w-3.5" />
+                              深搜公开邮箱
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyKey === promoteKey}
+                              onClick={() => void handlePromoteProspect(s, primaryAudit)}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold shadow-2xs transition disabled:opacity-50 ${
+                                alreadyInCrm
+                                  ? "border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"
+                                  : "bg-indigo-600 text-white hover:bg-indigo-700"
+                              }`}
+                            >
+                              {busyKey === promoteKey ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <UserPlus className="h-3.5 w-3.5" />
+                              )}
+                              {alreadyInCrm ? "更新潜客" : "一键入库"}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -646,11 +973,207 @@ export function AdminLeadsPanel({ onNotify }: Props) {
           </div>
         )}
 
-        {/* SUB-TAB 2: UNIFIED PROSPECT CRM */}
+        {/* SUB-TAB 2: MULTI-SOURCE PUBLIC COMPANY EMAIL SEARCH */}
+        {subTab === "search" && (
+          <div className="mt-4 space-y-5">
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <Sparkles className="h-4 w-4 text-emerald-600" />
+                全网公开商务邮箱检索 + 实时 GEO 体检 + 针对性发信
+              </div>
+              <p className="mt-1 text-xs text-slate-600">
+                输入任意目标公司名或官网域名，系统自动多源检索其<strong>官网联系/关于/隐私/条款页、/llms.txt、security.txt、GitHub 官方组织公开资料与 DNS 企业邮局 MX 记录</strong>，同步跑出最新 AI 体检得分，挑中邮箱即可直接打开针对性邮件发送窗口。
+              </p>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void runPublicContactSearch(contactQuery);
+                }}
+                className="mt-3 flex flex-col gap-2 sm:flex-row"
+              >
+                <input
+                  value={contactQuery}
+                  onChange={(e) => setContactQuery(e.target.value)}
+                  placeholder="输入公司名或官网域名（例如 abearglobal.com、PingCAP、shoplazza.com）"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs outline-none focus:border-emerald-600"
+                />
+                <button
+                  type="submit"
+                  disabled={searchingContacts}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {searchingContacts ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Search className="h-4 w-4" />
+                  )}
+                  开始全网检索公开邮箱
+                </button>
+              </form>
+            </div>
+
+            {searchResult && (
+              <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-black text-slate-900">
+                        {searchResult.result.companyName}
+                      </h3>
+                      <a
+                        href={searchResult.result.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-xs text-indigo-700 underline"
+                      >
+                        {searchResult.result.domain}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                      {searchResult.auditPreview && (
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-extrabold ${
+                            searchResult.auditPreview.score < 60
+                              ? "bg-rose-100 text-rose-700"
+                              : searchResult.auditPreview.score < 85
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-emerald-100 text-emerald-700"
+                          }`}
+                        >
+                          实时体检 {searchResult.auditPreview.score}/100 ({searchResult.auditPreview.grade})
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1">
+                        <CheckCircle2
+                          className={`h-3.5 w-3.5 ${
+                            searchResult.result.hasValidMx ? "text-emerald-600" : "text-amber-500"
+                          }`}
+                        />
+                        企业邮局 MX：<strong>{searchResult.result.mailServerProvider}</strong>
+                      </span>
+                      <span>
+                        已核查来源：{searchResult.result.sourcesChecked.slice(0, 5).join(" · ")}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busyKey === "search-promote:noemail"}
+                    onClick={() => void handlePromoteFromSearch(undefined, searchResult.result.contactPageUrl, false)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    仅收录到潜客库
+                  </button>
+                </div>
+
+                {searchResult.result.contacts.length > 0 ? (
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-bold text-slate-800">
+                      共检出 {searchResult.result.contacts.length} 个公开商务邮箱（点击右侧直接定制针对性诊断邮件）：
+                    </div>
+                    {searchResult.result.contacts.map((c) => (
+                      <div
+                        key={c.email}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-extrabold text-slate-900">
+                              {c.email}
+                            </span>
+                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-800">
+                              {c.roleLabel}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                c.confidence === "high"
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-slate-200 text-slate-700"
+                              }`}
+                            >
+                              {c.confidence === "high" ? "同域名官方邮箱" : "关联公开邮箱"}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            来源：{c.sourceLabel} ·{" "}
+                            <a
+                              href={c.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-indigo-600 underline"
+                            >
+                              查看出处 ↗
+                            </a>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyKey === `search-promote:${c.email}`}
+                            onClick={() => void handlePromoteFromSearch(c.email, c.sourceUrl, true)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {busyKey === `search-promote:${c.email}` ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Send className="h-3.5 w-3.5" />
+                            )}
+                            收录并定制针对性发信
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 text-xs text-amber-950">
+                    <div className="font-bold">
+                      该企业官网及公开组织页未直接展示明文邮箱（常见于仅用在线表单或隐藏邮箱的站点）
+                    </div>
+                    <p className="mt-1 text-amber-900">
+                      你可以使用下方一键公开检索入口在搜索引擎/LinkedIn 定位市场或增长负责人邮箱，或者点右上角「收录到潜客库」后在 CRM 中填入邮箱一键发信：
+                    </p>
+                  </div>
+                )}
+
+                {/* Quick External Public Search Links */}
+                <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                  <span className="text-[11px] font-semibold text-slate-500">补充全网检索入口：</span>
+                  {searchResult.result.quickSearchLinks.map((lnk) => (
+                    <a
+                      key={lnk.label}
+                      href={lnk.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                    >
+                      {lnk.label}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ))}
+                  <a
+                    href={searchResult.result.contactPageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
+                  >
+                    打开官网联系页
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* SUB-TAB 3: UNIFIED PROSPECT CRM */}
         {subTab === "crm" && (
           <div className="mt-4 space-y-3">
             <p className="text-xs text-slate-500">
-              统一管理主动留资客户与从访客雷达转入的潜在企业：可直接补充/核对联系邮箱，<strong>一键触发发送带专属 PDF 诊断书的跟进邮件</strong>，或一键复制定制话术用于微信/官网表单触达。
+              统一管理主动留资客户与全网检索/访客雷达转入的潜在企业：可直接补充邮箱、点<strong>「深搜公开邮箱」</strong>或点<strong>「定制并发送邮件」</strong>打开完整编辑窗针对性发送。
             </p>
 
             {loading && leads.length === 0 ? (
@@ -688,7 +1211,7 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                         {l.source === "inbound_audit"
                           ? "主动留邮"
                           : l.source === "visitor_radar"
-                            ? "访客雷达转入"
+                            ? "雷达/检索入库"
                             : l.source || "手工录入"}
                       </span>
                       {l.lastSentAt && (
@@ -707,28 +1230,44 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                     </span>
                   </div>
 
-                  {/* Row 2: Editable Email + 1-Click Outreach Actions */}
+                  {/* Row 2: Editable Email + Deep Search + Targeted Composer */}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <input
                       type="email"
                       value={draftEmail[l.id] ?? ""}
                       onChange={(e) => setDraftEmail({ ...draftEmail, [l.id]: e.target.value })}
-                      placeholder="填写或确认联系邮箱（如 contact@company.com）"
+                      placeholder="填写或通过右侧按钮深搜联系邮箱（如 contact@company.com）"
                       className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs outline-none focus:border-indigo-500"
                     />
+                    {l.websiteUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void runPublicContactSearch(l.websiteUrl)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-emerald-400 hover:text-emerald-700"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        搜公开邮箱
+                      </button>
+                    )}
                     <button
                       type="button"
-                      disabled={busyKey === `send:${l.id}` || !emailProviderReady}
-                      onClick={() => void handleOneClickFollowup(l)}
+                      disabled={busyKey === `draft:${l.id}` || !emailProviderReady}
+                      onClick={() =>
+                        void openTargetedComposer(
+                          l.id,
+                          l.companyName || l.websiteUrl,
+                          l.websiteUrl,
+                          draftEmail[l.id] ?? l.email ?? ""
+                        )
+                      }
                       className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-emerald-700 disabled:opacity-50"
-                      title={emailProviderReady ? "通过 Resend 立即发送定制诊断报告邮件" : "请先配置发信 API"}
                     >
-                      {busyKey === `send:${l.id}` ? (
+                      {busyKey === `draft:${l.id}` ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
                         <Send className="h-3.5 w-3.5" />
                       )}
-                      一键发送诊断邮件
+                      定制并发送邮件
                     </button>
                     <button
                       type="button"
@@ -747,16 +1286,6 @@ export function AdminLeadsPanel({ onNotify }: Props) {
                       >
                         <FileText className="h-3.5 w-3.5" />
                         PDF 诊断书
-                      </a>
-                    )}
-                    {l.sourceUrl && l.sourceUrl !== l.websiteUrl && (
-                      <a
-                        href={l.sourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:text-indigo-700"
-                      >
-                        联系页 <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
                   </div>

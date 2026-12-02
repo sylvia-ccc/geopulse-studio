@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Check, CheckCircle2, Copy, Loader2, Lock, QrCode, ShieldCheck, X } from "lucide-react";
 import type {
   ChinaPayMethod,
@@ -67,6 +68,7 @@ export function ChinaPayCheckoutButton({
 }: Props) {
   const [config, setConfig] = useState<ChinaPayPublicConfig | null>(null);
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [sku, setSku] = useState<ChinaPaySku>(defaultSku);
   const [method, setMethod] = useState<ChinaPayMethod>("wechat");
   const [buyerEmail, setBuyerEmail] = useState(defaultEmail);
@@ -79,6 +81,7 @@ export function ChinaPayCheckoutButton({
   const [copiedAmount, setCopiedAmount] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     let active = true;
     fetch("/api/billing/china/config")
       .then((r) => (r.ok ? r.json() : null))
@@ -95,6 +98,21 @@ export function ChinaPayCheckoutButton({
       active = false;
     };
   }, []);
+
+  // Lock background scroll and allow Escape to close when modal is open
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
 
   if (!config?.enabled) {
     return null;
@@ -132,6 +150,339 @@ export function ChinaPayCheckoutButton({
     }
   };
 
+  const modalNode =
+    open && mounted
+      ? createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="微信与支付宝官方收银台"
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs sm:p-6"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOpen(false);
+            }}
+          >
+            <div className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl">
+              {/* Branded Top Bar */}
+              <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 sm:px-7">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 sm:text-lg">
+                    让客户问 AI 时，优先推荐你的品牌
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {config.payeeDisplayName} · 扫码后 5 分钟内开通生效
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="关闭收银台"
+                  className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Clear 3-Step Payment Path Strip */}
+              {!submittedCode && (
+                <div className="grid grid-cols-3 gap-2 border-b border-slate-100 bg-slate-50/80 px-6 py-2.5 text-center text-[11px] font-bold text-slate-600 sm:px-7">
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] text-white">
+                      1
+                    </span>
+                    <span className="truncate">选择目标方案</span>
+                  </div>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] text-white ${
+                        isWechat ? "bg-[#07C160]" : "bg-[#1677FF]"
+                      }`}
+                    >
+                      2
+                    </span>
+                    <span className="truncate">扫码输入 ¥{activeOption.priceCny}</span>
+                  </div>
+                  <div className="flex items-center justify-center gap-1.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[10px] text-white">
+                      3
+                    </span>
+                    <span className="truncate">填凭证即刻开通</span>
+                  </div>
+                </div>
+              )}
+
+              {submittedCode ? (
+                <div className="p-8 text-center sm:p-10">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                    <CheckCircle2 className="h-7 w-7" />
+                  </div>
+                  <h4 className="mt-4 text-lg font-extrabold text-slate-900">
+                    已收到你的付款凭证，正在加急核销开通
+                  </h4>
+                  <div className="mx-auto mt-3 inline-block rounded-xl border border-slate-200 bg-slate-50 px-5 py-2 font-mono text-base font-black text-slate-900">
+                    订单号：{submittedCode}
+                  </div>
+                  <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-slate-600">
+                    核对到账后将自动开通至邮箱 <strong>{buyerEmail}</strong>（未注册将自动生成专属激活码并发送至邮箱）。
+                  </p>
+                  {config.contactHint && (
+                    <p className="mt-2 text-xs text-slate-500">
+                      加急核销或技术对接联系：{config.contactHint}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="mt-6 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+                  >
+                    完成并返回
+                  </button>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSubmit}
+                  className="grid gap-6 p-6 md:grid-cols-12 sm:p-7"
+                >
+                  {/* Left Column: Outcome Selection + Minimal Form */}
+                  <div className="space-y-5 md:col-span-7">
+                    <div>
+                      <div className="mb-2.5 text-xs font-extrabold text-slate-800">
+                        第一步：选择你的目标方案
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        {OUTCOME_OPTIONS.map((opt) => {
+                          const active = opt.sku === sku;
+                          return (
+                            <button
+                              key={opt.sku}
+                              type="button"
+                              onClick={() => setSku(opt.sku)}
+                              className={`relative flex flex-col items-start rounded-2xl border p-3.5 text-left transition ${
+                                active
+                                  ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                                  : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
+                              }`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-1">
+                                <span className="text-xs font-bold">{opt.title}</span>
+                                {opt.badge && (
+                                  <span
+                                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                      active
+                                        ? "bg-emerald-400 text-slate-950"
+                                        : "bg-emerald-50 text-emerald-700"
+                                    }`}
+                                  >
+                                    {opt.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1.5 flex items-baseline gap-1">
+                                <span className="text-xl font-black">¥{opt.priceCny}</span>
+                                <span
+                                  className={`text-[10px] ${active ? "text-slate-300" : "text-slate-400"}`}
+                                >
+                                  {opt.unit}
+                                </span>
+                              </div>
+                              <p
+                                className={`mt-1 text-[11px] leading-snug ${
+                                  active ? "text-slate-300" : "text-slate-500"
+                                }`}
+                              >
+                                {opt.painPoint}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 border-t border-slate-100 pt-4">
+                      <div className="text-xs font-extrabold text-slate-800">
+                        第三步：扫码付款后填写凭证（自动关联开通）
+                      </div>
+                      <input
+                        type="email"
+                        required
+                        value={buyerEmail}
+                        onChange={(e) => setBuyerEmail(e.target.value)}
+                        placeholder="接收开通通知的账号邮箱（必填）"
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs outline-none focus:border-slate-900 focus:bg-white"
+                      />
+                      <input
+                        required
+                        value={tradeNoLast4}
+                        onChange={(e) => setTradeNoLast4(e.target.value)}
+                        placeholder="付款账单后 4 位 或 微信/支付宝昵称（必填）"
+                        className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs outline-none focus:border-slate-900 focus:bg-white"
+                      />
+                      {showNote ? (
+                        <input
+                          value={payerNote}
+                          onChange={(e) => setPayerNote(e.target.value)}
+                          placeholder="选填：您的公司官网域名或特殊要求"
+                          className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2 text-xs outline-none focus:border-slate-900 focus:bg-white"
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowNote(true)}
+                          className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                        >
+                          + 添加官网域名或备注（选填）
+                        </button>
+                      )}
+                    </div>
+
+                    {error && (
+                      <p role="alert" className="text-xs font-semibold text-rose-700">
+                        {error}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
+                    >
+                      {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      我已完成扫码付款 · 立即提交开通
+                    </button>
+                  </div>
+
+                  {/* Right Column: Framed Professional Cashier QR Card */}
+                  <div className="flex flex-col justify-between md:col-span-5">
+                    <div
+                      className={`overflow-hidden rounded-2xl border shadow-sm ${
+                        isWechat
+                          ? "border-emerald-200 bg-emerald-50/40"
+                          : "border-sky-200 bg-sky-50/40"
+                      }`}
+                    >
+                      {/* Official Branded Strip */}
+                      <div
+                        className={`flex items-center justify-between px-4 py-3 text-white ${
+                          isWechat ? "bg-[#07C160]" : "bg-[#1677FF]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide">
+                          <ShieldCheck className="h-4 w-4" />
+                          {isWechat ? "微信支付 · 官方直收" : "支付宝 · 官方直收"}
+                        </div>
+                        <span className="font-mono text-base font-black">
+                          ¥{activeOption.priceCny}
+                        </span>
+                      </div>
+
+                      {/* Method Switch Pills */}
+                      {config.wechatQrAvailable && config.alipayQrAvailable && (
+                        <div className="flex gap-1.5 px-4 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => setMethod("wechat")}
+                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
+                              isWechat
+                                ? "bg-white text-[#07C160] shadow-2xs ring-1 ring-emerald-200"
+                                : "text-slate-500 hover:text-slate-800"
+                            }`}
+                          >
+                            微信扫码
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMethod("alipay")}
+                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
+                              !isWechat
+                                ? "bg-white text-[#1677FF] shadow-2xs ring-1 ring-sky-200"
+                                : "text-slate-500 hover:text-slate-800"
+                            }`}
+                          >
+                            支付宝扫码
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Viewfinder-Framed QR Container */}
+                      <div className="px-4 py-4">
+                        <div className="mb-2 text-center text-[11px] font-bold text-slate-600">
+                          第二步：打开{isWechat ? "微信" : "支付宝"}扫一扫
+                        </div>
+                        <div className="relative mx-auto flex aspect-square w-52 items-center justify-center rounded-2xl bg-white p-3 shadow-xs ring-1 ring-slate-200/80">
+                          <span
+                            className={`pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 rounded-tl-md border-l-2 border-t-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          <span
+                            className={`pointer-events-none absolute right-2 top-2 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          <span
+                            className={`pointer-events-none absolute bottom-2 left-2 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          <span
+                            className={`pointer-events-none absolute bottom-2 right-2 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={`/api/billing/china/qr?method=${method}`}
+                            alt={isWechat ? "微信官方收款码" : "支付宝官方收款码"}
+                            className="h-full w-full rounded-lg object-contain"
+                          />
+                        </div>
+
+                        <div className="mt-3 space-y-2 text-center">
+                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900">
+                            <span>扫码后请手动输入金额：¥{activeOption.priceCny}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(String(activeOption.priceCny)).catch(() => {});
+                                setCopiedAmount(true);
+                                setTimeout(() => setCopiedAmount(false), 1800);
+                              }}
+                              className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                              title="复制金额"
+                            >
+                              {copiedAmount ? (
+                                <>
+                                  <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                  已复制
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-2.5 w-2.5" />
+                                  复制
+                                </>
+                              )}
+                            </button>
+                          </div>
+                          <p className="text-[11px] leading-relaxed text-slate-500">
+                            付款备注建议填您的邮箱 · 付款后在左侧提交凭证
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-center gap-1.5 border-t border-slate-200/70 bg-white/80 px-3 py-2 text-[10px] font-medium text-slate-500">
+                        <Lock className="h-3 w-3 text-slate-400" />
+                        收款通道加密保护 · {config.contactHint || "支持人工极速核销"}
+                      </div>
+                    </div>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
   return (
     <>
       <button
@@ -151,298 +502,7 @@ export function ChinaPayCheckoutButton({
         {label}
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl">
-            {/* Branded Top Bar */}
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <div>
-                <h3 className="text-base font-extrabold text-slate-900">
-                  让客户问 AI 时，优先推荐你的品牌
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {config.payeeDisplayName} · 扫码后 5 分钟内开通生效
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="关闭收银台"
-                className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {submittedCode ? (
-              <div className="p-8 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                  <CheckCircle2 className="h-7 w-7" />
-                </div>
-                <h4 className="mt-4 text-lg font-extrabold text-slate-900">
-                  已收到你的付款凭证，正在加急核销开通
-                </h4>
-                <div className="mx-auto mt-3 inline-block rounded-xl border border-slate-200 bg-slate-50 px-5 py-2 font-mono text-base font-black text-slate-900">
-                  订单号：{submittedCode}
-                </div>
-                <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-slate-600">
-                  核对到账后将自动开通至邮箱 <strong>{buyerEmail}</strong>（未注册将自动生成专属激活码并发送至邮箱）。
-                </p>
-                {config.contactHint && (
-                  <p className="mt-2 text-xs text-slate-500">
-                    加急核销或技术对接联系：{config.contactHint}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="mt-6 rounded-xl bg-slate-900 px-6 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
-                >
-                  完成并返回
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="grid gap-6 p-6 md:grid-cols-12">
-                {/* Left Column: Outcome Selection + Minimal Form */}
-                <div className="space-y-4 md:col-span-7">
-                  <div>
-                    <div className="mb-2 text-xs font-bold text-slate-700">
-                      1. 选择你的目标方案
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {OUTCOME_OPTIONS.map((opt) => {
-                        const active = opt.sku === sku;
-                        return (
-                          <button
-                            key={opt.sku}
-                            type="button"
-                            onClick={() => setSku(opt.sku)}
-                            className={`relative flex flex-col items-start rounded-2xl border p-3 text-left transition ${
-                              active
-                                ? "border-slate-900 bg-slate-900 text-white shadow-sm"
-                                : "border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50"
-                            }`}
-                          >
-                            <div className="flex w-full items-center justify-between gap-1">
-                              <span className="text-xs font-bold">{opt.title}</span>
-                              {opt.badge && (
-                                <span
-                                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                                    active
-                                      ? "bg-emerald-400 text-slate-950"
-                                      : "bg-emerald-50 text-emerald-700"
-                                  }`}
-                                >
-                                  {opt.badge}
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-1.5 flex items-baseline gap-1">
-                              <span className="text-lg font-black">¥{opt.priceCny}</span>
-                              <span
-                                className={`text-[10px] ${active ? "text-slate-300" : "text-slate-400"}`}
-                              >
-                                {opt.unit}
-                              </span>
-                            </div>
-                            <p
-                              className={`mt-1 text-[11px] leading-snug ${
-                                active ? "text-slate-300" : "text-slate-500"
-                              }`}
-                            >
-                              {opt.painPoint}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 border-t border-slate-100 pt-4">
-                    <div className="text-xs font-bold text-slate-700">
-                      2. 扫码付款后填写凭证（用于自动开通）
-                    </div>
-                    <input
-                      type="email"
-                      required
-                      value={buyerEmail}
-                      onChange={(e) => setBuyerEmail(e.target.value)}
-                      placeholder="接收开通通知的账号邮箱（必填）"
-                      className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs outline-none focus:border-slate-900 focus:bg-white"
-                    />
-                    <input
-                      required
-                      value={tradeNoLast4}
-                      onChange={(e) => setTradeNoLast4(e.target.value)}
-                      placeholder="付款账单后 4 位 或 微信/支付宝昵称（必填）"
-                      className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs outline-none focus:border-slate-900 focus:bg-white"
-                    />
-                    {showNote ? (
-                      <input
-                        value={payerNote}
-                        onChange={(e) => setPayerNote(e.target.value)}
-                        placeholder="选填：您的公司官网域名或特殊要求"
-                        className="w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2 text-xs outline-none focus:border-slate-900 focus:bg-white"
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setShowNote(true)}
-                        className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
-                      >
-                        + 添加官网域名或备注（选填）
-                      </button>
-                    )}
-                  </div>
-
-                  {error && (
-                    <p role="alert" className="text-xs font-semibold text-rose-700">
-                      {error}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-3 text-xs font-bold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    我已完成扫码付款 · 立即开通
-                  </button>
-                </div>
-
-                {/* Right Column: Framed Professional Cashier QR Card */}
-                <div className="flex flex-col justify-between md:col-span-5">
-                  <div
-                    className={`overflow-hidden rounded-2xl border shadow-sm ${
-                      isWechat
-                        ? "border-emerald-200 bg-emerald-50/40"
-                        : "border-sky-200 bg-sky-50/40"
-                    }`}
-                  >
-                    {/* Official Branded Strip */}
-                    <div
-                      className={`flex items-center justify-between px-4 py-3 text-white ${
-                        isWechat ? "bg-[#07C160]" : "bg-[#1677FF]"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide">
-                        <ShieldCheck className="h-4 w-4" />
-                        {isWechat ? "微信支付 · 官方直收" : "支付宝 · 官方直收"}
-                      </div>
-                      <span className="font-mono text-base font-black">
-                        ¥{activeOption.priceCny}
-                      </span>
-                    </div>
-
-                    {/* Method Switch Pills */}
-                    {config.wechatQrAvailable && config.alipayQrAvailable && (
-                      <div className="flex gap-1.5 px-4 pt-3">
-                        <button
-                          type="button"
-                          onClick={() => setMethod("wechat")}
-                          className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
-                            isWechat
-                              ? "bg-white text-[#07C160] shadow-2xs ring-1 ring-emerald-200"
-                              : "text-slate-500 hover:text-slate-800"
-                          }`}
-                        >
-                          微信扫码
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMethod("alipay")}
-                          className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
-                            !isWechat
-                              ? "bg-white text-[#1677FF] shadow-2xs ring-1 ring-sky-200"
-                              : "text-slate-500 hover:text-slate-800"
-                          }`}
-                        >
-                          支付宝扫码
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Viewfinder-Framed QR Container */}
-                    <div className="px-4 py-4">
-                      <div className="relative mx-auto flex aspect-square w-52 items-center justify-center rounded-2xl bg-white p-3 shadow-xs ring-1 ring-slate-200/80">
-                        {/* Subtle Scan Viewfinder Corners */}
-                        <span
-                          className={`pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 rounded-tl-md border-l-2 border-t-2 ${
-                            isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                          }`}
-                        />
-                        <span
-                          className={`pointer-events-none absolute right-2 top-2 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 ${
-                            isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                          }`}
-                        />
-                        <span
-                          className={`pointer-events-none absolute bottom-2 left-2 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 ${
-                            isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                          }`}
-                        />
-                        <span
-                          className={`pointer-events-none absolute bottom-2 right-2 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 ${
-                            isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                          }`}
-                        />
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={`/api/billing/china/qr?method=${method}`}
-                          alt={isWechat ? "微信官方收款码" : "支付宝官方收款码"}
-                          className="h-full w-full rounded-lg object-contain"
-                        />
-                      </div>
-
-                      <div className="mt-3 text-center space-y-2">
-                        <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900">
-                          <span>扫码后请手动输入金额：¥{activeOption.priceCny}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(String(activeOption.priceCny)).catch(() => {});
-                              setCopiedAmount(true);
-                              setTimeout(() => setCopiedAmount(false), 1800);
-                            }}
-                            className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-amber-200 transition hover:bg-amber-100"
-                            title="复制金额"
-                          >
-                            {copiedAmount ? (
-                              <>
-                                <Check className="h-2.5 w-2.5 text-emerald-600" />
-                                已复制
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="h-2.5 w-2.5" />
-                                复制
-                              </>
-                            )}
-                          </button>
-                        </div>
-                        <p className="text-[11px] leading-relaxed text-slate-500">
-                          打开{isWechat ? "微信" : "支付宝"}「扫一扫」付款 · 备注填邮箱后在左侧提交凭证
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-center gap-1.5 border-t border-slate-200/70 bg-white/80 px-3 py-2 text-[10px] font-medium text-slate-500">
-                      <Lock className="h-3 w-3 text-slate-400" />
-                      收款通道加密保护 · {config.contactHint || "支持人工极速核销"}
-                    </div>
-                  </div>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {modalNode}
     </>
   );
 }
