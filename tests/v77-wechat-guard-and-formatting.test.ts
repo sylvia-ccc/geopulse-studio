@@ -111,7 +111,7 @@ describe("v7.7.0 WeChat Chinese Language Guard & Mobile Table Typography", () =>
     expect(html).not.toContain("（https://geo.workagentpro.com/check/anker.com）");
     expect(html).toContain("<em style=");
     expect(html).toContain("border-top:1px solid #e2e8f0");
-    expect(html).toContain("80 家头部企业");
+    expect(html).toContain("200 家头部企业");
     expect(html).toContain("阅读原文");
   });
 });

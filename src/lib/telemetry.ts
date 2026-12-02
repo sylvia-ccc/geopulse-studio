@@ -16,7 +16,8 @@ const AI_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
 
 // Non-AI social previewers, generic search crawlers, and HTTP clients that should NOT pollute human article_view metrics.
 const GENERAL_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
-  { name: "facebookexternalhit", regex: /facebookexternalhit|meta-externalagent/i },
+  { name: "facebookexternalhit", regex: /facebookexternalhit|meta-externalagent|hatchfeed/i },
+  { name: "GooglebotImage", regex: /googlebot-image|googlebot-video|adsbot-google/i },
   { name: "ElevenlabsCrawler", regex: /elevenlabscrawler/i },
   { name: "Baiduspider", regex: /baiduspider/i },
   { name: "Amazonbot", regex: /amazonbot/i },
@@ -37,6 +38,7 @@ const GENERAL_BOT_PATTERNS: Array<{ name: string; regex: RegExp }> = [
   { name: "SocialPreviewBot", regex: /twitterbot|linkedinbot|slackbot|telegrambot|whatsapp|discordbot/i },
   { name: "HttpClientBot", regex: /^(?:undici|curl\/|python-requests|go-http-client|axios\/|node-fetch|wget\/|java\/|okhttp)/i },
   { name: "HeadlessBot", regex: /headlesschrome|playwright|puppeteer/i },
+  { name: "SpoofedBrowserScraper", regex: /firefox\/1(?:4[5-9]|5\d)\.|iphone os 13_2_3 like mac os x/i },
   { name: "GenericCrawler", regex: /(?:^|[^a-z])(?:crawler|spider|scraper|slurp|bot)(?:$|[^a-z])/i },
 ];
 

@@ -12,6 +12,7 @@ import {
   localizeSiteRecommendations,
 } from "@/lib/geo/audit-localization";
 import { generateRemediationKit } from "@/lib/geo/remediation-kit";
+import { buildIndustryPkComparison } from "@/lib/geo/industry-pk";
 import { sanitizeAttribution } from "@/lib/attribution";
 import { recordLeadAuditClick } from "@/lib/outreach";
 import { recordTelemetryEvent, signAuditReceipt, shouldExcludeTelemetry } from "@/lib/telemetry";
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
       }
       const localizedRecs = localizeSiteRecommendations(full, locale);
       const remediationKit = generateRemediationKit(full, locale);
+      const industryPk = buildIndustryPkComparison(full);
       recordTelemetryEvent({
         headers: req.headers,
         eventType: "public_audit",
@@ -112,6 +114,7 @@ export async function POST(req: NextRequest) {
           totalRecommendations: localizedRecs.length,
           remediationPreview: remediationKit[0] || null,
           remediationTotalCount: remediationKit.length,
+          industryPk,
         },
       });
     }

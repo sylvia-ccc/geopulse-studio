@@ -391,6 +391,12 @@ export default async function DomainCheckReportPage(context: {
                   {isEn ? `Get Free Fix Pack for ${item.domain}` : `免费获取 ${item.domain} 修复代码包`}
                 </Link>
                 <Link
+                  href={`${claimAuditHref}&intent=dfy#dfy-service`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 font-bold text-indigo-800 hover:bg-indigo-100"
+                >
+                  {isEn ? "Done-For-You 95+ Setup" : "不想自己改？预约 ¥499 代部署到 95+ 分"}
+                </Link>
+                <Link
                   href={isEn ? `/benchmarks?report=${item.category}` : `/benchmarks?report=${item.category}&lang=zh`}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 font-bold text-slate-700 hover:border-indigo-300 hover:text-indigo-700"
                 >

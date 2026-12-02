@@ -22,6 +22,7 @@ import {
 import { AUDIT_COPY, type AuditLocale } from "@/lib/geo/audit-localization";
 import type { ZeroTokenTrialResult } from "@/lib/geo/public-trial";
 import type { RemediationSnippet } from "@/lib/geo/remediation-kit";
+import type { IndustryPkComparison } from "@/lib/geo/industry-pk";
 import { buildBadgeEmbedSnippets } from "@/lib/geo/badge";
 import { StripeCheckoutButton } from "@/components/StripeCheckoutButton";
 import { buildAuditSocialPack } from "@/lib/geo/social-pack";
@@ -46,6 +47,7 @@ interface SitePublicReport {
   totalRecommendations: number;
   remediationPreview?: RemediationSnippet | null;
   remediationTotalCount?: number;
+  industryPk?: IndustryPkComparison | null;
 }
 
 interface ContentPublicAudit {
@@ -160,8 +162,10 @@ export function PublicAuditWidget({
       paramLang === "en" ? "en" : paramLang === "zh" ? "zh" : initialLocale;
     if (effectiveLocale !== locale) setLocale(effectiveLocale);
     const paramIntent = params.get("intent");
-    if (paramIntent === "agency_pilot" || paramIntent === "audit_followup") {
-      setContactIntent(paramIntent);
+    if (paramIntent === "agency_pilot" || paramIntent === "dfy") {
+      setContactIntent("agency_pilot");
+    } else if (paramIntent === "audit_followup") {
+      setContactIntent("audit_followup");
     }
     const paramMode = params.get("mode");
     if (paramMode === "article" || paramMode === "content" || paramMode === "site") {
@@ -271,12 +275,16 @@ export function PublicAuditWidget({
     setCaptureBusy(true);
     setCaptureError("");
     try {
+      const effectiveCompany =
+        contactIntent === "agency_pilot"
+          ? `[DFY] ${companyName.trim() || siteReport?.origin || "Site Owner"}`.slice(0, 120)
+          : companyName.trim() || siteReport?.origin || "";
       const response = await fetch("/api/public/capture-lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          companyName: companyName.trim() || siteReport?.origin || "",
+          companyName: effectiveCompany,
           contactIntent,
           locale,
           consent,
@@ -873,32 +881,124 @@ export function PublicAuditWidget({
             </div>
           </div>
 
-          {/* Above-the-Fold 1-Field Instant Fix-Kit Email Unlock (optimized for mobile/WeChat conversion) */}
+          {/* Boss-Friendly Industry Leader PK Card (auto-matched from 200-site 20-industry index) */}
+          {siteReport.industryPk && (
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-slate-900">
+                  {locale === "en"
+                    ? `Industry Benchmark PK · ${siteReport.industryPk.sectorNameEn}`
+                    : `同行业标杆 PK · ${siteReport.industryPk.sectorNameZh}`}
+                </span>
+                <Link
+                  href={`/benchmarks?report=${siteReport.industryPk.sectorCategory}${locale === "en" ? "" : "&lang=zh"}`}
+                  className="font-semibold text-indigo-600 hover:underline"
+                >
+                  {locale === "en"
+                    ? `Sector avg ${siteReport.industryPk.sectorAvgScore} · /llms.txt ${siteReport.industryPk.sectorLlmsPct}% →`
+                    : `行业均分 ${siteReport.industryPk.sectorAvgScore} · /llms.txt 覆盖率 ${siteReport.industryPk.sectorLlmsPct}% →`}
+                </Link>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="truncate font-semibold text-slate-700">{siteReport.origin}</span>
+                    <span className="font-black text-slate-900">{siteReport.overallScore}/100</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                    <div
+                      className={`h-full rounded-full ${siteReport.overallScore >= 80 ? "bg-emerald-500" : siteReport.overallScore >= 60 ? "bg-amber-500" : "bg-rose-500"}`}
+                      style={{ width: `${Math.max(4, Math.min(100, siteReport.overallScore))}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <Link
+                      href={`/check/${encodeURIComponent(siteReport.industryPk.leaderDomain)}${locale === "en" ? "" : "?lang=zh"}`}
+                      className="truncate font-semibold text-emerald-900 hover:underline"
+                    >
+                      {locale === "en"
+                        ? `Leader: ${siteReport.industryPk.leaderName}`
+                        : `同行业标杆：${siteReport.industryPk.leaderName}`}
+                    </Link>
+                    <span className="font-black text-emerald-700">
+                      {siteReport.industryPk.leaderScore}/100
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-emerald-200/70">
+                    <div
+                      className="h-full rounded-full bg-emerald-600"
+                      style={{ width: `${Math.max(4, Math.min(100, siteReport.industryPk.leaderScore))}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-700">
+                {locale === "en"
+                  ? siteReport.industryPk.businessSummaryEn
+                  : siteReport.industryPk.businessSummaryZh}
+              </p>
+            </div>
+          )}
+
+          {/* Above-the-Fold 1-Field Instant Fix-Kit Email Unlock + Optional Done-For-You Remediation */}
           {auditToken && (
             <form
+              id="dfy-service"
               onSubmit={handleCapture}
               className="space-y-3 rounded-2xl border border-indigo-200 bg-white p-4 shadow-xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                  <Lock className="h-3.5 w-3.5" />
-                  {locale === "en"
-                    ? "1-Step Email Unlock · Tailored Fix Kit"
-                    : "填邮箱 1 秒免费解锁完整修复包"}
-                </span>
+                <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setContactIntent("audit_followup")}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      contactIntent === "audit_followup"
+                        ? "bg-white text-indigo-700 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {locale === "en"
+                      ? "Self-Serve Free Fix Code"
+                      : "免费领修复代码自己改"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setContactIntent("agency_pilot")}
+                    className={`rounded-lg px-3 py-1 transition ${
+                      contactIntent === "agency_pilot"
+                        ? "bg-slate-900 text-white shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {locale === "en"
+                      ? "Done-For-You 95+ Setup / Agency"
+                      : "不想自己改 · 预约 ¥499 代部署到 95+ 分"}
+                  </button>
+                </div>
                 <span className="font-mono text-xs font-semibold text-slate-500">
                   {siteReport.origin} · {siteReport.overallScore}/100
                 </span>
               </div>
               <h3 className="text-sm font-bold text-slate-900 sm:text-base">
-                {locale === "en"
-                  ? `Unlock all ${siteReport.totalRecommendations} issues + copy-paste robots.txt & /llms.txt code`
-                  : `官网当前 ${siteReport.overallScore}/100 分：输入邮箱免费解锁全部 ${siteReport.totalRecommendations} 条丢分项与复制即用修复代码`}
+                {contactIntent === "agency_pilot"
+                  ? locale === "en"
+                    ? `Done-For-You GEO Setup for ${siteReport.origin}: lift score to 95+ & join our 200+ Industry Index`
+                    : `省心代部署服务：帮 ${siteReport.origin} 从 ${siteReport.overallScore} 分直冲 95+ 分并申请入驻 200+ 行业榜`
+                  : locale === "en"
+                    ? `Unlock all ${siteReport.totalRecommendations} issues + copy-paste robots.txt & /llms.txt code`
+                    : `官网当前 ${siteReport.overallScore}/100 分：输入邮箱免费解锁全部 ${siteReport.totalRecommendations} 条丢分项与复制即用修复代码`}
               </h3>
               <p className="text-xs leading-relaxed text-slate-600">
-                {locale === "en"
-                  ? "Enter your email once — we unlock the full fix kit on this page immediately and send a copy to your inbox to forward to your web developer."
-                  : "只需填一个常用邮箱（QQ / 企业邮箱均可），立即在当前页面解锁全部修复代码，并同步发送一份到邮箱方便直接转发技术 3 分钟改好。"}
+                {contactIntent === "agency_pilot"
+                  ? locale === "en"
+                    ? "Leave your email below — we send the full fix kit immediately AND follow up with a 1-on-1 Done-For-You quote ($99 one-time setup or agency white-label plan)."
+                    : "留下邮箱即可同时解锁免费修复代码，并由顾问 1 对 1 发你定制改造报价（¥499 一次性官网 GEO 达标代部署，含 /llms.txt + JSON-LD + 指导上线 + 入榜认证，或代理商白标合作）。"
+                  : locale === "en"
+                    ? "Enter your email once — we unlock the full fix kit on this page immediately and send a copy to your inbox to forward to your web developer."
+                    : "只需填一个常用邮箱（QQ / 企业邮箱均可），立即在当前页面解锁全部修复代码，并同步发送一份到邮箱方便直接转发技术 3 分钟改好。"}
               </p>
               {captureMessage ? (
                 <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5">
