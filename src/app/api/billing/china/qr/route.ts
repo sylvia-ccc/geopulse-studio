@@ -39,14 +39,21 @@ export async function GET(req: NextRequest) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
+  const download = req.nextUrl.searchParams.get("download") === "1";
+  const ext = qr.mime === "image/jpeg" ? "jpg" : qr.mime === "image/webp" ? "webp" : "png";
+  const headers: Record<string, string> = {
+    "Content-Type": qr.mime,
+    "Cache-Control": "private, max-age=120",
+    "X-Content-Type-Options": "nosniff",
+    "X-Robots-Tag": "noindex, nofollow",
+  };
+  if (download) {
+    headers["Content-Disposition"] = `attachment; filename="workagent-geo-${method}-pay.${ext}"`;
+  }
+
   return new NextResponse(new Uint8Array(qr.buffer), {
     status: 200,
-    headers: {
-      "Content-Type": qr.mime,
-      "Cache-Control": "private, max-age=120",
-      "X-Content-Type-Options": "nosniff",
-      "X-Robots-Tag": "noindex, nofollow",
-    },
+    headers,
   });
 }
 

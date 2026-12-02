@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Check, Clock, Copy, Loader2, Lock, QrCode, ShieldCheck, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Copy, Download, Loader2, Lock, QrCode, ShieldCheck, Smartphone, Upload, X } from "lucide-react";
 import type {
   ChinaPayMethod,
   ChinaPayPublicConfig,
@@ -301,10 +301,10 @@ export function ChinaPayCheckoutButton({
               ) : (
                 <form
                   onSubmit={handleSubmit}
-                  className="grid gap-6 p-6 md:grid-cols-12 sm:p-7"
+                  className="grid gap-6 p-5 md:grid-cols-12 md:items-start sm:p-7"
                 >
-                  {/* Left Column: Outcome Selection + Minimal Form */}
-                  <div className="space-y-5 md:col-span-7">
+                  {/* Step 1: Outcome Selection (Mobile: 1st, Desktop: Top-Left 7 cols) */}
+                  <div className="md:col-span-7">
                     <div>
                       <div className="mb-2.5 text-xs font-extrabold text-slate-800">
                         第一步：选择你的目标方案
@@ -372,7 +372,154 @@ export function ChinaPayCheckoutButton({
                         </ul>
                       </div>
                     </div>
+                  </div>
 
+                  {/* Step 2: Framed Professional Cashier QR Card (Mobile: 2nd right after Step 1! Desktop: Right 5 cols spanning 2 rows) */}
+                  <div className="flex flex-col justify-between md:col-span-5 md:row-span-2">
+                    <div
+                      className={`overflow-hidden rounded-2xl border shadow-sm ${
+                        isWechat
+                          ? "border-emerald-200 bg-emerald-50/40"
+                          : "border-sky-200 bg-sky-50/40"
+                      }`}
+                    >
+                      {/* Official Branded Strip */}
+                      <div
+                        className={`flex items-center justify-between px-4 py-3 text-white ${
+                          isWechat ? "bg-[#07C160]" : "bg-[#1677FF]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide">
+                          <ShieldCheck className="h-4 w-4" />
+                          {isWechat ? "微信支付 · 官方直收" : "支付宝 · 官方直收"}
+                        </div>
+                        <span className="font-mono text-base font-black">
+                          ¥{activeOption.priceCny}
+                        </span>
+                      </div>
+
+                      {/* Method Switch Pills */}
+                      {config.wechatQrAvailable && config.alipayQrAvailable && (
+                        <div className="flex gap-1.5 px-4 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => setMethod("wechat")}
+                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
+                              isWechat
+                                ? "bg-white text-[#07C160] shadow-2xs ring-1 ring-emerald-200"
+                                : "text-slate-500 hover:text-slate-800"
+                            }`}
+                          >
+                            微信扫码
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMethod("alipay")}
+                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
+                              !isWechat
+                                ? "bg-white text-[#1677FF] shadow-2xs ring-1 ring-sky-200"
+                                : "text-slate-500 hover:text-slate-800"
+                            }`}
+                          >
+                            支付宝扫码
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Viewfinder-Framed QR Container */}
+                      <div className="px-4 py-4">
+                        <div className="mb-2 text-center text-[11px] font-bold text-slate-600">
+                          第二步：打开{isWechat ? "微信" : "支付宝"}扫一扫（或保存图片相册识别）
+                        </div>
+                        <div className="relative mx-auto flex aspect-square w-52 items-center justify-center rounded-2xl bg-white p-3 shadow-xs ring-1 ring-slate-200/80">
+                          <span
+                            className={`pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 rounded-tl-md border-l-2 border-t-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          <span
+                            className={`pointer-events-none absolute right-2 top-2 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          <span
+                            className={`pointer-events-none absolute bottom-2 left-2 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          <span
+                            className={`pointer-events-none absolute bottom-2 right-2 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 ${
+                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
+                            }`}
+                          />
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={`/api/billing/china/qr?method=${method}`}
+                            alt={isWechat ? "微信官方收款码" : "支付宝官方收款码"}
+                            className="h-full w-full rounded-lg object-contain"
+                          />
+                        </div>
+
+                        <div className="mt-3 space-y-2 text-center">
+                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900">
+                            <span>扫码后请手动输入金额：¥{activeOption.priceCny}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(String(activeOption.priceCny)).catch(() => {});
+                                setCopiedAmount(true);
+                                setTimeout(() => setCopiedAmount(false), 1800);
+                              }}
+                              className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                              title="复制金额"
+                            >
+                              {copiedAmount ? (
+                                <>
+                                  <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                  已复制
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-2.5 w-2.5" />
+                                  复制
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          {/* 1-Click QR Download + Mobile Album Scan Guide */}
+                          <div className="pt-0.5">
+                            <a
+                              href={`/api/billing/china/qr?method=${method}&download=1`}
+                              download={`workagent-geo-${method}-pay.png`}
+                              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-800 shadow-2xs transition hover:bg-slate-50"
+                            >
+                              <Download className="h-3.5 w-3.5 text-emerald-600" />
+                              保存收款码图片（手机相册扫码）
+                            </a>
+                          </div>
+
+                          <div className="rounded-xl border border-slate-200/80 bg-white/90 px-3 py-2 text-left text-[11px] leading-relaxed text-slate-600">
+                            <div className="flex items-center gap-1 font-bold text-slate-800">
+                              <Smartphone className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                              手机浏览怎么付款？
+                            </div>
+                            <p className="mt-0.5 text-[10.5px] text-slate-500">
+                              点上方「保存收款码」或长按二维码保存到相册 → 打开{isWechat ? "微信" : "支付宝"}「扫一扫」→ 右下角点「相册」选图付款 → 切回本页填写第三步凭证即可。
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-center gap-1.5 border-t border-slate-200/70 bg-white/80 px-3 py-2 text-[10px] font-medium text-slate-500">
+                        <Lock className="h-3 w-3 text-slate-400" />
+                        收款通道加密保护 · {config.contactHint || "支持人工极速核销"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Step 3: Proof Form & Submit (Mobile: 3rd right after QR! Desktop: Bottom-Left 7 cols) */}
+                  <div className="space-y-4 md:col-span-7">
                     <div className="space-y-3 border-t border-slate-100 pt-4">
                       <div className="text-xs font-extrabold text-slate-800">
                         第三步：扫码付款后提交对账凭证（管理员核实实收后发放并邮件通知）
@@ -457,131 +604,6 @@ export function ChinaPayCheckoutButton({
                       {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                       我已完成扫码付款 · 提交等待管理员核对
                     </button>
-                  </div>
-
-                  {/* Right Column: Framed Professional Cashier QR Card */}
-                  <div className="flex flex-col justify-between md:col-span-5">
-                    <div
-                      className={`overflow-hidden rounded-2xl border shadow-sm ${
-                        isWechat
-                          ? "border-emerald-200 bg-emerald-50/40"
-                          : "border-sky-200 bg-sky-50/40"
-                      }`}
-                    >
-                      {/* Official Branded Strip */}
-                      <div
-                        className={`flex items-center justify-between px-4 py-3 text-white ${
-                          isWechat ? "bg-[#07C160]" : "bg-[#1677FF]"
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5 text-xs font-extrabold tracking-wide">
-                          <ShieldCheck className="h-4 w-4" />
-                          {isWechat ? "微信支付 · 官方直收" : "支付宝 · 官方直收"}
-                        </div>
-                        <span className="font-mono text-base font-black">
-                          ¥{activeOption.priceCny}
-                        </span>
-                      </div>
-
-                      {/* Method Switch Pills */}
-                      {config.wechatQrAvailable && config.alipayQrAvailable && (
-                        <div className="flex gap-1.5 px-4 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => setMethod("wechat")}
-                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
-                              isWechat
-                                ? "bg-white text-[#07C160] shadow-2xs ring-1 ring-emerald-200"
-                                : "text-slate-500 hover:text-slate-800"
-                            }`}
-                          >
-                            微信扫码
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setMethod("alipay")}
-                            className={`flex-1 rounded-lg py-1.5 text-xs font-bold transition ${
-                              !isWechat
-                                ? "bg-white text-[#1677FF] shadow-2xs ring-1 ring-sky-200"
-                                : "text-slate-500 hover:text-slate-800"
-                            }`}
-                          >
-                            支付宝扫码
-                          </button>
-                        </div>
-                      )}
-
-                      {/* Viewfinder-Framed QR Container */}
-                      <div className="px-4 py-4">
-                        <div className="mb-2 text-center text-[11px] font-bold text-slate-600">
-                          第二步：打开{isWechat ? "微信" : "支付宝"}扫一扫
-                        </div>
-                        <div className="relative mx-auto flex aspect-square w-52 items-center justify-center rounded-2xl bg-white p-3 shadow-xs ring-1 ring-slate-200/80">
-                          <span
-                            className={`pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 rounded-tl-md border-l-2 border-t-2 ${
-                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                            }`}
-                          />
-                          <span
-                            className={`pointer-events-none absolute right-2 top-2 h-3.5 w-3.5 rounded-tr-md border-r-2 border-t-2 ${
-                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                            }`}
-                          />
-                          <span
-                            className={`pointer-events-none absolute bottom-2 left-2 h-3.5 w-3.5 rounded-bl-md border-b-2 border-l-2 ${
-                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                            }`}
-                          />
-                          <span
-                            className={`pointer-events-none absolute bottom-2 right-2 h-3.5 w-3.5 rounded-br-md border-b-2 border-r-2 ${
-                              isWechat ? "border-[#07C160]" : "border-[#1677FF]"
-                            }`}
-                          />
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={`/api/billing/china/qr?method=${method}`}
-                            alt={isWechat ? "微信官方收款码" : "支付宝官方收款码"}
-                            className="h-full w-full rounded-lg object-contain"
-                          />
-                        </div>
-
-                        <div className="mt-3 space-y-2 text-center">
-                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900">
-                            <span>扫码后请手动输入金额：¥{activeOption.priceCny}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(String(activeOption.priceCny)).catch(() => {});
-                                setCopiedAmount(true);
-                                setTimeout(() => setCopiedAmount(false), 1800);
-                              }}
-                              className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-amber-200 transition hover:bg-amber-100"
-                              title="复制金额"
-                            >
-                              {copiedAmount ? (
-                                <>
-                                  <Check className="h-2.5 w-2.5 text-emerald-600" />
-                                  已复制
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="h-2.5 w-2.5" />
-                                  复制
-                                </>
-                              )}
-                            </button>
-                          </div>
-                          <p className="text-[11px] leading-relaxed text-slate-500">
-                            付款备注建议填您的邮箱 · 付款后在左侧提交凭证
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-center gap-1.5 border-t border-slate-200/70 bg-white/80 px-3 py-2 text-[10px] font-medium text-slate-500">
-                        <Lock className="h-3 w-3 text-slate-400" />
-                        收款通道加密保护 · {config.contactHint || "支持人工极速核销"}
-                      </div>
-                    </div>
                   </div>
                 </form>
               )}

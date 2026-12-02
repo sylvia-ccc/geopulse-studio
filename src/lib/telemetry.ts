@@ -51,6 +51,19 @@ export function detectGeneralBotFromUserAgent(ua: string): string {
   return "";
 }
 
+/**
+ * Identifies automated search/AI/social/headless crawlers that must NEVER trigger live
+ * public site audits or pollute outreach_leads (e.g. Baiduspider-render visiting /audit?auto=1).
+ * EmptyUA and curl/HttpClientBot are excluded here so local tests & manual CLI checks still work.
+ */
+export function isAutomatedAuditCrawler(ua: string): boolean {
+  const clean = (ua || "").trim();
+  if (!clean) return false;
+  if (detectAiBotFromUserAgent(clean)) return true;
+  const general = detectGeneralBotFromUserAgent(clean);
+  return Boolean(general && general !== "EmptyUA" && general !== "HttpClientBot");
+}
+
 export function isTelemetryPrefetch(headers?: Pick<Headers, "get">): boolean {
   if (!headers) return false;
   return headers.get("next-router-prefetch") === "1" ||

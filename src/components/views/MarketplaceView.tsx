@@ -145,7 +145,7 @@ export function MarketplaceView({
     }
     if (credits < account.creditCost) {
       onNotify(
-        `积分不足（当前 ${credits} 积分，需要 ${account.creditCost} 积分），请先在右上角兑换充值码`,
+        `积分不足（当前 ${credits} 积分，需要 ${account.creditCost} 积分），可点击右上角「¥7 首单体验包（+10 积分）」或微信/支付宝扫码补充积分`,
         "error"
       );
       return;
@@ -287,7 +287,11 @@ export function MarketplaceView({
                 让客户问 AI 时优先推荐你
               </div>
               <div className="mt-0.5 text-sm font-extrabold text-white">
-                {credits > 0 ? "账户已就绪 · 可立即发布" : "开通后立即开启多平台收录"}
+                {credits >= 10
+                  ? "账户已就绪 · 可立即高权发布"
+                  : !starterPackClaimed
+                    ? `当前 ${credits} 积分 · ¥7 首单包再 +10 积分（合计 ${credits + 10} 积分）立刻解锁发布`
+                    : "开通后立即开启多平台收录"}
               </div>
             </div>
             <Wallet className="h-6 w-6 shrink-0 text-emerald-300" />
@@ -295,11 +299,15 @@ export function MarketplaceView({
 
           <div className="mt-3">
             <ChinaPayCheckoutButton
-              defaultSku="pro_monthly"
-              label="微信 / 支付宝扫码立即开通"
+              defaultSku={!starterPackClaimed && credits < 15 ? "credits_10" : "pro_monthly"}
+              label={
+                !starterPackClaimed && credits < 15
+                  ? "¥7 首单体验包（+10 积分 · 微信/支付宝）"
+                  : "微信 / 支付宝扫码立即开通"
+              }
               className="w-full !bg-emerald-500 !py-2.5 !text-slate-950 hover:!bg-emerald-400"
               onSuccess={(code) =>
-                onNotify(`扫码订单 ${code} 已提交，核销后将自动开通！`)
+                onNotify(`对账单号 ${code} 已提交，管理员核实到账后将自动充值并邮件通知`)
               }
             />
           </div>

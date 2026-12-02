@@ -209,21 +209,41 @@ function isValidPlainTextLlms(
   return true;
 }
 
-export async function runLiveSiteGeoAudit(rawUrl: string): Promise<SiteGeoAuditResult> {
-  const parsed = assertSafeExternalUrl(rawUrl);
-  const origin = parsed.origin;
+export async function runLiveSiteGeoAudit(
+  rawUrl: string,
+  options?: { allowHttpFallback?: boolean }
+): Promise<SiteGeoAuditResult> {
+  let parsed = assertSafeExternalUrl(rawUrl);
+  let origin = parsed.origin;
 
-  const [pageRes, robotsRes, llmsRes, llmsFullRes, sitemapRes] = await Promise.all([
-    safeFetchText(parsed.toString(), 12000),
+  let pageRes = await safeFetchText(parsed.toString(), 12000);
+
+  // Many Chinese SME/factory websites lack valid HTTPS certificates or only listen on port 80.
+  // If HTTPS fails to connect completely (status === 0), safely retry once over http://.
+  if (
+    pageRes.status === 0 &&
+    parsed.protocol === "https:" &&
+    options?.allowHttpFallback !== false
+  ) {
+    const httpCandidate = assertSafeExternalUrl(parsed.toString().replace(/^https:/i, "http:"));
+    const httpRes = await safeFetchText(httpCandidate.toString(), 12000);
+    if (httpRes.status > 0) {
+      parsed = httpCandidate;
+      origin = parsed.origin;
+      pageRes = httpRes;
+    }
+  }
+
+  if (pageRes.status === 0) {
+    throw new Error(`无法连接到目标站点 ${parsed.toString()}，请确认域名可公网访问（若该站仅支持 HTTP 或存在防火墙拦截，可稍后再试）`);
+  }
+
+  const [robotsRes, llmsRes, llmsFullRes, sitemapRes] = await Promise.all([
     safeFetchText(`${origin}/robots.txt`, 8000),
     safeFetchText(`${origin}/llms.txt`, 8000),
     safeFetchText(`${origin}/llms-full.txt`, 8000),
     safeFetchText(`${origin}/sitemap.xml`, 8000),
   ]);
-
-  if (pageRes.status === 0) {
-    throw new Error(`无法连接到目标站点 ${parsed.toString()}，请确认域名可公网访问`);
-  }
 
   const html = pageRes.text;
   const title = extractFirstMatch(html, /<title[^>]*>([\s\S]*?)<\/title>/i);

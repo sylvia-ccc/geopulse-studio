@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { runLiveSiteGeoAudit } from "@/lib/geo/site-auditor";
+import { normalizeAuditUrlInput } from "@/lib/geo/audit-url";
 import { auditGeoContent } from "@/lib/geo/scorer";
 import { blendEngineWeights } from "@/lib/geo/weights";
 import { parseExternalAiMarkdown } from "@/lib/geo/prompt-pack";
@@ -17,7 +18,14 @@ import { sanitizeAttribution } from "@/lib/attribution";
 import { getBaseUrl } from "@/lib/api-auth";
 import { autoHarvestAuditedDomainProspect } from "@/lib/auto-prospect-harvest";
 import { recordLeadAuditClick } from "@/lib/outreach";
-import { recordTelemetryEvent, signAuditReceipt, shouldExcludeTelemetry } from "@/lib/telemetry";
+import {
+  detectAiBotFromUserAgent,
+  detectGeneralBotFromUserAgent,
+  isAutomatedAuditCrawler,
+  recordTelemetryEvent,
+  signAuditReceipt,
+  shouldExcludeTelemetry,
+} from "@/lib/telemetry";
 import { attachAuditToVisitorSession } from "@/lib/visitor-tracking";
 
 const attributionInputSchema = z
@@ -32,7 +40,7 @@ const attributionInputSchema = z
 const publicAuditSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("site"),
-    url: z.string().min(4, "请输入要体检的官网网址").max(260),
+    url: z.string().trim().min(3, "请输入要体检的官网网址").max(500),
     locale: z.enum(["en", "zh"]).optional(),
     lid: z.string().max(40).optional(),
     lsig: z.string().max(40).optional(),
@@ -50,6 +58,14 @@ const publicAuditSchema = z.discriminatedUnion("mode", [
 ]);
 
 export async function POST(req: NextRequest) {
+  const ua = req.headers.get("user-agent") || "";
+  if (isAutomatedAuditCrawler(ua)) {
+    return NextResponse.json(
+      { error: "Automated crawlers cannot trigger live site audits" },
+      { status: 403 }
+    );
+  }
+
   const ip = getClientIp(req.headers);
   const rl = checkRateLimit({ key: `pub-audit:${ip}`, limit: 12, windowMs: 10 * 60_000 });
   if (!rl.allowed) {
@@ -73,20 +89,21 @@ export async function POST(req: NextRequest) {
     const attribution = sanitizeAttribution(parsed.data.attribution, req.headers.get("referer"));
 
     if (parsed.data.mode === "site") {
-      const raw = parsed.data.url.trim();
-      const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-      const full = await runLiveSiteGeoAudit(normalized);
+      const { url: normalized } = normalizeAuditUrlInput(parsed.data.url);
+      const full = await runLiveSiteGeoAudit(normalized, { allowHttpFallback: true });
       if (parsed.data.lid && parsed.data.lsig && !shouldExcludeTelemetry(req.headers)) {
         recordLeadAuditClick(parsed.data.lid, parsed.data.lsig);
       }
       const localizedRecs = localizeSiteRecommendations(full, locale);
       const remediationKit = generateRemediationKit(full, locale);
       const industryPk = buildIndustryPkComparison(full);
+      const isHumanBrowser =
+        !detectAiBotFromUserAgent(ua) && !detectGeneralBotFromUserAgent(ua);
       recordTelemetryEvent({
         headers: req.headers,
         eventType: "public_audit",
         path: "/audit",
-        userAgent: req.headers.get("user-agent") || "",
+        userAgent: ua,
         referer: req.headers.get("referer") || "",
         attribution,
         meta: `site:${full.origin} (${full.overallScore}/100 · ${locale})`,
@@ -102,8 +119,8 @@ export async function POST(req: NextRequest) {
           utmMedium: attribution.medium,
           referrer: req.headers.get("referer") || "",
         });
-        // Non-blocking background auto-harvest: search public business email & pre-draft WorkAgent GEO report in CRM
-        if (process.env.NODE_ENV !== "test") {
+        // Non-blocking background auto-harvest ONLY for genuine human browser visits (never curl/scripts/bots)
+        if (process.env.NODE_ENV !== "test" && isHumanBrowser) {
           void autoHarvestAuditedDomainProspect({
             fullAudit: full,
             baseUrl: getBaseUrl(req),

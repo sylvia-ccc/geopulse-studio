@@ -7,6 +7,7 @@ import {
   generateRemediationKit,
 } from "@/lib/geo/remediation-kit";
 import { runLiveSiteGeoAudit } from "@/lib/geo/site-auditor";
+import { normalizeAuditUrlInput } from "@/lib/geo/audit-url";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   listSiteAuditSnapshots,
@@ -52,9 +53,8 @@ export async function POST(req: NextRequest) {
     }
 
     const locale = getAuditLocale(parsed.data.locale);
-    const raw = parsed.data.url.trim();
-    const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    const report = await runLiveSiteGeoAudit(normalizedUrl);
+    const { url: normalizedUrl } = normalizeAuditUrlInput(parsed.data.url);
+    const report = await runLiveSiteGeoAudit(normalizedUrl, { allowHttpFallback: true });
     const { snapshot, comparison } = saveSiteAuditSnapshot(user.id, report);
     const remediationKit = generateRemediationKit(report, locale);
     const markdownPlaybook = buildRemediationPlaybookMarkdown(report, locale, comparison);

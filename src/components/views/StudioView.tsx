@@ -32,6 +32,7 @@ import {
   type IndustryId,
 } from "@/lib/geo/industry-profiles";
 import { buildExternalPromptPack } from "@/lib/geo/prompt-pack";
+import { ChinaPayCheckoutButton } from "@/components/ChinaPayCheckoutButton";
 import type {
   AIEngineId,
   ArticleArchetype,
@@ -1072,6 +1073,31 @@ export function StudioView({
                     </button>
                   )}
                 </div>
+
+                {/* New-User 6-Credit Activation Tip */}
+                {!isSuperAdmin && creditsBalance > 0 && creditsBalance < 10 && (
+                  <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 p-2.5 text-[11px] leading-relaxed text-indigo-950">
+                    <div className="font-bold text-indigo-900">
+                      🎁 您的 {creditsBalance} 免费积分怎么用最划算？
+                    </div>
+                    <p className="mt-0.5 text-indigo-900/85">
+                      {managedLlm?.enabled
+                        ? `① 可直接选上方「平台托管大模型精写」（${managedLlm.creditCost} 积分/篇，够精写 ${Math.max(1, Math.floor(creditsBalance / Math.max(1, managedLlm.creditCost)))} 篇）；`
+                        : "① 0-Token 结构化写文完全免费；"}
+                      ② 写完后点「发布到公开 GEO 专栏」<strong>0 积分免费</strong>同步进 <code>/llms.txt</code>；③ 如需全网高权平台代发，¥7 首单包立刻再 +10 积分。
+                    </p>
+                    <div className="mt-2">
+                      <ChinaPayCheckoutButton
+                        defaultSku="credits_10"
+                        label="¥7 购首单体验包（+10 积分）"
+                        className="w-full !py-1.5 !text-[11px]"
+                        onSuccess={(code) =>
+                          onNotify(`对账单号 ${code} 已提交，管理员核实到账后将自动充入 +10 积分并邮件通知`)
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
@@ -1359,6 +1385,33 @@ export function StudioView({
                   )}
                 </div>
               </div>
+
+              {/* Draft-to-Live Free Publishing Activation Banner */}
+              {editStatus === "draft" && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-5 py-3.5 shadow-2xs">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-extrabold text-emerald-950">
+                      📝 当前文章仍为「草稿」状态，AI 爬虫暂无法抓取（免费上线 0 积分）
+                    </div>
+                    <p className="text-[11px] text-emerald-900/90">
+                      点击右侧绿色按钮即可立即生成公开 SSR 专栏页，自动写入 <code>/llms.txt</code> 与 <code>/sitemap.xml</code> 供 GPTBot / DeepSeek / ClaudeBot 收录。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePublishHub}
+                    disabled={publishing}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {publishing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Send className="h-3.5 w-3.5" />
+                    )}
+                    免费一键上线进 /llms.txt（0 积分）
+                  </button>
+                </div>
+              )}
 
               {/* Dual-Pane Workspace */}
               <div className="grid gap-6 lg:grid-cols-12">
