@@ -96,7 +96,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
 
   // Email API config form
   const [provider, setProvider] = useState<OutreachEmailConfig["provider"]>("resend");
-  const [fromName, setFromName] = useState("WorkAgent GEO Research");
+  const [fromName, setFromName] = useState("WorkAgent GEO");
   const [fromEmail, setFromEmail] = useState("");
   const [replyTo, setReplyTo] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
@@ -159,7 +159,7 @@ export function OutreachView({ onNotify, isAdmin = false }: Props) {
         setSendAttempts(payload.attempts || []);
         setCfg(c);
         setProvider(c.provider === "none" ? "resend" : c.provider);
-        setFromName(c.fromName || "WorkAgent GEO Research");
+        setFromName(c.fromName || "WorkAgent GEO");
         setFromEmail(c.fromEmail || "");
         setReplyTo(c.replyTo || "");
         setWebhookUrl(c.webhookUrl || "");

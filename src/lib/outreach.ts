@@ -113,6 +113,14 @@ export function countOutreachSentToday(userId?: string): number {
   return Number(row?.cnt || 0);
 }
 
+export function normalizeEmailSenderName(raw: string | undefined | null): string {
+  const clean = (raw || "").trim();
+  if (!clean || /^geopulse(?:\s+(?:studio|research))?$/i.test(clean)) {
+    return "WorkAgent GEO";
+  }
+  return clean;
+}
+
 export function getOutreachEmailConfig(userId?: string): OutreachEmailConfig & { apiKeySecret: string } {
   const rawProvider = getSiteVal("outreach_provider") || "none";
   const provider = (["none", "resend", "brevo", "webhook"].includes(rawProvider)
@@ -125,7 +133,7 @@ export function getOutreachEmailConfig(userId?: string): OutreachEmailConfig & {
 
   return {
     provider,
-    fromName: getSiteVal("outreach_fromName") || "WorkAgent GEO Research",
+    fromName: normalizeEmailSenderName(getSiteVal("outreach_fromName")),
     fromEmail: getSiteVal("outreach_fromEmail") || "",
     replyTo: getSiteVal("outreach_replyTo") || "",
     webhookUrl: getSiteVal("outreach_webhookUrl") || "",
@@ -155,7 +163,9 @@ export function updateOutreachEmailConfig(
   }>
 ): OutreachEmailConfig {
   if (updates.provider !== undefined) setSiteVal("outreach_provider", updates.provider);
-  if (updates.fromName !== undefined) setSiteVal("outreach_fromName", updates.fromName.trim());
+  if (updates.fromName !== undefined) {
+    setSiteVal("outreach_fromName", normalizeEmailSenderName(updates.fromName));
+  }
   if (updates.fromEmail !== undefined) setSiteVal("outreach_fromEmail", updates.fromEmail.trim());
   if (updates.replyTo !== undefined) setSiteVal("outreach_replyTo", updates.replyTo.trim());
   if (updates.webhookUrl !== undefined) setSiteVal("outreach_webhookUrl", updates.webhookUrl.trim());
@@ -236,7 +246,11 @@ function mapLead(row: Record<string, unknown>): OutreachLead {
     email,
     websiteUrl: String(row.website_url || ""),
     segment: String(row.segment || "agency_white_label") as OutreachSegment,
-    source: String(row.source || "manual") === "inbound_audit" ? "inbound_audit" : "manual",
+    source: (["inbound_audit", "visitor_radar", "auto_audit_harvest"].includes(
+      String(row.source || "manual")
+    )
+      ? String(row.source)
+      : "manual") as OutreachLead["source"],
     sourceUrl: String(row.source_url || ""),
     sourceNote: String(row.source_note || ""),
     contactIntent:
@@ -414,7 +428,9 @@ export function buildPersonalizedAuditEmail(params: {
   senderBrand: string;
   locale?: "en" | "zh";
   reportUrl?: string;
+  isProactiveOutreach?: boolean;
 }): { subject: string; body: string } {
+  const brand = normalizeEmailSenderName(params.senderBrand);
   const cleanBase = params.baseUrl.replace(/\/$/, "");
   const isZh = params.locale === "zh";
   const greeting = isZh
@@ -485,11 +501,14 @@ Sitemap: https://${domain}/sitemap.xml
     const pdfBlock = params.reportUrl
       ? `\n【专属完整诊断报告（支持一键导出 / 打印 PDF，可直接转发给研发或老板）】\n${params.reportUrl}\n`
       : "";
+    const openingZh = params.isProactiveOutreach
+      ? `我们刚通过 ${brand} 为贵司官网 ${domain} 完成了一次 2026 主流 AI 搜索引擎（ChatGPT / DeepSeek / 豆包 / Perplexity）收录技术检测（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；评分反映公开页面技术可读性配置，不代表排名或引用保证）：`
+      : `感谢你在 ${brand} 完成官网 AI 收录体检并订阅完整诊断报告。以下是针对 ${domain} 的实时公开检测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；评分反映公开页面技术可读性配置，不代表排名或引用保证）：`;
     return {
       subject: `【专属修复包 · 可存PDF】${domain} AI 收录诊断报告（${params.auditScore}/100）`,
       body: `${greeting}
 
-感谢你在 ${params.senderBrand} 完成官网 AI 收录体检并订阅完整诊断报告。以下是针对 ${domain} 的实时公开检测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；评分反映公开页面技术可读性配置，不代表排名或引用保证）：
+${openingZh}
 ${pdfBlock}
 【本次检测出的待优先修复项】
 ${gapsList}
@@ -505,7 +524,7 @@ ${liveAuditLink}
 2. 省心代做：¥499 官网 GEO 代部署到 95+ 分，或微信/支付宝扫码 ¥7 首单尝鲜：${pricingUrl}
 
 此致，
-${params.senderBrand} 团队`,
+${brand} 团队`,
     };
   }
 
@@ -514,17 +533,17 @@ ${params.senderBrand} 团队`,
       subject: `Technical AI crawler audit for ${domain} (${params.auditScore}/100) + open-source GEO workflow`,
       body: `${greeting}
 
-I ran a technical AI crawler audit on ${domain} using ${params.senderBrand} — it currently scores ${params.auditScore}/100 (Grade ${params.auditGrade}):
+I ran a technical AI crawler audit on ${domain} using ${brand} — it currently scores ${params.auditScore}/100 (Grade ${params.auditGrade}):
 ${gapsList}
 
 Live interactive audit (free, no login): ${liveAuditLink}
 
-Context: I built ${params.senderBrand} (MIT open-source, Next.js 15 + TypeScript) combining technical crawler auditing, /llms.txt + JSON-LD hosting, white-label client reports, and configured official-API syndication (DEV.to, Bluesky, GitHub Pages, Qiita, Ghost, WordPress). Technical scores do not guarantee indexing or AI citations.
+Context: I built ${brand} (MIT open-source, Next.js 15 + TypeScript) combining technical crawler auditing, /llms.txt + JSON-LD hosting, white-label client reports, and configured official-API syndication (DEV.to, Bluesky, GitHub Pages, Qiita, Ghost, WordPress). Technical scores do not guarantee indexing or AI citations.
 
 If your roadmap includes adding self-hosted GEO audit or client reporting capabilities, happy to share our technical overview or a walkthrough.
 
 Best regards,
-${params.senderBrand} Team
+${brand} Team
 Live Site: ${cleanBase}
 GitHub: https://github.com/sylvia-ccc/geopulse-studio`,
     };
@@ -534,11 +553,14 @@ GitHub: https://github.com/sylvia-ccc/geopulse-studio`,
     const pdfLineEn = params.reportUrl
       ? `\nFull Printable PDF Diagnosis Report (shareable with your team):\n${params.reportUrl}\n`
       : "";
+    const openingEn = params.isProactiveOutreach
+      ? `We just ran a live AI Search crawl & citation readiness audit on ${domain} via ${brand}. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}; reflects public technical readiness signals, not guaranteed rankings or citations).`
+      : `Thanks for running an AI Search crawl check on ${domain} via ${brand}. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}; reflects public technical readiness signals, not guaranteed rankings or citations).`;
     return {
       subject: `[Free Fix Kit] ${domain} scored ${params.auditScore}/100 on AI Search readiness`,
       body: `${greeting}
 
-Thanks for running an AI Search crawl check on ${domain} via ${params.senderBrand}. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}; reflects public technical readiness signals, not guaranteed rankings or citations).
+${openingEn}
 ${pdfLineEn}
 Technical findings to review:
 ${gapsList}
@@ -552,7 +574,7 @@ ${liveAuditLink}
 Want to stop manually syndicating posts? Test our 9-channel official API publishing workflow with the $1 Starter Pack (+10 credits, 1x per new account): ${cleanBase}/?lang=en&utm_source=email_report&utm_medium=email#pricing
 
 Best,
-${params.senderBrand} Team`,
+${brand} Team`,
     };
   }
 
@@ -570,13 +592,13 @@ ${agencyPdfLine}
 View the interactive audit & copy-ready fix snippets free:
 ${liveAuditLink}
 
-We built ${params.senderBrand} to help agencies inspect crawl settings, share branded client reports, and publish through supported official APIs. Audit scores describe technical checks; they do not guarantee indexing, AI mentions, or revenue.
+We built ${brand} to help agencies inspect crawl settings, share branded client reports, and publish through supported official APIs. Audit scores describe technical checks; they do not guarantee indexing, AI mentions, or revenue.
 
 Open to testing a free white-label workspace for one of your clients?
 Free Audit: ${cleanBase}/audit?lang=en
 
 Best regards,
-${params.senderBrand} Team`,
+${brand} Team`,
   };
 }
 

@@ -460,6 +460,13 @@ function openDatabase(): SqliteDatabase {
   ensureColumn("outreach_leads", "contact_intent", "TEXT NOT NULL DEFAULT 'audit_followup'");
   ensureColumn("outreach_leads", "attribution_json", "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn("outreach_leads", "audit_snapshot_json", "TEXT NOT NULL DEFAULT ''");
+  // Automatically upgrade legacy GeoPulse sender name in site_settings to WorkAgent GEO
+  db.prepare(
+    `UPDATE site_settings
+     SET value = 'WorkAgent GEO'
+     WHERE key = 'outreach_fromName'
+       AND LOWER(TRIM(value)) IN ('geopulse', 'geopulse studio', 'geopulse research')`
+  ).run();
   ensureColumn("email_send_attempts", "delivery_status", "TEXT NOT NULL DEFAULT 'unknown'");
   ensureColumn("email_send_attempts", "provider_checked_at", "TEXT");
   ensureColumn("telemetry_events", "attribution_source", "TEXT NOT NULL DEFAULT ''");

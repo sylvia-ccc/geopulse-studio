@@ -18,6 +18,7 @@ import {
   updateOutreachLead,
 } from "@/lib/outreach";
 import { searchPublicBusinessContacts } from "@/lib/public-contact-search";
+import { syncHistoricalAuditedProspects } from "@/lib/auto-prospect-harvest";
 import {
   discoverPublicContactForDomain,
   listVisitorProspectSessions,
@@ -51,41 +52,53 @@ export async function GET(req: NextRequest) {
     .prepare(
       `SELECT id, company_name, contact_name, email, website_url, segment, audit_score, audit_grade,
               status, source, consent_status, contact_intent, source_note, source_url,
-              last_sent_at, click_count, created_at, updated_at
+              email_subject, unsubscribed, last_sent_at, click_count, created_at, updated_at
        FROM outreach_leads
        ORDER BY updated_at DESC, created_at DESC
        LIMIT 200`
     )
     .all();
 
-  const leads = rows
-    .map((r) => {
-      const id = String(r.id);
-      const email = String(r.email || "");
-      return {
-        id,
-        companyName: String(r.company_name || ""),
-        contactName: String(r.contact_name || ""),
-        email,
-        websiteUrl: String(r.website_url || ""),
-        segment: String(r.segment || ""),
-        auditScore:
-          r.audit_score !== null && r.audit_score !== undefined ? Number(r.audit_score) : null,
-        auditGrade: String(r.audit_grade || ""),
-        status: String(r.status || "new"),
-        source: String(r.source || ""),
-        consentStatus: String(r.consent_status || "unknown"),
-        contactIntent: String(r.contact_intent || ""),
-        sourceNote: String(r.source_note || ""),
-        sourceUrl: String(r.source_url || ""),
-        lastSentAt: r.last_sent_at ? String(r.last_sent_at) : null,
-        clickCount: Number(r.click_count || 0),
-        reportUrl: email ? buildShareableAuditReportUrl(baseUrl, id, email) : "",
-        createdAt: String(r.created_at),
-        updatedAt: String(r.updated_at || r.created_at),
-      };
-    })
-    .filter((l) => {
+  const allLeads = rows.map((r) => {
+    const id = String(r.id);
+    const email = String(r.email || "");
+    const status = String(r.status || "new");
+    const unsubscribed = Boolean(Number(r.unsubscribed || 0));
+    const readyToSend =
+      Boolean(email.trim()) &&
+      !unsubscribed &&
+      ["new", "audited"].includes(status.toLowerCase());
+    return {
+      id,
+      companyName: String(r.company_name || ""),
+      contactName: String(r.contact_name || ""),
+      email,
+      websiteUrl: String(r.website_url || ""),
+      segment: String(r.segment || ""),
+      auditScore:
+        r.audit_score !== null && r.audit_score !== undefined ? Number(r.audit_score) : null,
+      auditGrade: String(r.audit_grade || ""),
+      status,
+      source: String(r.source || ""),
+      consentStatus: String(r.consent_status || "unknown"),
+      contactIntent: String(r.contact_intent || ""),
+      sourceNote: String(r.source_note || ""),
+      sourceUrl: String(r.source_url || ""),
+      hasPreDraft: Boolean(String(r.email_subject || "").trim()),
+      unsubscribed,
+      readyToSend,
+      lastSentAt: r.last_sent_at ? String(r.last_sent_at) : null,
+      clickCount: Number(r.click_count || 0),
+      reportUrl: email ? buildShareableAuditReportUrl(baseUrl, id, email) : "",
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at || r.created_at),
+    };
+  });
+
+  const readyToSendCount = allLeads.filter((l) => l.readyToSend).length;
+  const autoHarvestedCount = allLeads.filter((l) => l.source === "auto_audit_harvest").length;
+
+  const leads = allLeads.filter((l) => {
       if (statusFilter && l.status.toLowerCase() !== statusFilter) return false;
       if (q) {
         return (
@@ -104,6 +117,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     leads,
+    readyToSendCount,
+    autoHarvestedCount,
     visitorSessions,
     visitorStats,
     emailProviderReady:
@@ -151,11 +166,17 @@ const followupSchema = z.object({
   locale: z.enum(["zh", "en"]).optional().default("zh"),
 });
 
+const syncAuditedSchema = z.object({
+  action: z.literal("sync_audited_prospects"),
+  limit: z.number().int().min(1).max(12).optional().default(8),
+});
+
 const postSchema = z.discriminatedUnion("action", [
   searchContactsSchema,
   promoteSchema,
   draftFollowupSchema,
   followupSchema,
+  syncAuditedSchema,
 ]);
 
 export async function POST(req: NextRequest) {
@@ -176,6 +197,19 @@ export async function POST(req: NextRequest) {
 
   const baseUrl = getBaseUrl(req);
   const ownerId = resolveOwnerAdminId(actor.id);
+
+  // 0. Batch-scan recent external audited websites, harvest public emails & pre-draft WorkAgent GEO emails
+  if (parsed.data.action === "sync_audited_prospects") {
+    const summary = await syncHistoricalAuditedProspects(baseUrl, parsed.data.limit);
+    return NextResponse.json({
+      ok: true,
+      ...summary,
+      message:
+        summary.scannedCount === 0
+          ? "近 30 天体检过的外部官网均已收录并带有邮箱，无需重复扫描"
+          : `已自动扫描 ${summary.scannedCount} 个体检官网，收录 ${summary.harvestedCount} 家企业（其中 ${summary.withEmailCount} 家已自动匹配公开邮箱并生成待发草稿）`,
+    });
+  }
 
   // 1. Multi-source public business email search (+ optional live GEO audit)
   if (parsed.data.action === "search_public_contacts") {
@@ -351,6 +385,7 @@ export async function POST(req: NextRequest) {
       senderBrand: emailCfg.fromName || "WorkAgent GEO",
       locale: parsed.data.locale,
       reportUrl,
+      isProactiveOutreach: lead.source !== "inbound_audit",
     });
     return NextResponse.json({
       ok: true,
@@ -389,6 +424,7 @@ export async function POST(req: NextRequest) {
     senderBrand: emailCfg.fromName || "WorkAgent GEO",
     locale: parsed.data.locale,
     reportUrl,
+    isProactiveOutreach: lead.source !== "inbound_audit",
   });
 
   const finalSubject = parsed.data.subject?.trim() || autoDraft.subject;

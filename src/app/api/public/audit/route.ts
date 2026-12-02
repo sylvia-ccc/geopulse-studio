@@ -14,6 +14,8 @@ import {
 import { generateRemediationKit } from "@/lib/geo/remediation-kit";
 import { buildIndustryPkComparison } from "@/lib/geo/industry-pk";
 import { sanitizeAttribution } from "@/lib/attribution";
+import { getBaseUrl } from "@/lib/api-auth";
+import { autoHarvestAuditedDomainProspect } from "@/lib/auto-prospect-harvest";
 import { recordLeadAuditClick } from "@/lib/outreach";
 import { recordTelemetryEvent, signAuditReceipt, shouldExcludeTelemetry } from "@/lib/telemetry";
 import { attachAuditToVisitorSession } from "@/lib/visitor-tracking";
@@ -100,6 +102,14 @@ export async function POST(req: NextRequest) {
           utmMedium: attribution.medium,
           referrer: req.headers.get("referer") || "",
         });
+        // Non-blocking background auto-harvest: search public business email & pre-draft WorkAgent GEO report in CRM
+        if (process.env.NODE_ENV !== "test") {
+          void autoHarvestAuditedDomainProspect({
+            fullAudit: full,
+            baseUrl: getBaseUrl(req),
+            locale,
+          }).catch(() => {});
+        }
       }
       return NextResponse.json({
         mode: "site",

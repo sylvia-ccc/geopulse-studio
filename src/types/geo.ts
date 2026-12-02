@@ -372,7 +372,7 @@ export interface OutreachLead {
   email: string;
   websiteUrl: string;
   segment: OutreachSegment;
-  source: "manual" | "inbound_audit";
+  source: "manual" | "inbound_audit" | "visitor_radar" | "auto_audit_harvest";
   sourceUrl: string;
   sourceNote: string;
   contactIntent: "audit_followup" | "agency_pilot";

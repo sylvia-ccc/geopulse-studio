@@ -8,6 +8,8 @@ export type PublicEmailSourceType =
   | "site_legal_page"
   | "site_llms_security"
   | "github_org"
+  | "rdap_public"
+  | "linkedin_web_search"
   | "web_search";
 
 export interface DiscoveredPublicEmail {
@@ -25,6 +27,7 @@ export interface PublicContactSearchResult {
   domain: string;
   websiteUrl: string;
   contactPageUrl: string;
+  linkedinCompanyUrl: string;
   mailServerProvider: string;
   hasValidMx: boolean;
   contacts: DiscoveredPublicEmail[];
@@ -37,7 +40,9 @@ const OBFUSCATED_EMAIL_RE =
   /([a-zA-Z0-9._%+-]{2,40})\s*(?:\[at\]|\(at\)|（at）|\s+at\s+)\s*([a-zA-Z0-9.-]{2,80})\s*(?:\[dot\]|\(dot\)|\.)\s*([a-zA-Z]{2,12})/gi;
 
 const IGNORED_EMAIL_RE =
-  /(@example\.|@sentry\.|@wixpress\.|@domain\.|@test\.|@localhost|@email\.|@yourcompany\.|@company\.|\.png$|\.jpg$|\.jpeg$|\.webp$|\.svg$|\.gif$|\.css$|\.js$|noreply@|no-reply@|donotreply@|mailer-daemon@|webpack@|react@)/i;
+  /(@example\.|@sentry\.|@wixpress\.|@domain\.|@test\.|@localhost|@email\.|@yourcompany\.|@company\.|domainsbyproxy|whoisguard|privacyguardian|contactprivacy|identity-protect|withheldforprivacy|proxy\.dreamhost|godaddy\.com|namecheap\.com|\.png$|\.jpg$|\.jpeg$|\.webp$|\.svg$|\.gif$|\.css$|\.js$|noreply@|no-reply@|donotreply@|mailer-daemon@|webpack@|react@)/i;
+
+const LINKEDIN_COMPANY_RE = /https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/company\/[a-zA-Z0-9_%-]+\/?/i;
 
 function classifyEmailRole(email: string): { roleLabel: string; weight: number } {
   const local = email.split("@")[0]?.toLowerCase() || "";
@@ -245,79 +250,115 @@ async function fetchPublicPageText(url: string): Promise<string | null> {
 async function searchOptionalWebApiEmails(params: {
   domain: string;
   companyName: string;
-}): Promise<Array<{ email: string; sourceUrl: string; sourceLabel: string }>> {
-  const results: Array<{ email: string; sourceUrl: string; sourceLabel: string }> = [];
+}): Promise<Array<{ email: string; sourceUrl: string; sourceLabel: string; isLinkedIn?: boolean }>> {
+  const results: Array<{ email: string; sourceUrl: string; sourceLabel: string; isLinkedIn?: boolean }> = [];
   const serperKey = process.env.SERPER_API_KEY?.trim();
   const braveKey = process.env.BRAVE_SEARCH_API_KEY?.trim();
 
+  const queries = [
+    {
+      q: `"@${params.domain}" OR (site:${params.domain} contact email)`,
+      isLinkedIn: false,
+    },
+    {
+      q: `site:linkedin.com/company ("${params.domain}" OR "${params.companyName}") ("@${params.domain}" OR email OR contact)`,
+      isLinkedIn: true,
+    },
+  ];
+
   if (serperKey) {
-    try {
-      const res = await fetch("https://google.serper.dev/search", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-API-KEY": serperKey,
-        },
-        body: JSON.stringify({
-          q: `"@${params.domain}" OR (site:${params.domain} contact email)`,
-          num: 8,
-        }),
-        signal: AbortSignal.timeout(5000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          organic?: Array<{ link?: string; snippet?: string; title?: string }>;
-        };
-        for (const item of data.organic || []) {
-          const emails = extractPublicEmailsFromText(`${item.title || ""} ${item.snippet || ""}`);
-          for (const email of emails) {
-            results.push({
-              email,
-              sourceUrl: item.link || `https://${params.domain}`,
-              sourceLabel: "全网搜索公开索引 (Google)",
-            });
+    for (const itemQ of queries) {
+      try {
+        const res = await fetch("https://google.serper.dev/search", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-API-KEY": serperKey,
+          },
+          body: JSON.stringify({ q: itemQ.q, num: 6 }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            organic?: Array<{ link?: string; snippet?: string; title?: string }>;
+          };
+          for (const item of data.organic || []) {
+            const emails = extractPublicEmailsFromText(`${item.title || ""} ${item.snippet || ""}`);
+            for (const email of emails) {
+              results.push({
+                email,
+                sourceUrl: item.link || `https://${params.domain}`,
+                sourceLabel: itemQ.isLinkedIn
+                  ? "领英公开公司主页索引"
+                  : "全网搜索公开索引 (Google)",
+                isLinkedIn: itemQ.isLinkedIn,
+              });
+            }
           }
         }
+      } catch {
+        // ignore optional search error
       }
-    } catch {
-      // ignore optional search error
     }
   } else if (braveKey) {
-    try {
-      const q = `"@${params.domain}" OR "${params.companyName}" contact email`;
-      const res = await fetch(
-        `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&count=8`,
-        {
-          headers: {
-            Accept: "application/json",
-            "X-Subscription-Token": braveKey,
-          },
-          signal: AbortSignal.timeout(5000),
-        }
-      );
-      if (res.ok) {
-        const data = (await res.json()) as {
-          web?: { results?: Array<{ url?: string; description?: string; title?: string }> };
-        };
-        for (const item of data.web?.results || []) {
-          const emails = extractPublicEmailsFromText(
-            `${item.title || ""} ${item.description || ""}`
-          );
-          for (const email of emails) {
-            results.push({
-              email,
-              sourceUrl: item.url || `https://${params.domain}`,
-              sourceLabel: "全网搜索公开索引 (Brave)",
-            });
+    for (const itemQ of queries) {
+      try {
+        const res = await fetch(
+          `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(itemQ.q)}&count=6`,
+          {
+            headers: {
+              Accept: "application/json",
+              "X-Subscription-Token": braveKey,
+            },
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            web?: { results?: Array<{ url?: string; description?: string; title?: string }> };
+          };
+          for (const item of data.web?.results || []) {
+            const emails = extractPublicEmailsFromText(
+              `${item.title || ""} ${item.description || ""}`
+            );
+            for (const email of emails) {
+              results.push({
+                email,
+                sourceUrl: item.url || `https://${params.domain}`,
+                sourceLabel: itemQ.isLinkedIn
+                  ? "领英公开公司主页索引"
+                  : "全网搜索公开索引 (Brave)",
+                isLinkedIn: itemQ.isLinkedIn,
+              });
+            }
           }
         }
+      } catch {
+        // ignore optional search error
       }
-    } catch {
-      // ignore optional search error
     }
   }
 
   return results;
+}
+
+async function queryPublicRdapEmails(domain: string): Promise<string[]> {
+  try {
+    const res = await fetch(`https://rdap.org/domain/${encodeURIComponent(domain)}`, {
+      headers: {
+        Accept: "application/rdap+json, application/json",
+        "User-Agent": "WorkAgentGEO-PublicContactLookup/1.0",
+      },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return [];
+    const txt = (await res.text()).slice(0, 60_000);
+    return extractPublicEmailsFromText(txt).filter(
+      (e) => e.endsWith(`@${domain}`) || e.endsWith(`.${domain}`)
+    );
+  } catch {
+    return [];
+  }
 }
 
 async function queryGitHubPublicOrgEmails(domain: string): Promise<
@@ -413,11 +454,12 @@ export async function searchPublicBusinessContacts(
     );
   }
 
-  // 1. Fetch homepage + MX + GitHub org + optional web search concurrently
-  const [homeHtml, mxInfo, ghEmails, webEmails] = await Promise.all([
+  // 1. Fetch homepage + MX + GitHub org + RDAP + optional web/LinkedIn search concurrently
+  const [homeHtml, mxInfo, ghEmails, rdapEmails, webEmails] = await Promise.all([
     fetchPublicPageText(websiteUrl),
     checkDomainMx(domain),
     queryGitHubPublicOrgEmails(domain),
+    queryPublicRdapEmails(domain),
     searchOptionalWebApiEmails({ domain, companyName }),
   ]);
 
@@ -427,15 +469,34 @@ export async function searchPublicBusinessContacts(
   }
   if (ghEmails.length > 0) sourcesChecked.push("GitHub 公开组织档案");
 
-  for (const w of webEmails) {
-    registerEmail(w.email, "web_search", w.sourceLabel, w.sourceUrl);
+  for (const rEmail of rdapEmails) {
+    registerEmail(
+      rEmail,
+      "rdap_public",
+      "IANA RDAP 公开域名注册信息",
+      `https://rdap.org/domain/${domain}`
+    );
   }
-  if (webEmails.length > 0) sourcesChecked.push("全网公开搜索索引");
+  if (rdapEmails.length > 0) sourcesChecked.push("RDAP 域名公开注册信息");
 
-  // Discover real contact/about/privacy links from homepage HTML
+  for (const w of webEmails) {
+    registerEmail(
+      w.email,
+      w.isLinkedIn ? "linkedin_web_search" : "web_search",
+      w.sourceLabel,
+      w.sourceUrl
+    );
+  }
+  if (webEmails.length > 0) sourcesChecked.push("全网/领英公开搜索索引");
+
+  // Discover real contact/about/privacy links & official LinkedIn company URL from homepage HTML
   const discoveredSubUrls = new Set<string>();
   let contactPageUrl = "";
+  let linkedinCompanyUrl = "";
   if (homeHtml) {
+    const liMatch = homeHtml.match(LINKEDIN_COMPANY_RE);
+    if (liMatch?.[0]) linkedinCompanyUrl = liMatch[0];
+
     for (const email of extractPublicEmailsFromText(homeHtml)) {
       registerEmail(email, "site_homepage", "官网首页公开信息", websiteUrl);
     }
@@ -486,6 +547,10 @@ export async function searchPublicBusinessContacts(
 
   for (const { url, text } of subResults) {
     if (!text) continue;
+    if (!linkedinCompanyUrl) {
+      const liSub = text.match(LINKEDIN_COMPANY_RE);
+      if (liSub?.[0]) linkedinCompanyUrl = liSub[0];
+    }
     const lowerPath = new URL(url).pathname.toLowerCase();
     if (!contactPageUrl && /(contact|lianxi)/.test(lowerPath)) {
       contactPageUrl = url;
@@ -527,6 +592,7 @@ export async function searchPublicBusinessContacts(
     domain,
     websiteUrl,
     contactPageUrl: contactPageUrl || `${websiteUrl}/contact`,
+    linkedinCompanyUrl,
     mailServerProvider: mxInfo.provider,
     hasValidMx: mxInfo.hasValidMx,
     contacts,
@@ -540,8 +606,11 @@ export async function searchPublicBusinessContacts(
         label: "Bing 搜企业联系邮箱",
         url: `https://www.bing.com/search?q=${encodeURIComponent(`"@${domain}" 联系 邮箱 OR contact`)}`,
       },
+      ...(linkedinCompanyUrl
+        ? [{ label: "领英官方公司主页", url: linkedinCompanyUrl }]
+        : []),
       {
-        label: "LinkedIn 找市场/增长负责人",
+        label: "领英搜市场/增长负责人",
         url: `https://www.google.com/search?q=${encodeURIComponent(`site:linkedin.com/in "${companyName}" (CMO OR Marketing OR SEO OR Growth OR Founder)`)}`,
       },
     ],
