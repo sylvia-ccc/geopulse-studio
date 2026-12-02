@@ -440,6 +440,7 @@ function openDatabase(): SqliteDatabase {
   ensureColumn("outreach_leads", "source_note", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("outreach_leads", "contact_intent", "TEXT NOT NULL DEFAULT 'audit_followup'");
   ensureColumn("outreach_leads", "attribution_json", "TEXT NOT NULL DEFAULT '{}'");
+  ensureColumn("outreach_leads", "audit_snapshot_json", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("email_send_attempts", "delivery_status", "TEXT NOT NULL DEFAULT 'unknown'");
   ensureColumn("email_send_attempts", "provider_checked_at", "TEXT");
   ensureColumn("telemetry_events", "attribution_source", "TEXT NOT NULL DEFAULT ''");

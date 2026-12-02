@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, Lock, QrCode, ShieldCheck, X } from "lucide-react";
+import { Check, CheckCircle2, Copy, Loader2, Lock, QrCode, ShieldCheck, X } from "lucide-react";
 import type {
   ChinaPayMethod,
   ChinaPayPublicConfig,
@@ -76,6 +76,7 @@ export function ChinaPayCheckoutButton({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [submittedCode, setSubmittedCode] = useState("");
+  const [copiedAmount, setCopiedAmount] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -399,12 +400,34 @@ export function ChinaPayCheckoutButton({
                         />
                       </div>
 
-                      <div className="mt-3 text-center">
-                        <div className="text-xs font-bold text-slate-800">
-                          打开{isWechat ? "微信" : "支付宝"}「扫一扫」付款 ¥{activeOption.priceCny}
+                      <div className="mt-3 text-center space-y-2">
+                        <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-900">
+                          <span>扫码后请手动输入金额：¥{activeOption.priceCny}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(String(activeOption.priceCny)).catch(() => {});
+                              setCopiedAmount(true);
+                              setTimeout(() => setCopiedAmount(false), 1800);
+                            }}
+                            className="inline-flex items-center gap-0.5 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-700 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                            title="复制金额"
+                          >
+                            {copiedAmount ? (
+                              <>
+                                <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                已复制
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-2.5 w-2.5" />
+                                复制
+                              </>
+                            )}
+                          </button>
                         </div>
-                        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                          付款备注建议填您的邮箱 · 左侧提交后快速开通
+                        <p className="text-[11px] leading-relaxed text-slate-500">
+                          打开{isWechat ? "微信" : "支付宝"}「扫一扫」付款 · 备注填邮箱后在左侧提交凭证
                         </p>
                       </div>
                     </div>

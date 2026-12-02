@@ -6,7 +6,6 @@ import Link from "next/link";
 import {
   Building2,
   CheckCircle2,
-  Coins,
   ExternalLink,
   Globe2,
   LayoutDashboard,
@@ -44,6 +43,7 @@ import { SiteAuditView } from "./views/SiteAuditView";
 import { AdminView } from "./views/AdminView";
 import { SettingsView } from "./views/SettingsView";
 import { PageGuideBanner } from "./PageGuideBanner";
+import { ChinaPayCheckoutButton } from "./ChinaPayCheckoutButton";
 
 interface MeResponse {
   user: {
@@ -104,21 +104,65 @@ type TabId =
   | "settings"
   | "admin";
 
-const BASE_NAV_ITEMS: Array<{
+interface NavItemDef {
   id: TabId;
   label: string;
   labelEn: string;
+  badgeZh?: string;
+  badgeEn?: string;
   icon: typeof LayoutDashboard;
-}> = [
-  { id: "dashboard", label: "总览工作台", labelEn: "Overview", icon: LayoutDashboard },
-  { id: "brands", label: "品牌实体库", labelEn: "Brands", icon: Building2 },
-  { id: "studio", label: "GEO 创作工坊", labelEn: "Content Studio", icon: Sparkles },
-  { id: "publish", label: "多渠道发布中心", labelEn: "Publish Hub", icon: Send },
-  { id: "marketplace", label: "托管代发市场", labelEn: "Syndication", icon: Rocket },
-  { id: "outreach", label: "体检获客触达", labelEn: "Outreach", icon: Mail },
-  { id: "monitor", label: "AI 收录与 SOV", labelEn: "Citations", icon: Radar },
-  { id: "audit", label: "官网 AI 体检", labelEn: "Site Audit", icon: Globe2 },
-  { id: "settings", label: "设置与配额", labelEn: "Billing & Keys", icon: Settings },
+}
+
+interface NavGroupDef {
+  id: string;
+  titleZh: string;
+  titleEn: string;
+  items: NavItemDef[];
+}
+
+const BASE_NAV_GROUPS: NavGroupDef[] = [
+  {
+    id: "diagnose",
+    titleZh: "诊断与定位",
+    titleEn: "Diagnose & Setup",
+    items: [
+      { id: "dashboard", label: "增长总览", labelEn: "Overview", icon: LayoutDashboard },
+      { id: "audit", label: "官网 AI 体检", labelEn: "Site AI Audit", icon: Globe2 },
+      { id: "brands", label: "品牌与产品定位", labelEn: "Brand Profiles", icon: Building2 },
+    ],
+  },
+  {
+    id: "growth",
+    titleZh: "获客与曝光",
+    titleEn: "Growth & Syndication",
+    items: [
+      { id: "studio", label: "AI 行业写稿", labelEn: "AI GEO Writer", icon: Sparkles },
+      {
+        id: "marketplace",
+        label: "全网代发曝光",
+        labelEn: "Global Syndication",
+        badgeZh: "推荐",
+        badgeEn: "Hot",
+        icon: Rocket,
+      },
+      { id: "publish", label: "自有渠道发布", labelEn: "Own Channels", icon: Send },
+    ],
+  },
+  {
+    id: "results",
+    titleZh: "效果与商机",
+    titleEn: "Results & Leads",
+    items: [
+      { id: "monitor", label: "AI 推荐监测", labelEn: "AI Citations", icon: Radar },
+      { id: "outreach", label: "体检线索与回访", labelEn: "Audit Leads", icon: Mail },
+    ],
+  },
+  {
+    id: "account",
+    titleZh: "方案与管理",
+    titleEn: "Account & Ops",
+    items: [{ id: "settings", label: "方案与系统设置", labelEn: "Plan & Settings", icon: Settings }],
+  },
 ];
 
 export function AppShell() {
@@ -259,10 +303,26 @@ export function AppShell() {
     );
   }
 
-  const navItems =
+  const navGroups: NavGroupDef[] =
     me.user.role === "admin"
-      ? [...BASE_NAV_ITEMS, { id: "admin" as TabId, label: "商用运营后台", labelEn: "Admin & Stripe", icon: Shield }]
-      : BASE_NAV_ITEMS;
+      ? BASE_NAV_GROUPS.map((g) =>
+          g.id === "account"
+            ? {
+                ...g,
+                items: [
+                  ...g.items,
+                  {
+                    id: "admin" as TabId,
+                    label: "商业运营后台",
+                    labelEn: "Admin Console",
+                    icon: Shield,
+                  },
+                ],
+              }
+            : g
+        )
+      : BASE_NAV_GROUPS;
+  const navItems: NavItemDef[] = navGroups.flatMap((g) => g.items);
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
@@ -278,7 +338,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v6.5 · Global"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.3 · GEO Suite"}
               </div>
             </div>
           </Link>
@@ -300,48 +360,84 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (item.id === "studio") setStudioArticleId(undefined);
-                  setTab(item.id);
-                }}
-                className={`flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
-                  active
-                    ? "bg-indigo-50 text-indigo-700"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }`}
-              >
-                <Icon className={`h-4 w-4 ${active ? "text-indigo-600" : "text-slate-400"}`} />
-                {locale === "en" ? item.labelEn : item.label}
-              </button>
-            );
-          })}
+        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {navGroups.map((group) => (
+            <div key={group.id}>
+              <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                {locale === "en" ? group.titleEn : group.titleZh}
+              </div>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = tab === item.id;
+                  const badge = locale === "en" ? item.badgeEn : item.badgeZh;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        if (item.id === "studio") setStudioArticleId(undefined);
+                        setTab(item.id);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-[13px] font-semibold transition ${
+                        active
+                          ? "bg-indigo-50 text-indigo-700"
+                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 truncate">
+                        <Icon className={`h-4 w-4 shrink-0 ${active ? "text-indigo-600" : "text-slate-400"}`} />
+                        <span className="truncate">{locale === "en" ? item.labelEn : item.label}</span>
+                      </span>
+                      {badge && (
+                        <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                          {badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        {/* Quota & Credits & Public Links */}
+        {/* Commercial Upgrade / Quota & Public Links */}
         <div className="border-t border-slate-100 p-4 space-y-3">
-          <button
-            type="button"
-            onClick={() => setTab("marketplace")}
-            className="flex w-full items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100/70"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Coins className="h-3.5 w-3.5 text-amber-600" />
-              发布积分
-            </span>
-            <span>
-              {me.user.isSuperAdmin
-                ? `∞ ${(me.user.creditsBalance ?? 0).toLocaleString()} 分`
-                : `${me.user.creditsBalance ?? 0} 分`}
-            </span>
-          </button>
+          {me.user.isSuperAdmin ? (
+            <button
+              type="button"
+              onClick={() => setTab("admin")}
+              className="flex w-full items-center justify-between rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Shield className="h-3.5 w-3.5 text-emerald-400" />
+                {locale === "en" ? "Super Admin" : "超管模式"}
+              </span>
+              <span className="text-[11px] text-emerald-300">
+                {locale === "en" ? "Unlimited" : "全站无限配额"}
+              </span>
+            </button>
+          ) : (
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3">
+              <div className="text-xs font-extrabold text-slate-900">
+                {locale === "en" ? "Win AI Recommendations" : "抢占 AI 首屏推荐位"}
+              </div>
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+                {locale === "en"
+                  ? "Upgrade for 9-channel syndication or Done-For-You 95+ setup."
+                  : "一键开通全网代发或 ¥499 官网代部署"}
+              </p>
+              <div className="mt-2">
+                <ChinaPayCheckoutButton
+                  defaultSku="pro_monthly"
+                  defaultEmail={me.user.email}
+                  label={locale === "en" ? "WeChat / Alipay" : "微信 / 支付宝开通"}
+                  className="w-full py-1.5 text-[11px]"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="rounded-xl bg-slate-50 p-3 text-xs">
             <div className="flex items-center justify-between font-semibold text-slate-700">

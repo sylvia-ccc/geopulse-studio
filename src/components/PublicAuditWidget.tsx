@@ -114,6 +114,7 @@ export function PublicAuditWidget({
   const [consent, setConsent] = useState(true);
   const [captureBusy, setCaptureBusy] = useState(false);
   const [captureMessage, setCaptureMessage] = useState("");
+  const [captureReportUrl, setCaptureReportUrl] = useState("");
   const [captureError, setCaptureError] = useState("");
   const [copiedPreview, setCopiedPreview] = useState(false);
   const autoRanRef = useRef(false);
@@ -124,6 +125,7 @@ export function PublicAuditWidget({
       setLoading(true);
       setAuditToken("");
       setCaptureMessage("");
+      setCaptureReportUrl("");
       setCaptureError("");
       setConsent(true);
       try {
@@ -280,6 +282,69 @@ export function PublicAuditWidget({
         contactIntent === "agency_pilot"
           ? `[DFY] ${companyName.trim() || siteReport?.origin || "Site Owner"}`.slice(0, 120)
           : companyName.trim() || siteReport?.origin || "";
+      const reportSnapshot = siteReport
+        ? {
+            origin: siteReport.origin,
+            targetUrl: siteReport.targetUrl,
+            ttfbMs: siteReport.ttfbMs,
+            checks: [
+              {
+                id: "robots",
+                label: "robots.txt 爬虫访问协议",
+                passed: siteReport.checks.hasRobotsTxt,
+                detail: siteReport.checks.hasRobotsTxt
+                  ? "已配置公开 robots.txt 文件"
+                  : "未检测到标准 /robots.txt，建议显式放行主流 AI 爬虫",
+              },
+              {
+                id: "llms",
+                label: "/llms.txt AI 事实索引文件",
+                passed: siteReport.checks.hasLlmsTxt,
+                detail: siteReport.checks.hasLlmsTxt
+                  ? "已部署纯文本 /llms.txt，便于大模型直接读取品牌定位"
+                  : "缺失 /llms.txt（核心丢分项），建议立即放在网站根目录",
+              },
+              {
+                id: "sitemap",
+                label: "sitemap.xml 站点地图",
+                passed: siteReport.checks.hasSitemapXml,
+                detail: siteReport.checks.hasSitemapXml
+                  ? "已提供 XML 站点地图便于批量索引"
+                  : "未检测到 /sitemap.xml，新页面被发现速度较慢",
+              },
+              {
+                id: "jsonld",
+                label: "Schema.org JSON-LD 结构化数据",
+                passed: siteReport.checks.hasJsonLd,
+                detail: siteReport.checks.hasJsonLd
+                  ? "已嵌入结构化实体标记，AI 更容易准确识别品牌信息"
+                  : "缺少 JSON-LD 实体标记（Organization / Product / FAQPage）",
+              },
+              {
+                id: "ssr",
+                label: "首屏服务端渲染与文本丰度",
+                passed: siteReport.checks.isSsrRich,
+                detail: siteReport.checks.isSsrRich
+                  ? `首屏 HTML 直接包含可抓取正文（约 ${siteReport.checks.wordCount} 词）`
+                  : `首屏直出文本偏少（约 ${siteReport.checks.wordCount} 词），部分 AI 爬虫不执行复杂 JS`,
+              },
+            ],
+            botPermissions: siteReport.botPermissions,
+            topRecommendations: siteReport.topRecommendations.map((r) => ({
+              severity: r.severity,
+              title: r.title,
+              detail: r.detail,
+            })),
+            industryPk: siteReport.industryPk || null,
+            remediationPreview: siteReport.remediationPreview
+              ? {
+                  title: siteReport.remediationPreview.title,
+                  filename: siteReport.remediationPreview.filename,
+                  code: siteReport.remediationPreview.code,
+                }
+              : null,
+          }
+        : undefined;
       const response = await fetch("/api/public/capture-lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -290,11 +355,13 @@ export function PublicAuditWidget({
           locale,
           consent,
           auditToken,
+          reportSnapshot,
         }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || copy.captureError);
       setCaptureMessage(data.message || copy.success);
+      setCaptureReportUrl(typeof data.reportUrl === "string" ? data.reportUrl : "");
     } catch (err) {
       setCaptureError(err instanceof Error ? err.message : copy.captureError);
     } finally {
@@ -962,8 +1029,8 @@ export function PublicAuditWidget({
                     }`}
                   >
                     {locale === "en"
-                      ? "Self-Serve Free Fix Code"
-                      : "免费领修复代码自己改"}
+                      ? "Free PDF Diagnosis Report & Fix Code"
+                      : "免费领完整 PDF 诊断书 + 修复代码"}
                   </button>
                   <button
                     type="button"
@@ -989,17 +1056,17 @@ export function PublicAuditWidget({
                     ? `Done-For-You GEO Setup for ${siteReport.origin}: lift score to 95+ & join our 200+ Industry Index`
                     : `省心代部署服务：帮 ${siteReport.origin} 从 ${siteReport.overallScore} 分直冲 95+ 分并申请入驻 200+ 行业榜`
                   : locale === "en"
-                    ? `Unlock all ${siteReport.totalRecommendations} issues + copy-paste robots.txt & /llms.txt code`
-                    : `官网当前 ${siteReport.overallScore}/100 分：输入邮箱免费解锁全部 ${siteReport.totalRecommendations} 条丢分项与复制即用修复代码`}
+                    ? `Get your full printable PDF Diagnosis Report + copy-paste fix code for ${siteReport.origin}`
+                    : `无需注册：输入邮箱，免费领取《${siteReport.origin} 完整 AI 诊断报告（可存 PDF + 修复代码）》`}
               </h3>
               <p className="text-xs leading-relaxed text-slate-600">
                 {contactIntent === "agency_pilot"
                   ? locale === "en"
-                    ? "Leave your email below — we send the full fix kit immediately AND follow up with a 1-on-1 Done-For-You quote ($99 one-time setup or agency white-label plan)."
-                    : "留下邮箱即可同时解锁免费修复代码，并由顾问 1 对 1 发你定制改造报价（¥499 一次性官网 GEO 达标代部署，含 /llms.txt + JSON-LD + 指导上线 + 入榜认证，或代理商白标合作）。"
+                    ? "Leave your email below — we send the full PDF report immediately AND follow up with a 1-on-1 Done-For-You quote ($99 one-time setup or agency white-label plan)."
+                    : "留下邮箱立即生成专属完整 PDF 诊断报告，并由顾问 1 对 1 对接 ¥499 一次性官网 GEO 达标代部署（含 /llms.txt + JSON-LD + 指导上线 + 入榜认证）。"
                   : locale === "en"
-                    ? "Enter your email once — we unlock the full fix kit on this page immediately and send a copy to your inbox to forward to your web developer."
-                    : "只需填一个常用邮箱（QQ / 企业邮箱均可），立即在当前页面解锁全部修复代码，并同步发送一份到邮箱方便直接转发技术 3 分钟改好。"}
+                    ? "Enter your email once — immediately open your printable PDF diagnosis report (with all issues, crawler matrix & fix snippets) and get a copy emailed to forward to your team."
+                    : "输入常用邮箱（QQ / 163 / 企业邮箱均可），立即生成可一键保存为 PDF 的完整诊断书并自动发到邮箱，方便直接转发老板或研发 3 分钟改好。"}
               </p>
               {captureMessage ? (
                 <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5">
@@ -1007,13 +1074,25 @@ export function PublicAuditWidget({
                     ✓ {captureMessage}
                   </p>
                   <div className="flex flex-wrap items-center gap-2.5">
+                    {captureReportUrl && (
+                      <a
+                        href={captureReportUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-emerald-700"
+                      >
+                        {locale === "en"
+                          ? "Open Full Report / Save as PDF →"
+                          : "立即打开完整诊断书 / 保存为 PDF →"}
+                      </a>
+                    )}
                     <Link
                       href={`/login?mode=register&email=${encodeURIComponent(email.trim())}&next=${encodeURIComponent("/app?tab=studio")}${locale === "en" ? "&lang=en" : ""}${refCode ? `&ref=${encodeURIComponent(refCode)}` : ""}`}
-                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-3.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-50"
                     >
                       {locale === "en"
-                        ? "Continue with this email (+6 free credits) →"
-                        : "用此邮箱 10 秒注册（送 6 积分写行业文章）→"}
+                        ? "Open Free Workspace →"
+                        : "用此邮箱免费进入工作台 →"}
                     </Link>
                   </div>
                 </div>
@@ -1041,8 +1120,8 @@ export function PublicAuditWidget({
                       {captureBusy
                         ? copy.saving
                         : locale === "en"
-                          ? "Unlock & Email Fix Kit →"
-                          : "立即解锁并发送到邮箱 →"}
+                          ? "Get PDF Report & Email Copy →"
+                          : "免费发送完整 PDF 诊断报告 →"}
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -1061,8 +1140,8 @@ export function PublicAuditWidget({
                       className="font-semibold text-indigo-600 hover:underline"
                     >
                       {locale === "en"
-                        ? "Prefer workspace? Free sign up (+6 credits)"
-                        : "手机不方便收邮件？直接注册领 6 积分 →"}
+                        ? "Prefer workspace? Free sign up →"
+                        : "需要长期监测与代发？免费进入工作台 →"}
                     </Link>
                   </div>
                 </>

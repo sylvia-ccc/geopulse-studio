@@ -12,6 +12,7 @@ import { assertSafeExternalUrl } from "./ssrf";
 import { recordTelemetryEvent } from "./telemetry";
 import { getSessionSecret } from "./auth";
 import { EMPTY_ATTRIBUTION, sanitizeAttribution } from "./attribution";
+import { buildShareableAuditReportUrl } from "./white-label";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -412,6 +413,7 @@ export function buildPersonalizedAuditEmail(params: {
   baseUrl: string;
   senderBrand: string;
   locale?: "en" | "zh";
+  reportUrl?: string;
 }): { subject: string; body: string } {
   const cleanBase = params.baseUrl.replace(/\/$/, "");
   const isZh = params.locale === "zh";
@@ -479,13 +481,16 @@ Sitemap: https://${domain}/sitemap.xml
 
   if (isZh) {
     const trialUrl = `${cleanBase}/audit?mode=article&utm_source=email_report&utm_medium=email`;
-    const starterUrl = `${cleanBase}/?utm_source=email_report&utm_medium=email#pricing`;
+    const pricingUrl = `${cleanBase}/?utm_source=email_report&utm_medium=email#pricing`;
+    const pdfBlock = params.reportUrl
+      ? `\n【专属完整诊断报告（支持一键导出 / 打印 PDF，可直接转发给研发或老板）】\n${params.reportUrl}\n`
+      : "";
     return {
-      subject: `【专属修复包】${domain} AI 收录体检报告（${params.auditScore}/100 · 附 robots.txt 与 llms.txt 代码）`,
+      subject: `【专属修复包 · 可存PDF】${domain} AI 收录诊断报告（${params.auditScore}/100）`,
       body: `${greeting}
 
-感谢你在 ${params.senderBrand} 完成官网 AI 收录体检并同意接收专属修复报告。以下是针对 ${domain} 的实时公开检测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；评分反映公开页面技术可读性配置，不代表排名或引用保证）：
-
+感谢你在 ${params.senderBrand} 完成官网 AI 收录体检并订阅完整诊断报告。以下是针对 ${domain} 的实时公开检测结果（当前得分 ${params.auditScore}/100，${params.auditGrade} 级；评分反映公开页面技术可读性配置，不代表排名或引用保证）：
+${pdfBlock}
 【本次检测出的待优先修复项】
 ${gapsList}
 
@@ -495,9 +500,9 @@ ${starterFixKit}
 修复上线后，点击下方链接即可免费一键复测最新得分：
 ${liveAuditLink}
 
-下一步加速（告别手动发帖引流）：
-1. 免费试生成 3 篇零 Token 结构化 GEO 推广稿：${trialUrl}
-2. 仅需 $1 体验新手包（+10 积分，限新账号 1 次），一键同步至全球高权重官方渠道：${starterUrl}
+下一步加速（告别手动发帖，抢占 DeepSeek / 豆包 / ChatGPT 推荐位）：
+1. 免费试写 3 篇行业 GEO 推广稿（无需登录）：${trialUrl}
+2. 省心代做：¥499 官网 GEO 代部署到 95+ 分，或微信/支付宝扫码 ¥7 首单尝鲜：${pricingUrl}
 
 此致，
 ${params.senderBrand} 团队`,
@@ -526,12 +531,15 @@ GitHub: https://github.com/sylvia-ccc/geopulse-studio`,
   }
 
   if (params.segment === "saas_growth") {
+    const pdfLineEn = params.reportUrl
+      ? `\nFull Printable PDF Diagnosis Report (shareable with your team):\n${params.reportUrl}\n`
+      : "";
     return {
       subject: `[Free Fix Kit] ${domain} scored ${params.auditScore}/100 on AI Search readiness`,
       body: `${greeting}
 
 Thanks for running an AI Search crawl check on ${domain} via ${params.senderBrand}. Current score: ${params.auditScore}/100 (Grade ${params.auditGrade}; reflects public technical readiness signals, not guaranteed rankings or citations).
-
+${pdfLineEn}
 Technical findings to review:
 ${gapsList}
 
@@ -549,13 +557,16 @@ ${params.senderBrand} Team`,
   }
 
   // Default: agency_white_label; willingness to pay remains to be validated.
+  const agencyPdfLine = params.reportUrl
+    ? `\nPrintable PDF Diagnosis Report:\n${params.reportUrl}\n`
+    : "";
   return {
     subject: `Technical AI Search Audit for ${domain} (${params.auditScore}/100) — white-label GEO reporting`,
     body: `${greeting}
 
 I ran a technical site audit on ${domain} — it scored ${params.auditScore}/100 (Grade ${params.auditGrade}), with a few technical findings to review:
 ${gapsList}
-
+${agencyPdfLine}
 View the interactive audit & copy-ready fix snippets free:
 ${liveAuditLink}
 
@@ -700,6 +711,49 @@ ${brand} Team`;
   return { ok: true, lead: getOutreachLeadById(lead.id)! };
 }
 
+export interface StoredAuditSnapshot {
+  origin?: string;
+  targetUrl?: string;
+  overallScore?: number;
+  grade?: string;
+  ttfbMs?: number;
+  checks?: Array<{ id?: string; label: string; passed: boolean; detail: string }>;
+  botPermissions?: Record<string, string>;
+  topRecommendations?: Array<{ severity: string; title: string; detail: string }>;
+  industryPk?: {
+    industryNameZh: string;
+    industryNameEn: string;
+    leaderName: string;
+    leaderDomain: string;
+    leaderScore: number;
+    industryAvgScore: number;
+    scoreGapToLeader: number;
+    estimatedLiftLow: number;
+    estimatedLiftHigh: number;
+    businessSummaryZh: string;
+    businessSummaryEn: string;
+  } | null;
+  remediationPreview?: {
+    title: string;
+    filename: string;
+    code: string;
+  } | null;
+  locale?: "en" | "zh";
+  capturedAt?: string;
+}
+
+export function getOutreachLeadAuditSnapshot(leadId: string): StoredAuditSnapshot | null {
+  const row = getDb()
+    .prepare("SELECT audit_snapshot_json FROM outreach_leads WHERE id = ?")
+    .get(leadId) as { audit_snapshot_json?: string } | undefined;
+  if (!row?.audit_snapshot_json) return null;
+  try {
+    return JSON.parse(String(row.audit_snapshot_json)) as StoredAuditSnapshot;
+  } catch {
+    return null;
+  }
+}
+
 export function captureInboundAuditLead(params: {
   email: string;
   websiteUrl: string;
@@ -707,6 +761,7 @@ export function captureInboundAuditLead(params: {
   auditScore?: number | null;
   auditGrade?: string;
   auditMissing?: string[];
+  auditSnapshotJson?: string;
   baseUrl: string;
   consent: true;
   consentEvidence?: string;
@@ -722,6 +777,10 @@ export function captureInboundAuditLead(params: {
   const cleanEmail = params.email.toLowerCase().trim();
   const cleanAttr = sanitizeAttribution(params.attribution);
   const intent = params.contactIntent === "agency_pilot" ? "agency_pilot" : "audit_followup";
+  const safeSnapshot =
+    typeof params.auditSnapshotJson === "string" && params.auditSnapshotJson.length <= 20_000
+      ? params.auditSnapshotJson
+      : "";
   const now = new Date().toISOString();
 
   // Never overwrite a previously approved draft or remove an unsubscribe suppression.
@@ -730,13 +789,35 @@ export function captureInboundAuditLead(params: {
     .get(admin.id, cleanEmail);
   if (existingRow) {
     const existing = getOutreachLeadById(String(existingRow.id));
-    if (existing && !existing.unsubscribed && !existing.approvedAt) {
-      getDb()
-        .prepare(
-          `UPDATE outreach_leads SET contact_intent = ?, attribution_json = ?, updated_at = ?
-           WHERE id = ?`
-        )
-        .run(intent, JSON.stringify(cleanAttr), now, existing.id);
+    if (existing && !existing.unsubscribed) {
+      if (!existing.approvedAt) {
+        getDb()
+          .prepare(
+            `UPDATE outreach_leads SET contact_intent = ?, attribution_json = ?,
+             audit_score = COALESCE(?, audit_score), audit_grade = CASE WHEN ? != '' THEN ? ELSE audit_grade END,
+             audit_missing_json = CASE WHEN ? != '[]' THEN ? ELSE audit_missing_json END,
+             audit_snapshot_json = CASE WHEN ? != '' THEN ? ELSE audit_snapshot_json END,
+             updated_at = ?
+             WHERE id = ?`
+          )
+          .run(
+            intent,
+            JSON.stringify(cleanAttr),
+            params.auditScore ?? null,
+            params.auditGrade || "",
+            params.auditGrade || "",
+            JSON.stringify(params.auditMissing || []),
+            JSON.stringify(params.auditMissing || []),
+            safeSnapshot,
+            safeSnapshot,
+            now,
+            existing.id
+          );
+      } else if (safeSnapshot) {
+        getDb()
+          .prepare("UPDATE outreach_leads SET audit_snapshot_json = ?, updated_at = ? WHERE id = ?")
+          .run(safeSnapshot, now, existing.id);
+      }
     }
     return existing ? getOutreachLeadById(existing.id) : null;
   }
@@ -763,7 +844,7 @@ export function captureInboundAuditLead(params: {
     .prepare(
       `UPDATE outreach_leads SET
         source='inbound_audit', consent_status='opted_in', consent_evidence=?,
-        audit_score=?, audit_grade=?, audit_missing_json=?, priority_tier=?,
+        audit_score=?, audit_grade=?, audit_missing_json=?, audit_snapshot_json=?, priority_tier=?,
         contact_intent=?, attribution_json=?, updated_at=?
        WHERE id=?`
     )
@@ -772,6 +853,7 @@ export function captureInboundAuditLead(params: {
       params.auditScore ?? null,
       params.auditGrade || "",
       JSON.stringify(params.auditMissing || []),
+      safeSnapshot,
       computeLeadPriorityTier(params.auditScore ?? null, params.auditMissing || []),
       intent,
       JSON.stringify(cleanAttr),
@@ -965,9 +1047,24 @@ export async function sendOutreachEmailToLead(params: {
   const linkedBody = lead.emailBody
     .trim()
     .split(/(https?:\/\/[^\s<>"']+)/g)
-    .map((part, index) => (index % 2 === 1 ? `<a href="${escape(part)}">${escape(part)}</a>` : escape(part)))
+    .map((part, index) =>
+      index % 2 === 1
+        ? `<a href="${escape(part)}">${escape(part)}</a>`
+        : escape(part)
+    )
     .join("");
-  const htmlBody = `<div style="white-space:pre-wrap;font-family:Arial,sans-serif">${linkedBody}<hr><p>Sent via ${escape(cfg.fromName)}. <a href="${escape(unsubUrl)}">Unsubscribe</a>.</p></div>`;
+  const htmlBody = `<div style="background:#f8fafc;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;color:#0f172a;">
+  <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+    <div style="background:#0f172a;color:#ffffff;padding:18px 24px;">
+      <div style="font-size:15px;font-weight:800;letter-spacing:0.2px;">${escape(cfg.fromName || "WorkAgent GEO")}</div>
+      <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">AI Search Visibility & GEO Diagnosis Report</div>
+    </div>
+    <div style="padding:24px;white-space:pre-wrap;font-size:14px;line-height:1.75;color:#1e293b;">${linkedBody}</div>
+    <div style="border-top:1px solid #f1f5f9;background:#f8fafc;padding:14px 24px;font-size:12px;color:#64748b;">
+      Sent via ${escape(cfg.fromName || "WorkAgent GEO")}. <a href="${escape(unsubUrl)}" style="color:#64748b;">Unsubscribe / 退订</a>
+    </div>
+  </div>
+</div>`;
 
   try {
     let messageId = "";
@@ -1094,6 +1191,7 @@ export async function autoFulfillInboundAuditLead(params: {
     return { sent: false, reason: "provider_incomplete" };
   }
 
+  const reportUrl = buildShareableAuditReportUrl(params.baseUrl, lead.id, lead.email);
   const draft = buildPersonalizedAuditEmail({
     leadId: lead.id,
     companyName: lead.companyName,
@@ -1106,6 +1204,7 @@ export async function autoFulfillInboundAuditLead(params: {
     baseUrl: params.baseUrl,
     senderBrand: cfg.fromName || "WorkAgent GEO",
     locale: params.locale,
+    reportUrl,
   });
 
   const updated = updateOutreachLead(lead.id, lead.userId, {
