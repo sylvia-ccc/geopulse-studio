@@ -78,6 +78,20 @@ describe("v8.3.0 Printable PDF Audit Diagnosis Report & Lead Magnet Hook", () =>
           topRecommendations: [
             { severity: "high", title: "补齐 /llms.txt", detail: "放在根目录" },
           ],
+          industryPk: {
+            sectorCategory: "geo_platforms",
+            sectorNameZh: "GEO 与 AI 搜索平台",
+            sectorNameEn: "GEO & AI Visibility Platforms",
+            sectorAvgScore: 86,
+            sectorLlmsPct: 77,
+            leaderName: "Otterly.AI",
+            leaderDomain: "otterly.ai",
+            leaderScore: 100,
+            scoreGap: 48,
+            potentialScore: 95,
+            businessSummaryZh: "落后榜首 48 分",
+            businessSummaryEn: "48 pts behind leader",
+          },
         },
       }),
     });

@@ -191,7 +191,7 @@ Sitemap: https://${domain}/sitemap.xml`;
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
                   <Trophy className="h-4 w-4 text-indigo-600" />
-                  一、同行业标杆 PK 差距（{snapshot.industryPk.industryNameZh}）
+                  一、同行业标杆 PK 差距（{snapshot.industryPk.sectorNameZh}）
                 </h2>
                 <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-indigo-700 ring-1 ring-indigo-200">
                   行业第 1：{snapshot.industryPk.leaderName}（{snapshot.industryPk.leaderScore} 分）
@@ -205,15 +205,15 @@ Sitemap: https://${domain}/sitemap.xml`;
                 <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200/80">
                   <div className="text-[11px] text-slate-500">距行业榜首分差</div>
                   <div className="mt-1 text-xl font-black text-rose-600">
-                    {snapshot.industryPk.scoreGapToLeader > 0
-                      ? `-${snapshot.industryPk.scoreGapToLeader} 分`
+                    {snapshot.industryPk.scoreGap > 0
+                      ? `-${snapshot.industryPk.scoreGap} 分`
                       : "已并列/领先"}
                   </div>
                 </div>
                 <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200/80">
                   <div className="text-[11px] text-slate-500">补齐后预计可达</div>
                   <div className="mt-1 text-xl font-black text-emerald-600">
-                    {snapshot.industryPk.estimatedLiftLow}–{snapshot.industryPk.estimatedLiftHigh} 分
+                    {snapshot.industryPk.potentialScore}+ 分
                   </div>
                 </div>
               </div>

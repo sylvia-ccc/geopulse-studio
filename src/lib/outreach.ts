@@ -721,15 +721,14 @@ export interface StoredAuditSnapshot {
   botPermissions?: Record<string, string>;
   topRecommendations?: Array<{ severity: string; title: string; detail: string }>;
   industryPk?: {
-    industryNameZh: string;
-    industryNameEn: string;
+    sectorNameZh: string;
+    sectorNameEn: string;
     leaderName: string;
     leaderDomain: string;
     leaderScore: number;
-    industryAvgScore: number;
-    scoreGapToLeader: number;
-    estimatedLiftLow: number;
-    estimatedLiftHigh: number;
+    sectorAvgScore: number;
+    scoreGap: number;
+    potentialScore: number;
     businessSummaryZh: string;
     businessSummaryEn: string;
   } | null;

@@ -49,15 +49,14 @@ const snapshotSchema = z
       .optional(),
     industryPk: z
       .object({
-        industryNameZh: z.string().max(120),
-        industryNameEn: z.string().max(120),
+        sectorNameZh: z.string().max(120),
+        sectorNameEn: z.string().max(120),
         leaderName: z.string().max(120),
         leaderDomain: z.string().max(160),
         leaderScore: z.number().int().min(0).max(100),
-        industryAvgScore: z.number().int().min(0).max(100),
-        scoreGapToLeader: z.number().int().min(-100).max(100),
-        estimatedLiftLow: z.number().int().min(0).max(100),
-        estimatedLiftHigh: z.number().int().min(0).max(100),
+        sectorAvgScore: z.number().int().min(0).max(100),
+        scoreGap: z.number().int().min(-100).max(100),
+        potentialScore: z.number().int().min(0).max(100),
         businessSummaryZh: z.string().max(600),
         businessSummaryEn: z.string().max(600),
       })
