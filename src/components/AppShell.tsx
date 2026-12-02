@@ -122,45 +122,45 @@ interface NavGroupDef {
 const BASE_NAV_GROUPS: NavGroupDef[] = [
   {
     id: "diagnose",
-    titleZh: "诊断与定位",
-    titleEn: "Diagnose & Setup",
+    titleZh: "效果与官网诊断",
+    titleEn: "Growth & Site Audit",
     items: [
-      { id: "dashboard", label: "增长总览", labelEn: "Overview", icon: LayoutDashboard },
-      { id: "audit", label: "官网 AI 体检", labelEn: "Site AI Audit", icon: Globe2 },
-      { id: "brands", label: "品牌与产品定位", labelEn: "Brand Profiles", icon: Building2 },
+      { id: "dashboard", label: "效果与收录看板", labelEn: "Growth & Indexing", icon: LayoutDashboard },
+      { id: "audit", label: "官网 AI 收录诊断", labelEn: "Site AI Audit", icon: Globe2 },
+      { id: "brands", label: "品牌事实库建模", labelEn: "Brand Fact Profiles", icon: Building2 },
     ],
   },
   {
     id: "growth",
-    titleZh: "获客与曝光",
-    titleEn: "Growth & Syndication",
+    titleZh: "权重提分与分发",
+    titleEn: "Authority & Distribution",
     items: [
-      { id: "studio", label: "AI 行业写稿", labelEn: "AI GEO Writer", icon: Sparkles },
+      { id: "studio", label: "GEO 权重文章撰写", labelEn: "GEO Authority Writer", icon: Sparkles },
       {
         id: "marketplace",
-        label: "全网代发曝光",
-        labelEn: "Global Syndication",
-        badgeZh: "推荐",
+        label: "全平台高权分发",
+        labelEn: "High-Authority Syndication",
+        badgeZh: "省心",
         badgeEn: "Hot",
         icon: Rocket,
       },
-      { id: "publish", label: "自有渠道发布", labelEn: "Own Channels", icon: Send },
+      { id: "publish", label: "自有媒体同步", labelEn: "Own Media Sync", icon: Send },
     ],
   },
   {
     id: "results",
-    titleZh: "效果与商机",
-    titleEn: "Results & Leads",
+    titleZh: "收录监测与线索",
+    titleEn: "Citations & Leads",
     items: [
-      { id: "monitor", label: "AI 推荐监测", labelEn: "AI Citations", icon: Radar },
-      { id: "outreach", label: "体检线索与回访", labelEn: "Audit Leads", icon: Mail },
+      { id: "monitor", label: "AI 引用排名监测", labelEn: "AI Citation Rank", icon: Radar },
+      { id: "outreach", label: "潜在客户线索库", labelEn: "Prospect Leads", icon: Mail },
     ],
   },
   {
     id: "account",
-    titleZh: "方案与管理",
-    titleEn: "Account & Ops",
-    items: [{ id: "settings", label: "方案与系统设置", labelEn: "Plan & Settings", icon: Settings }],
+    titleZh: "账号与接入设置",
+    titleEn: "Account & Settings",
+    items: [{ id: "settings", label: "套餐与大模型设置", labelEn: "Plan & LLM Setup", icon: Settings }],
   },
 ];
 
@@ -337,7 +337,7 @@ export function AppShell() {
                 {siteConfig?.brandTitle || "WorkAgent GEO"}
               </div>
               <div className="text-[10px] font-semibold text-indigo-600">
-                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.7 · GEO Suite"}
+                {siteConfig?.hidePoweredBy ? "White-Label GEO Suite" : "v8.11 · GEO Suite"}
               </div>
             </div>
           </Link>
@@ -359,7 +359,23 @@ export function AppShell() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
+        {/* Pinned Above-the-Fold Dedicated Admin Entry (Zero Scrolling Required!) */}
+        {me.user.role === "admin" && (
+          <div className="border-b border-slate-100 bg-slate-50/70 px-3 py-2.5">
+            <Link
+              href="/admin"
+              className="flex w-full items-center justify-between rounded-xl bg-slate-950 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Shield className="h-3.5 w-3.5 text-emerald-400" />
+                {locale === "en" ? "Admin Console" : "进入管理员独立后台"}
+              </span>
+              <span className="text-[11px] text-emerald-300">↗</span>
+            </Link>
+          </div>
+        )}
+
+        <nav className="flex-1 space-y-3.5 overflow-y-auto px-3 py-3.5">
           {navGroups.map((group) => (
             <div key={group.id}>
               <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -401,22 +417,9 @@ export function AppShell() {
           ))}
         </nav>
 
-        {/* Commercial Upgrade / Dedicated Admin Entry & Public Links */}
+        {/* Commercial Upgrade & Public Links */}
         <div className="border-t border-slate-100 p-4 space-y-3">
-          {me.user.role === "admin" ? (
-            <Link
-              href="/admin"
-              className="flex w-full items-center justify-between rounded-xl bg-slate-950 px-3.5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Shield className="h-3.5 w-3.5 text-emerald-400" />
-                {locale === "en" ? "Admin Console" : "进入独立管理后台"}
-              </span>
-              <span className="text-[11px] text-emerald-300">
-                /admin →
-              </span>
-            </Link>
-          ) : (
+          {me.user.role !== "admin" && (
             <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3">
               <div className="text-xs font-extrabold text-slate-900">
                 {locale === "en" ? "Win AI Recommendations" : "抢占 AI 首屏推荐位"}
@@ -424,7 +427,7 @@ export function AppShell() {
               <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
                 {locale === "en"
                   ? "Upgrade for 9-channel syndication or Done-For-You 95+ setup."
-                  : "一键开通全网代发或 ¥499 官网代部署"}
+                  : "一键开通全平台高权分发或 ¥499 官网代部署"}
               </p>
               <div className="mt-2">
                 <ChinaPayCheckoutButton
@@ -492,6 +495,15 @@ export function AppShell() {
               WorkAgent GEO
             </div>
             <div className="flex items-center gap-2">
+              {me.user.role === "admin" && (
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-950 px-2.5 py-1 text-[11px] font-bold text-emerald-300"
+                >
+                  <Shield className="h-3 w-3" />
+                  管理后台 ↗
+                </Link>
+              )}
               <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[10px] font-bold">
                 <button
                   type="button"

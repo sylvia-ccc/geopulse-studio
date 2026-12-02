@@ -44,34 +44,34 @@ interface PageGuideConfig {
 
 const PAGE_GUIDES: Record<GuidePageKey, PageGuideConfig> = {
   dashboard: {
-    title: "总览工作台导览 · 3 分钟跑通你的 GEO 获客闭环",
+    title: "效果与收录看板导览 · 直观追踪提分对比、爬虫抓取与文章收录",
     summary:
-      "这里汇总你的品牌档案、文章 GEO 得分、多平台分发记录与积分余额。按下面 3 步走，零大模型 Token 也能完成官网体检 → 精准生文 → 全球联发。",
-    costBadge: "0 Token · 0 积分浏览",
+      "一屏查看你的官网修改前/后 GEO 提分曲线、近 14 天 AI 与搜索引擎爬虫抓取趋势，以及每篇已发文章的真实抓取状态与外链同步结果。",
+    costBadge: "实时数据看板 · 0 Token 浏览",
     costTone: "free",
     steps: [
       {
-        step: "1. 先建品牌档案（含竞品与实测卖点）",
-        detail: "把产品定位、核心数据、竞品写清楚，后面生成文章才精准不空洞。",
-        actionLabel: "去品牌实体库",
-        actionTab: "brands",
+        step: "1. 先做官网 AI 收录诊断，留下修改前基准分",
+        detail: "上线修复代码后再复测一次，看板自动绘制修改前 vs 修改后提分曲线。",
+        actionLabel: "去官网 AI 收录诊断",
+        actionTab: "audit",
       },
       {
-        step: "2. 零 Token 生成精准长文 + 配套短推文",
-        detail: "无需外部 API Key，直接选目标受众、竞品和真实数据锚点秒出高分结构化文章。",
-        actionLabel: "去创作工坊",
+        step: "2. 撰写 GEO 权重提升文章并上线公开页",
+        detail: "建好品牌事实库，一键输出带对比表、FAQ 与结构化名片的高权重文章。",
+        actionLabel: "去 GEO 权重文章撰写",
         actionTab: "studio",
       },
       {
-        step: "3. 一键同步多平台（长文 70% + 短推 30%）",
-        detail: "主站免费发布，再用积分一键联发 GitHub Pages / DEV.to / 公众号 / 社媒短推。",
-        actionLabel: "去托管代发",
+        step: "3. 全平台高权分发，拉动 AI 爬虫持续抓取",
+        detail: "一键同步高权重渠道与 IndexNow，回来即可在看板看到每篇文章的爬虫与收录进度。",
+        actionLabel: "去全平台高权分发",
         actionTab: "marketplace",
       },
     ],
   },
   brands: {
-    title: "品牌实体库导览 · 让文章精准不泛泛的「事实底座」",
+    title: "品牌事实库建模导览 · 让文章精准不泛泛的「事实底座」",
     summary:
       "AI 搜索最怕空泛形容词。你在这里填写的「一句话定位、核心对比竞品、真实量化证据、禁用词」会被创作工坊和 Schema JSON-LD 自动引用。",
     costBadge: "0 Token · 0 积分",
@@ -94,7 +94,7 @@ const PAGE_GUIDES: Record<GuidePageKey, PageGuideConfig> = {
     ],
   },
   studio: {
-    title: "GEO 创作工坊导览 · 0 Token 也能写精准长文 + 配套短推文",
+    title: "GEO 权重文章撰写导览 · 0 Token / 托管大模型 / 自带 Key 三轨出稿",
     summary:
       "支持「内置 0 Token 结构化精写引擎」与「自带 API Key (BYOK)」双模式。生文本身不扣积分，也不消耗平台大模型 Token。",
     costBadge: "生文 0 积分 · 支持 0 Token 本地精写 / BYOK",
@@ -142,7 +142,7 @@ const PAGE_GUIDES: Record<GuidePageKey, PageGuideConfig> = {
     ],
   },
   marketplace: {
-    title: "托管代发市场导览 · 积分按渠道权重透明计费",
+    title: "全平台高权分发导览 · 积分按渠道权威度透明计费",
     summary:
       "积分仅在调用高权重外部平台官方 API 分发时按渠道扣除（生文不扣积分）。管理员使用自有官方通道默认免扣积分，所有外发自动经过安全防火墙检测。",
     costBadge: "仅外部高权通道按次扣积分（主超管自有通道 0 积分）",
